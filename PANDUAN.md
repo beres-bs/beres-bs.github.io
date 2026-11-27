@@ -22,8 +22,16 @@ Buat cadangan secara rutin lewat menu **Data & Cadangan → Unduh cadangan**.
                  D Jalan, Irigasi & Jaringan · E Aset Tetap Lainnya · F Konstruksi Dlm Pengerjaan
     KIR        : Kartu Inventaris Ruangan · Daftar Ruangan (termasuk Gudang)
 ⚙️ Lainnya
-    Pengguna (khusus Admin) · Data & Cadangan
+    Impor Data · Pengguna (khusus Admin) · Data & Cadangan
 ```
+
+## Impor data dari BMD
+
+Menu **Lainnya → Impor Data**, lalu pilih file Excel KIB hasil ekspor BMD. Yang sudah dikenali: KIB B, semua sheet.
+Akan muncul layar pemeriksaan: total per sheet dicocokkan dengan baris "Jumlah" di file, kode ruang ditampilkan, dan baris janggal ditandai. Setelah dicek, klik **Impor**.
+Impor ulang file yang sama tidak membuat data dobel, karena patokannya Kode Barang + Register.
+
+> Folder **DATA** hanya untuk menyimpan file sumber di laptop. Folder ini **tidak ikut diunggah ke GitHub**, karena sudah dikecualikan lewat `.gitignore`.
 
 ## Login & peran
 

@@ -1,0 +1,8 @@
+# Data kantor (Excel/PDF sumber impor) TIDAK BOLEH ikut ke GitHub (repositori publik)
+DATA/
+data/
+*.xlsx
+*.xls
+*.pdf
+*.json
+~$*

@@ -55,6 +55,7 @@ window.KONFIG = {
     ]},
 
     { judul: "Lainnya", ikon: "⚙️", modul: [
+        "impor",
         "pengguna",
         "data",
         // "_contoh",
