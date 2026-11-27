@@ -674,22 +674,51 @@
     catch (e) { App.toast(App.pesanGalat(e), 6000); }
   }
 
+  // inisial nama untuk lingkaran foto, misalnya "Muhammad Redo, S.Kom" -> "MR"
+  function inisial(nama) {
+    const kata = String(nama || "").split(/[\s,]+/).filter((w) => /^[A-Za-z]/.test(w) && !/\.$/.test(w) && !/\./.test(w));
+    return ((kata[0] || "?")[0] + (kata[1] ? kata[1][0] : "")).toUpperCase();
+  }
+
+  // Nama pengguna di bilah atas (kanan), klik -> menu Ganti kata sandi / Keluar
   function infoPengguna() {
-    const el = document.getElementById("info-simpan");
     const p = App.pengguna;
-    let html = '<div class="pengguna-nama">' + App.esc(p.nama) + "</div>" + App.esc(p.peran) + (p.nip ? " · " + App.esc(p.nip) : "") + "<br>";
-    if (App.mode === "firebase") {
-      html += '<a href="#" data-aksi="sandi">Ganti kata sandi</a> · <a href="#" data-aksi="keluar">Keluar</a>';
+    const online = App.mode === "firebase";
+    document.getElementById("info-simpan").textContent = "Data: " + (online ? "Online" : "mode coba (laptop ini)");
+
+    const el = document.getElementById("akun");
+    let menu = '<div class="akun-info"><b>' + App.esc(p.nama) + "</b>" + App.esc(p.peran) + (p.nip ? " · NIP " + App.esc(p.nip) : "") + "</div>";
+    if (online) {
+      menu += '<a href="#" data-aksi="sandi">🔑 Ganti kata sandi</a><a href="#" data-aksi="keluar" class="keluar">⎋ Keluar</a>';
     } else {
-      html += 'Data: mode coba<br><label class="lihat-sebagai">Coba lihat sebagai: <select data-aksi="peran">' +
+      menu += '<label>Coba lihat sebagai:<select data-aksi="peran">' +
         App.daftarPeran().map((x) => "<option" + (x === p.peran ? " selected" : "") + ">" + App.esc(x) + "</option>").join("") + "</select></label>";
     }
-    el.innerHTML = html;
-    el.onclick = (e) => {
+    el.innerHTML =
+      '<button type="button" class="akun-tombol" aria-haspopup="true" aria-expanded="false">' +
+      '<span class="akun-inisial">' + App.esc(inisial(p.nama)) + "</span>" +
+      '<span class="akun-teks"><span class="akun-nama">' + App.esc(p.nama) + '</span><span class="akun-peran">' + App.esc(p.peran) + "</span></span>" +
+      '<span class="akun-panah">▾</span></button>' +
+      '<div class="akun-menu" hidden>' + menu + "</div>";
+
+    const tombol = el.querySelector(".akun-tombol");
+    const kotak = el.querySelector(".akun-menu");
+    const tutup = () => { kotak.hidden = true; el.classList.remove("buka"); tombol.setAttribute("aria-expanded", "false"); };
+    tombol.onclick = (e) => {
+      e.stopPropagation();
+      const buka = kotak.hidden;
+      kotak.hidden = !buka;
+      el.classList.toggle("buka", buka);
+      tombol.setAttribute("aria-expanded", String(buka));
+    };
+    kotak.onclick = (e) => {
+      e.stopPropagation();
       const a = e.target.getAttribute("data-aksi");
-      if (a === "sandi") { e.preventDefault(); gantiSandi(); }
+      if (a === "sandi") { e.preventDefault(); tutup(); gantiSandi(); }
       if (a === "keluar") { e.preventDefault(); gudang.keluar(); }
     };
+    document.addEventListener("click", tutup);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") tutup(); });
     const sel = el.querySelector('select[data-aksi="peran"]');
     if (sel) sel.onchange = () => { try { sessionStorage.setItem(awalan + "coba_peran", sel.value); } catch (x) {} location.reload(); };
   }

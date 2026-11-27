@@ -1,5 +1,9 @@
 # Cara membuat BERES online (gratis)
 
+> **Sudah online di: https://beres-bs.github.io**
+> (GitHub: akun `beres-bs`, repositori `beres-bs.github.io` · Firebase: proyek `beres-bappeda`)
+> Panduan di bawah ini disimpan sebagai catatan, kalau suatu saat perlu membuat ulang.
+
 Waktu yang dibutuhkan: sekitar 30–40 menit, dan cukup dilakukan sekali.
 Yang diperlukan: akun Gmail (untuk membuat proyek Firebase) dan koneksi internet.
 Pengguna aplikasi nanti **tidak perlu Gmail**, karena mereka masuk dengan **NIP + kata sandi**.
