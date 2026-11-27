@@ -5,20 +5,28 @@ service cloud.firestore {
     function masuk() { return request.auth != null; }
     function jalurSaya() { return /databases/$(db)/documents/anggota/$(request.auth.uid); }
     function saya() { return get(jalurSaya()).data; }
+    // peran boleh berupa teks (akun lama) atau daftar (beberapa peran dicentang)
+    function daftarPeran(p) { return p is list ? p : [p]; }
+    function peranSaya() { return daftarPeran(saya().peran); }
     function terdaftar() { return masuk() && exists(jalurSaya()) && saya().aktif == true; }
-    function admin() { return terdaftar() && saya().peran == "Admin"; }
+    function admin() { return terdaftar() && "Admin" in peranSaya(); }
     function statusAda() { return exists(/databases/$(db)/documents/sistem/status); }
     // daftar koleksi yang boleh ditulis tiap peran (diisi otomatis oleh aplikasi saat Admin masuk)
+    function bolehPeranKe(kol, peta, ps, i) { return ps.size() > i && kol in peta.get(ps[i], []); }
     function bolehTulis(kol) {
-      return admin() || (terdaftar()
-        && kol in get(/databases/$(db)/documents/sistem/peran).data.get(saya().peran, []));
+      let peta = get(/databases/$(db)/documents/sistem/peran).data;
+      let ps = peranSaya();
+      return admin() || (terdaftar() && (
+        bolehPeranKe(kol, peta, ps, 0) || bolehPeranKe(kol, peta, ps, 1) ||
+        bolehPeranKe(kol, peta, ps, 2) || bolehPeranKe(kol, peta, ps, 3) ||
+        bolehPeranKe(kol, peta, ps, 4) || bolehPeranKe(kol, peta, ps, 5)));
     }
 
     // Penanda bahwa Admin pertama sudah dibuat
     match /sistem/status {
       allow read: if true;
       allow create: if masuk() && !statusAda()
-        && getAfter(jalurSaya()).data.peran == "Admin";
+        && "Admin" in daftarPeran(getAfter(jalurSaya()).data.peran);
       allow update, delete: if false;
     }
 
@@ -34,7 +42,7 @@ service cloud.firestore {
       allow create: if admin()
         || (masuk() && request.auth.uid == uid && !statusAda()
             && existsAfter(/databases/$(db)/documents/sistem/status)
-            && request.resource.data.peran == "Admin");
+            && "Admin" in daftarPeran(request.resource.data.peran));
       allow update, delete: if admin();
     }
 

@@ -43,7 +43,7 @@ App.daftarModul({
 
     el.innerHTML = `
       <h1>Selamat datang${App.mode === "firebase" ? ", " + App.esc(App.pengguna.nama) : ""}</h1>
-      <p class="kecil">Masuk sebagai <b>${App.esc(App.pengguna.peran)}</b>${App.mode === "firebase" ? "" : " (mode coba)"}</p>
+      <p class="kecil">Masuk sebagai <b>${App.esc(App.teksPeran(App.pengguna.peran))}</b>${App.mode === "firebase" ? "" : " (mode coba)"}</p>
       <p class="ket">${App.esc(K.kepanjangan)} · ${App.esc(K.instansi)} · Tahun ${K.tahun}</p>
       ${App.mode !== "firebase" ? `<div class="pita"><b>Mode coba:</b> data tersimpan di browser laptop ini saja.
         Rajin-rajin buat cadangan di menu <a href="#/data">Data &amp; Cadangan</a>.</div>` : ""}

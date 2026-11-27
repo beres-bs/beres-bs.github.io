@@ -20,6 +20,7 @@ Buat cadangan secara rutin lewat menu **Data & Cadangan → Unduh cadangan**.
     PERSEDIAAN : Master Barang · Sub-Kegiatan · Barang Masuk · Barang Keluar · Rekap Bulanan
     KIB        : A Tanah · B Peralatan & Mesin · C Gedung & Bangunan
                  D Jalan, Irigasi & Jaringan · E Aset Tetap Lainnya · F Konstruksi Dlm Pengerjaan
+    KIR        : Kartu Inventaris Ruangan · Daftar Ruangan (termasuk Gudang)
 ⚙️ Lainnya
     Pengguna (khusus Admin) · Data & Cadangan
 ```

@@ -9,6 +9,15 @@ window.KONFIG = {
   instansi: "Bappeda-Litbang Kab. Bengkulu Selatan",
   tahun: 2026,
 
+  // Kop untuk dokumen cetak (KIR, KIB, dst.)
+  kop: {
+    provinsi: "Bengkulu",
+    kabupaten: "Bengkulu Selatan",
+    opd: "Badan Perencanaan Pembangunan Daerah, Penelitian dan Pengembangan",
+    kodeOpd: "",
+    kota: "Manna",   // tempat penandatanganan
+  },
+
   /* SUSUNAN MENU
      - Setiap nama dalam tanda kutip = satu file di folder "modul".
      - Untuk MENYEMBUNYIKAN menu: beri // di depan barisnya (data tetap aman).
@@ -24,20 +33,24 @@ window.KONFIG = {
     ]},
 
     { judul: "Barang", ikon: "📦", sub: [
-        { judul: "Persediaan", modul: [
+        { judul: "Persediaan", ikon: "🗃️", modul: [
             "barang",
             "kegiatan",
             "masuk",
             "keluar",
             "rekap",
         ]},
-        { judul: "KIB", modul: [
+        { judul: "KIB", ikon: "🏛️", modul: [
             "kib-a",
             "kib-b",
             "kib-c",
             "kib-d",
             "kib-e",
             "kib-f",
+        ]},
+        { judul: "KIR", ikon: "🚪", modul: [
+            "kir",
+            "ruangan",
         ]},
     ]},
 
@@ -52,15 +65,18 @@ window.KONFIG = {
      - lihat : menu besar yang boleh dibuka & dicetak
      - tulis : menu besar yang boleh ditambah / diubah / dihapus
      - "semua" = semua menu (termasuk Pengguna dan Data & Cadangan)
-     Isi dengan judul menu besar di atas: "SPJ", "Barang", "Lainnya".
+     Isi dengan judul menu besar ("SPJ", "Barang", "Lainnya")
+     atau judul sub-kategori ("Persediaan", "KIB", "KIR").
      Peran baru boleh ditambah. Setelah mengubah bagian ini, Admin cukup
      masuk (login) sekali agar aturan keamanan server ikut diperbarui.    */
   peran: {
-    "Admin":                 { lihat: "semua",           tulis: "semua" },
-    "Operator SPJ":          { lihat: ["SPJ"],           tulis: ["SPJ"] },
-    "Operator Barang":       { lihat: ["Barang"],        tulis: ["Barang"] },
-    "Operator SPJ & Barang": { lihat: ["SPJ", "Barang"], tulis: ["SPJ", "Barang"] },
-    "Pimpinan":              { lihat: ["SPJ", "Barang"], tulis: [] },
+    "Admin":                     { lihat: "semua",           tulis: "semua" },
+    "Operator SPJ":              { lihat: ["SPJ"],           tulis: ["SPJ"] },
+    "Operator Barang":           { lihat: ["Barang"],        tulis: ["Barang"] },
+    "Operator Persediaan":       { lihat: ["Persediaan"],    tulis: ["Persediaan"] },
+    "Operator Aset (KIB & KIR)": { lihat: ["KIB", "KIR"],    tulis: ["KIB", "KIR"] },
+    "Operator SPJ & Barang":     { lihat: ["SPJ", "Barang"], tulis: ["SPJ", "Barang"] },
+    "Pimpinan":                  { lihat: ["SPJ", "Barang"], tulis: [] },
   },
 
   // Login memakai NIP. Di belakang layar NIP diubah menjadi NIP@domainLogin

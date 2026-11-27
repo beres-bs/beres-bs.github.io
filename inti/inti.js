@@ -76,6 +76,33 @@
     XLSX.writeFile(wb, namaFile);
   };
 
+  // Tombol mata di setiap kolom kata sandi: klik untuk menampilkan / menyembunyikan
+  App.pasangMata = (wadah) => {
+    (wadah || document).querySelectorAll('input[type="password"]').forEach((inp) => {
+      if (inp.dataset.mata) return;
+      inp.dataset.mata = "1";
+      const bungkus = document.createElement("span");
+      bungkus.className = "sandi-bungkus";
+      inp.parentNode.insertBefore(bungkus, inp);
+      bungkus.appendChild(inp);
+      const t = document.createElement("button");
+      t.type = "button";
+      t.className = "sandi-mata";
+      t.title = "Tampilkan kata sandi";
+      t.setAttribute("aria-label", "Tampilkan kata sandi");
+      t.textContent = "👁";
+      t.onclick = () => {
+        const tampil = inp.type === "password";
+        inp.type = tampil ? "text" : "password";
+        t.textContent = tampil ? "🙈" : "👁";
+        t.title = tampil ? "Sembunyikan kata sandi" : "Tampilkan kata sandi";
+        t.setAttribute("aria-label", t.title);
+        inp.focus();
+      };
+      bungkus.appendChild(t);
+    });
+  };
+
   // Dialog form sederhana. isian = [{ id, label, tipe, nilai, pilihan, petunjuk }]
   // hasilkan Promise berisi objek nilai, atau null bila dibatalkan.
   App.formDialog = (judul, isian, tombol) =>
@@ -86,6 +113,15 @@
           let inp;
           if (f.tipe === "pilih") inp = '<select id="fd_' + f.id + '">' + f.pilihan.map((p) => '<option' + (p === f.nilai ? " selected" : "") + ">" + App.esc(p) + "</option>").join("") + "</select>";
           else if (f.tipe === "info") inp = '<div class="kecil">' + f.nilai + "</div>";
+          else if (f.tipe === "centang") {
+            // pilihan: ["A","B"] atau [{ nilai, ket }]; nilai awal: daftar yang tercentang
+            const awal = App.daftarPeranDari(f.nilai);
+            inp = '<div class="centang-grup" id="fd_' + f.id + '">' + f.pilihan.map((p) => {
+              const v = typeof p === "object" ? p.nilai : p;
+              const ket = typeof p === "object" && p.ket ? '<span class="kecil">' + App.esc(p.ket) + "</span>" : "";
+              return '<label class="centang"><input type="checkbox" value="' + App.esc(v) + '"' + (awal.includes(v) ? " checked" : "") + "><span><b>" + App.esc(v) + "</b>" + ket + "</span></label>";
+            }).join("") + "</div>";
+          }
           else inp = '<input id="fd_' + f.id + '" type="' + (f.tipe || "text") + '" value="' + App.esc(f.nilai || "") + '"' + (f.tipe === "password" ? ' autocomplete="new-password"' : "") + ">";
           return '<div class="isian"><label for="fd_' + f.id + '">' + App.esc(f.label) + "</label>" + inp + (f.petunjuk ? '<div class="kecil">' + App.esc(f.petunjuk) + "</div>" : "") + "</div>";
         }).join("") +
@@ -93,10 +129,15 @@
       document.body.appendChild(dlg);
       dlg.addEventListener("close", () => {
         const hasil = {};
-        isian.forEach((f) => { const e = dlg.querySelector("#fd_" + f.id); if (e) hasil[f.id] = e.value.trim(); });
+        isian.forEach((f) => {
+          const e = dlg.querySelector("#fd_" + f.id);
+          if (!e) return;
+          hasil[f.id] = f.tipe === "centang" ? [...e.querySelectorAll("input:checked")].map((x) => x.value) : e.value.trim();
+        });
         dlg.remove();
         selesai(dlg.returnValue === "ok" ? hasil : null);
       });
+      App.pasangMata(dlg);
       dlg.showModal();
     });
 
@@ -319,7 +360,16 @@
     });
     return hasil.filter(Boolean);
   }
-  const idDiGrup = (judul) => idDariMenu((K.menu || []).filter((g) => g && typeof g === "object" && g.judul === judul));
+  // modul di dalam menu besar ("Barang") atau sub-kategori ("Persediaan", "KIB", "KIR")
+  const idDiGrup = (judul) => {
+    const hasil = [];
+    (K.menu || []).forEach((g) => {
+      if (!g || typeof g !== "object") return;
+      if (g.judul === judul) hasil.push(...idDariMenu([g]));
+      (g.sub || []).forEach((s) => { if (s.judul === judul) hasil.push(...(s.modul || [])); });
+    });
+    return hasil;
+  };
   function hakPeran(peran, jenis) {
     const p = (K.peran || {})[peran];
     if (!p) return new Set();
@@ -327,17 +377,30 @@
     if (v === "semua") return "semua";
     return new Set((v || []).flatMap(idDiGrup));
   }
+  // Satu pengguna boleh punya beberapa peran: haknya digabung.
+  // (data lama menyimpan peran sebagai teks, data baru sebagai daftar)
+  App.daftarPeranDari = (p) => (Array.isArray(p) ? p : p ? [p] : []);
+  App.teksPeran = (p) => App.daftarPeranDari(p).join(", ");
+  App.peranSaya = () => App.daftarPeranDari((App.pengguna || {}).peran).filter((x) => (K.peran || {})[x]);
+  function hakGabung(jenis, peranList) {
+    const hasil = new Set();
+    for (const p of peranList || App.peranSaya()) {
+      const h = hakPeran(p, jenis);
+      if (h === "semua") return "semua";
+      h.forEach((x) => hasil.add(x));
+    }
+    return hasil;
+  }
   App.bolehLihat = (id) => {
     if (id === "beranda") return true;
-    const p = App.pengguna || {};
-    const l = hakPeran(p.peran, "lihat"), t = hakPeran(p.peran, "tulis");
+    const l = hakGabung("lihat"), t = hakGabung("tulis");
     return l === "semua" || t === "semua" || l.has(id) || t.has(id);
   };
   App.bolehTulis = (id) => {
-    const t = hakPeran((App.pengguna || {}).peran, "tulis");
+    const t = hakGabung("tulis");
     return t === "semua" || t.has(id);
   };
-  App.adalahAdmin = () => hakPeran((App.pengguna || {}).peran, "tulis") === "semua";
+  App.adalahAdmin = (peranList) => hakGabung("tulis", peranList) === "semua";
   App.modulAktif = () => terlihat.slice();
   App.daftarPeran = () => Object.keys(K.peran || {});
 
@@ -368,7 +431,11 @@
       let isi = (g.modul || []).map((id) => item(id, "lv1")).join("");
       (g.sub || []).forEach((s) => {
         const isiSub = (s.modul || []).map((id) => item(id, "lv2")).join("");
-        if (isiSub) isi += '<div class="menu-sub">' + App.esc(s.judul) + "</div>" + isiSub;
+        if (!isiSub) return;
+        const kSub = kunci + "/" + s.judul;
+        isi += '<div class="menu-subgrup' + (grupTutup[kSub] ? " tutup" : "") + '" data-grup="' + App.esc(kSub) + '">' +
+          '<button type="button" class="menu-sub-judul"><span class="menu-ikon">' + (s.ikon || "•") + "</span>" + App.esc(s.judul) + '<span class="panah">▾</span></button>' +
+          '<div class="menu-subgrup-isi">' + isiSub + "</div></div>";
       });
       if (!isi) return;
       html += '<div class="menu-grup' + (grupTutup[kunci] ? " tutup" : "") + '" data-grup="' + App.esc(kunci) + '">' +
@@ -378,7 +445,7 @@
     const menu = document.getElementById("menu");
     menu.innerHTML = html;
     menu.onclick = (e) => {
-      const tb = e.target.closest(".menu-grup-judul");
+      const tb = e.target.closest(".menu-grup-judul, .menu-sub-judul");
       if (!tb) return;
       const g = tb.parentElement;
       g.classList.toggle("tutup");
@@ -394,7 +461,7 @@
     document.querySelectorAll(".menu-item").forEach((a) => {
       const on = a.dataset.id === m.id;
       a.classList.toggle("aktif", on);
-      if (on) { const g = a.closest(".menu-grup"); if (g) g.classList.remove("tutup"); }
+      if (on) ["menu-subgrup", "menu-grup"].forEach((k) => { const g = a.closest("." + k); if (g) g.classList.remove("tutup"); });
     });
     document.getElementById("samping").classList.remove("buka");
     document.getElementById("kop-cetak").innerHTML =
@@ -625,6 +692,7 @@
   async function tampilLogin(pesan) {
     const layar = document.getElementById("layar-login");
     layar.hidden = false;
+    App.pasangMata(layar);
     const fLogin = document.getElementById("form-login");
     const fAdmin = document.getElementById("form-admin");
     const tulisPesan = (t) => (document.getElementById("login-pesan").textContent = t || "");
@@ -687,7 +755,7 @@
     document.getElementById("info-simpan").textContent = "Data: " + (online ? "Online" : "mode coba (laptop ini)");
 
     const el = document.getElementById("akun");
-    let menu = '<div class="akun-info"><b>' + App.esc(p.nama) + "</b>" + App.esc(p.peran) + (p.nip ? " · NIP " + App.esc(p.nip) : "") + "</div>";
+    let menu = '<div class="akun-info"><b>' + App.esc(p.nama) + "</b>" + App.esc(App.teksPeran(p.peran)) + (p.nip ? " · NIP " + App.esc(p.nip) : "") + "</div>";
     if (online) {
       menu += '<a href="#" data-aksi="sandi">🔑 Ganti kata sandi</a><a href="#" data-aksi="keluar" class="keluar">⎋ Keluar</a>';
     } else {
@@ -697,7 +765,7 @@
     el.innerHTML =
       '<button type="button" class="akun-tombol" aria-haspopup="true" aria-expanded="false">' +
       '<span class="akun-inisial">' + App.esc(inisial(p.nama)) + "</span>" +
-      '<span class="akun-teks"><span class="akun-nama">' + App.esc(p.nama) + '</span><span class="akun-peran">' + App.esc(p.peran) + "</span></span>" +
+      '<span class="akun-teks"><span class="akun-nama">' + App.esc(p.nama) + '</span><span class="akun-peran">' + App.esc(App.teksPeran(p.peran)) + "</span></span>" +
       '<span class="akun-panah">▾</span></button>' +
       '<div class="akun-menu" hidden>' + menu + "</div>";
 
@@ -748,10 +816,10 @@
       if (!(K.peran || {})[peran]) peran = App.daftarPeran()[0] || "Admin";
       App.pengguna = { nama: "Mode coba", nip: "", peran: peran };
     }
-    if (!(K.peran || {})[App.pengguna.peran]) {
+    if (!App.peranSaya().length) {
       document.getElementById("layar-login").hidden = false;
       document.getElementById("form-login").hidden = true;
-      document.getElementById("login-pesan").textContent = "Peran “" + App.pengguna.peran + "” tidak dikenal di config.js. Hubungi Admin.";
+      document.getElementById("login-pesan").textContent = "Peran “" + App.teksPeran(App.pengguna.peran) + "” tidak dikenal di config.js. Hubungi Admin.";
       return;
     }
 

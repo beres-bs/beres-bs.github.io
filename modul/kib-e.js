@@ -14,6 +14,7 @@
     { key: "ukuran", label: "Hewan/tumbuhan: ukuran", tipe: "teks", sembunyiDiTabel: true },
     { key: "jumlah", label: "Jumlah", tipe: "angka" },
     { key: "tahun", label: "Tahun cetak / pembelian", tipe: "teks" },
+    { key: "ruangan", label: "Ruangan / lokasi", tipe: "pilih", pilihan: async () => (App.pilihRuangan ? App.pilihRuangan() : []), petunjuk: "Daftar ruangan (termasuk Gudang) diisi di menu KIR → Daftar Ruangan" },
     { key: "asal", label: "Asal usul", tipe: "pilih", pilihan: P.asalUsul || [], sembunyiDiTabel: true },
     { key: "kondisi", label: "Kondisi", tipe: "pilih", pilihan: P.kondisi || [], bawaan: "Baik" },
     { key: "harga", label: "Harga (Rp)", tipe: "rupiah" },
