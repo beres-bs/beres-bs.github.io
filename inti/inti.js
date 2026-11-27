@@ -1,0 +1,751 @@
+/* =====================================================================
+   INTI APLIKASI — kerangka, login, hak akses, menu, penyimpanan data.
+   File ini jarang perlu diubah. Fitur baru dibuat sebagai MODUL
+   di folder "modul" (lihat modul/_contoh.js).
+   ===================================================================== */
+(function () {
+  "use strict";
+  const K = window.KONFIG || {};
+  const App = (window.App = { modul: {}, K: K });
+
+  /* ------------------------------------------------------------------
+     ALAT BANTU
+     ------------------------------------------------------------------ */
+  App.esc = (s) =>
+    String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  App.rp = (n) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("id-ID");
+  App.angka = (v) => {
+    // menerima "38.850", "38850", "38.850,5", 38850
+    if (typeof v === "number") return v;
+    let s = String(v || "").trim().replace(/\s/g, "");
+    if (!s) return 0;
+    if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+    const n = Number(s);
+    return isNaN(n) ? 0 : n;
+  };
+  App.uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  App.BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+  App.pilihanBulan = () => App.BULAN.map((b, i) => ({ nilai: i + 1, label: b }));
+  App.bulanIni = () => new Date().getMonth() + 1;
+  App.waktu = (iso) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    return isNaN(d) ? iso : d.toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  };
+
+  let toastTimer;
+  App.toast = (pesan, lama) => {
+    const el = document.getElementById("toast");
+    el.textContent = pesan;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (el.hidden = true), lama || 3000);
+  };
+
+  App.muatSkrip = (src) =>
+    new Promise((ok, gagal) => {
+      if (document.querySelector('script[data-src="' + src + '"]')) return ok();
+      const s = document.createElement("script");
+      s.src = src;
+      s.dataset.src = src;
+      s.onload = () => ok();
+      s.onerror = () => { s.remove(); gagal(new Error("Gagal memuat " + src)); };
+      document.head.appendChild(s);
+    });
+
+  App.unduh = (namaFile, isi, tipe) => {
+    const blob = isi instanceof Blob ? isi : new Blob([isi], { type: tipe || "application/octet-stream" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = namaFile;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  };
+
+  // Ekspor ke Excel. lembar = [{ nama: "Rekap", baris: [[...],[...]] }, ...]
+  App.keExcel = async (namaFile, lembar) => {
+    await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+    const wb = XLSX.utils.book_new();
+    lembar.forEach((l) => {
+      const ws = XLSX.utils.aoa_to_sheet(l.baris);
+      if (l.lebar) ws["!cols"] = l.lebar.map((w) => ({ wch: w }));
+      XLSX.utils.book_append_sheet(wb, ws, l.nama.replace(/[:\\\/?*\[\]]/g, " ").slice(0, 31));
+    });
+    XLSX.writeFile(wb, namaFile);
+  };
+
+  // Dialog form sederhana. isian = [{ id, label, tipe, nilai, pilihan, petunjuk }]
+  // hasilkan Promise berisi objek nilai, atau null bila dibatalkan.
+  App.formDialog = (judul, isian, tombol) =>
+    new Promise((selesai) => {
+      const dlg = document.createElement("dialog");
+      dlg.innerHTML = '<form method="dialog"><div class="dialog-kepala">' + App.esc(judul) + '</div><div class="dialog-isi">' +
+        isian.map((f) => {
+          let inp;
+          if (f.tipe === "pilih") inp = '<select id="fd_' + f.id + '">' + f.pilihan.map((p) => '<option' + (p === f.nilai ? " selected" : "") + ">" + App.esc(p) + "</option>").join("") + "</select>";
+          else if (f.tipe === "info") inp = '<div class="kecil">' + f.nilai + "</div>";
+          else inp = '<input id="fd_' + f.id + '" type="' + (f.tipe || "text") + '" value="' + App.esc(f.nilai || "") + '"' + (f.tipe === "password" ? ' autocomplete="new-password"' : "") + ">";
+          return '<div class="isian"><label for="fd_' + f.id + '">' + App.esc(f.label) + "</label>" + inp + (f.petunjuk ? '<div class="kecil">' + App.esc(f.petunjuk) + "</div>" : "") + "</div>";
+        }).join("") +
+        '</div><div class="dialog-kaki"><button class="tombol" value="batal" formnovalidate>Batal</button><button class="tombol utama" value="ok">' + App.esc(tombol || "Simpan") + "</button></div></form>";
+      document.body.appendChild(dlg);
+      dlg.addEventListener("close", () => {
+        const hasil = {};
+        isian.forEach((f) => { const e = dlg.querySelector("#fd_" + f.id); if (e) hasil[f.id] = e.value.trim(); });
+        dlg.remove();
+        selesai(dlg.returnValue === "ok" ? hasil : null);
+      });
+      dlg.showModal();
+    });
+
+  /* ------------------------------------------------------------------
+     PENYIMPANAN DATA
+     Semua modul memakai App.db — tidak peduli datanya di browser
+     (lokal) atau di Firebase (online).
+       await App.db.semua("barang")          -> daftar baris (koleksi per-tahun: tahun berjalan saja)
+       await App.db.simpan("barang", {...})  -> tambah / ubah (pakai id)
+       await App.db.hapus("barang", id)
+       await App.db.simpanBanyak("barang", [ {...}, {...} ])
+     ------------------------------------------------------------------ */
+  const awalan = (K.namaAplikasi || "app").toLowerCase().replace(/\W/g, "") + "_";
+  const coba = {
+    ambil(k, bawaan) { try { const v = localStorage.getItem(awalan + k); return v == null ? bawaan : JSON.parse(v); } catch (e) { return bawaan; } },
+    taruh(k, v) { try { localStorage.setItem(awalan + k, JSON.stringify(v)); } catch (e) {} },
+  };
+
+  const Lokal = {
+    nama: "Browser laptop ini (mode coba)",
+    async mulai() { return true; },
+    _baca(k) { try { return JSON.parse(localStorage.getItem(awalan + k) || "[]"); } catch (e) { return []; } },
+    _tulis(k, arr) {
+      try { localStorage.setItem(awalan + k, JSON.stringify(arr)); }
+      catch (e) { throw new Error("Browser menolak menyimpan data (mode privat / penyimpanan penuh)."); }
+    },
+    async semua(k, tahun) {
+      const arr = this._baca(k);
+      return tahun ? arr.filter((r) => r.tahun == tahun) : arr;
+    },
+    async simpan(k, d) {
+      const arr = this._baca(k);
+      const baru = Object.assign({}, d);
+      if (!baru.id) baru.id = App.uid();
+      const i = arr.findIndex((x) => x.id === baru.id);
+      if (i < 0) arr.push(baru); else arr[i] = baru;
+      this._tulis(k, arr);
+      return baru;
+    },
+    async simpanBanyak(k, list) {
+      const arr = this._baca(k);
+      const hasil = list.map((d) => {
+        const baru = Object.assign({}, d);
+        if (!baru.id) baru.id = App.uid();
+        const i = arr.findIndex((x) => x.id === baru.id);
+        if (i < 0) arr.push(baru); else arr[i] = baru;
+        return baru;
+      });
+      this._tulis(k, arr);
+      return hasil;
+    },
+    async hapus(k, id) { this._tulis(k, this._baca(k).filter((x) => x.id !== id)); },
+  };
+
+  const FB_VER = "10.12.2";
+  const Firebase = {
+    nama: "Online (Firebase)",
+    async siapkan() {
+      if (this.fs) return;
+      const dasar = "https://www.gstatic.com/firebasejs/" + FB_VER + "/";
+      await App.muatSkrip(dasar + "firebase-app-compat.js");
+      await App.muatSkrip(dasar + "firebase-auth-compat.js");
+      await App.muatSkrip(dasar + "firebase-firestore-compat.js");
+      if (!firebase.apps.length) firebase.initializeApp(K.firebase);
+      this.auth = firebase.auth();
+      this.fs = firebase.firestore();
+      // simpan salinan di perangkat: tetap bisa dibuka sebentar saat internet putus
+      try { await this.fs.enablePersistence({ synchronizeTabs: true }); } catch (e) { console.warn("Persistence:", e.code || e.message); }
+    },
+    async mulai() {
+      await this.siapkan();
+      const user = await new Promise((ok) => { const henti = this.auth.onAuthStateChanged((u) => { henti(); ok(u); }); });
+      if (!user) return false;
+      this.user = user;
+      const snap = await this.fs.collection("anggota").doc(user.uid).get();
+      if (!snap.exists || snap.data().aktif !== true) {
+        await this.auth.signOut();
+        throw new Error("Akun ini belum terdaftar atau sedang dinonaktifkan. Hubungi Admin.");
+      }
+      this.anggota = Object.assign({}, snap.data(), { uid: user.uid });
+      return true;
+    },
+    // NIP diubah menjadi alamat login, misalnya 198501012010011001@beres-bappeda.id
+    emailDari(nip) { return String(nip).trim().toLowerCase() + "@" + (K.domainLogin || "beres.app"); },
+    async login(nip, sandi) { await this.auth.signInWithEmailAndPassword(this.emailDari(nip), sandi); location.reload(); },
+    async keluar() { await this.auth.signOut(); location.reload(); },
+    async gantiSandi(lama, baru) {
+      const cred = firebase.auth.EmailAuthProvider.credential(this.user.email, lama);
+      await this.user.reauthenticateWithCredential(cred);
+      await this.user.updatePassword(baru);
+    },
+    async adaAdmin() { return (await this.fs.collection("sistem").doc("status").get()).exists; },
+    async buatAdminPertama(nip, nama, sandi) {
+      const cr = await this.auth.createUserWithEmailAndPassword(this.emailDari(nip), sandi);
+      const kini = new Date().toISOString();
+      const b = this.fs.batch();
+      b.set(this.fs.collection("anggota").doc(cr.user.uid), { nip: nip, nama: nama, jabatan: "", peran: "Admin", aktif: true, dibuat: kini });
+      b.set(this.fs.collection("sistem").doc("status"), { dibuat: kini });
+      await b.commit();
+      location.reload();
+    },
+    async daftarAnggota() {
+      const s = await this.fs.collection("anggota").get();
+      return s.docs.map((d) => Object.assign({}, d.data(), { uid: d.id }));
+    },
+    async simpanAnggota(uid, data) { await this.fs.collection("anggota").doc(uid).set(data, { merge: true }); },
+    // membuat akun baru tanpa mengeluarkan Admin yang sedang masuk
+    async buatAkun(nip, sandi) {
+      const app2 = firebase.apps.find((a) => a.name === "pembuat") || firebase.initializeApp(K.firebase, "pembuat");
+      const auth2 = app2.auth();
+      try { await auth2.setPersistence(firebase.auth.Auth.Persistence.NONE); } catch (e) {}
+      try { const cr = await auth2.createUserWithEmailAndPassword(this.emailDari(nip), sandi); return cr.user.uid; }
+      finally { try { await auth2.signOut(); } catch (e) {} }
+    },
+    async sinkronPeran(peta) { await this.fs.collection("sistem").doc("peran").set(peta); },
+    // Data aplikasi bersama: data/{koleksi}/baris/{id}
+    _kol(k) { return this.fs.collection("data").doc(k).collection("baris"); },
+    async semua(k, tahun) {
+      const q = tahun ? this._kol(k).where("tahun", "==", tahun) : this._kol(k);
+      const snap = await q.get();
+      return snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
+    },
+    async simpan(k, d) {
+      const data = Object.assign({}, d);
+      const id = data.id || this._kol(k).doc().id;
+      delete data.id;
+      await this._kol(k).doc(id).set(data);
+      return Object.assign({}, data, { id: id });
+    },
+    async simpanBanyak(k, list) {
+      const hasil = [];
+      for (let i = 0; i < list.length; i += 400) {
+        const batch = this.fs.batch();
+        list.slice(i, i + 400).forEach((d) => {
+          const data = Object.assign({}, d);
+          const id = data.id || this._kol(k).doc().id;
+          delete data.id;
+          batch.set(this._kol(k).doc(id), data);
+          hasil.push(Object.assign({}, data, { id: id }));
+        });
+        await batch.commit();
+      }
+      return hasil;
+    },
+    async hapus(k, id) { await this._kol(k).doc(id).delete(); },
+  };
+
+  // "otomatis": dibuka dari file di laptop -> lokal; dibuka dari internet -> firebase
+  const fbSiap = !!(K.firebase && K.firebase.apiKey && K.firebase.projectId);
+  let mode = K.penyimpanan || "lokal";
+  if (mode === "otomatis") mode = location.protocol === "file:" || !fbSiap ? "lokal" : "firebase";
+  if (mode === "firebase" && !fbSiap) mode = "lokal";
+  App.mode = mode;
+  const gudang = mode === "firebase" ? Firebase : Lokal;
+  App.akun = gudang;
+
+  const cache = {};
+  let tahunan = new Set(); // koleksi yang dimuat per tahun anggaran (dari modul dengan perTahun: true)
+  const salin = (x) => JSON.parse(JSON.stringify(x));
+  function jejak(d) {
+    const p = App.pengguna || {};
+    const oleh = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : "");
+    const kini = new Date().toISOString();
+    const r = { _oleh: oleh, _waktu: kini };
+    if (!d._dibuatOleh) { r._dibuatOleh = oleh; r._dibuatWaktu = kini; }
+    return r;
+  }
+  App.db = {
+    info: () => gudang.nama,
+    async semua(k) {
+      if (!cache[k]) cache[k] = await gudang.semua(k, tahunan.has(k) ? K.tahun : null);
+      return salin(cache[k]);
+    },
+    // semua tahun, tanpa cache (untuk cadangan)
+    async semuaLengkap(k) { return gudang.semua(k, null); },
+    async simpan(k, d) {
+      const r = await gudang.simpan(k, Object.assign({}, d, jejak(d)));
+      if (cache[k]) {
+        const i = cache[k].findIndex((x) => x.id === r.id);
+        if (i < 0) cache[k].push(r); else cache[k][i] = r;
+      }
+      return salin(r);
+    },
+    async simpanBanyak(k, list) {
+      const hasil = await gudang.simpanBanyak(k, list);
+      delete cache[k];
+      return hasil;
+    },
+    async hapus(k, id) {
+      await gudang.hapus(k, id);
+      if (cache[k]) cache[k] = cache[k].filter((x) => x.id !== id);
+    },
+    lupakan(k) { if (k) delete cache[k]; else Object.keys(cache).forEach((x) => delete cache[x]); },
+  };
+
+  /* ------------------------------------------------------------------
+     MODUL, MENU & HAK AKSES
+     Setiap file modul memanggil App.daftarModul({...}):
+       id       : nama unik (sama dengan nama file)
+       judul    : tulisan di menu
+       ikon     : satu emoji / huruf
+       koleksi  : ["nama_koleksi"]  tempat data modul ini
+       kolom    : daftar kolom (opsional, dipakai ekspor Excel semua data)
+       perTahun : true bila datanya per tahun anggaran (hanya tahun berjalan yang dimuat)
+       tampil   : async function(el) { ...isi halaman ke el... }
+     Susunan menu & peran pengguna diatur di config.js.
+     ------------------------------------------------------------------ */
+  App.daftarModul = (m) => { App.modul[m.id] = m; };
+  let dimuat = [];   // modul yang berhasil dimuat
+  let terlihat = []; // modul yang boleh dilihat pengguna ini
+
+  function idDariMenu(menu) {
+    const hasil = [];
+    (menu || []).forEach((g) => {
+      if (typeof g === "string") hasil.push(g);
+      else if (g) {
+        (g.modul || []).forEach((x) => hasil.push(x));
+        (g.sub || []).forEach((s) => (s.modul || []).forEach((x) => hasil.push(x)));
+      }
+    });
+    return hasil.filter(Boolean);
+  }
+  const idDiGrup = (judul) => idDariMenu((K.menu || []).filter((g) => g && typeof g === "object" && g.judul === judul));
+  function hakPeran(peran, jenis) {
+    const p = (K.peran || {})[peran];
+    if (!p) return new Set();
+    const v = p[jenis];
+    if (v === "semua") return "semua";
+    return new Set((v || []).flatMap(idDiGrup));
+  }
+  App.bolehLihat = (id) => {
+    if (id === "beranda") return true;
+    const p = App.pengguna || {};
+    const l = hakPeran(p.peran, "lihat"), t = hakPeran(p.peran, "tulis");
+    return l === "semua" || t === "semua" || l.has(id) || t.has(id);
+  };
+  App.bolehTulis = (id) => {
+    const t = hakPeran((App.pengguna || {}).peran, "tulis");
+    return t === "semua" || t.has(id);
+  };
+  App.adalahAdmin = () => hakPeran((App.pengguna || {}).peran, "tulis") === "semua";
+  App.modulAktif = () => terlihat.slice();
+  App.daftarPeran = () => Object.keys(K.peran || {});
+
+  // peta peran -> koleksi yang boleh ditulis (dipakai aturan keamanan Firestore)
+  function petaPeran() {
+    const peta = {};
+    App.daftarPeran().forEach((nama) => {
+      const t = hakPeran(nama, "tulis");
+      const ids = t === "semua" ? dimuat : [...t];
+      peta[nama] = [...new Set(ids.flatMap((id) => (App.modul[id] || {}).koleksi || []))];
+    });
+    return peta;
+  }
+
+  let grupTutup = coba.ambil("menu_tutup", {});
+
+  function buatMenu() {
+    const item = (id, kelas) => {
+      const m = App.modul[id];
+      if (!m || !terlihat.includes(id)) return "";
+      return '<a class="menu-item ' + (kelas || "") + '" href="#/' + id + '" data-id="' + id + '"><span class="menu-ikon">' + (m.ikon || "•") + "</span>" + App.esc(m.judul) + "</a>";
+    };
+    let html = "";
+    (K.menu || []).forEach((g, gi) => {
+      if (typeof g === "string") { html += item(g); return; }
+      if (!g) return;
+      const kunci = g.judul || "g" + gi;
+      let isi = (g.modul || []).map((id) => item(id, "lv1")).join("");
+      (g.sub || []).forEach((s) => {
+        const isiSub = (s.modul || []).map((id) => item(id, "lv2")).join("");
+        if (isiSub) isi += '<div class="menu-sub">' + App.esc(s.judul) + "</div>" + isiSub;
+      });
+      if (!isi) return;
+      html += '<div class="menu-grup' + (grupTutup[kunci] ? " tutup" : "") + '" data-grup="' + App.esc(kunci) + '">' +
+        '<button type="button" class="menu-grup-judul"><span class="menu-ikon">' + (g.ikon || "") + "</span>" + App.esc(g.judul) + '<span class="panah">▾</span></button>' +
+        '<div class="menu-grup-isi">' + isi + "</div></div>";
+    });
+    const menu = document.getElementById("menu");
+    menu.innerHTML = html;
+    menu.onclick = (e) => {
+      const tb = e.target.closest(".menu-grup-judul");
+      if (!tb) return;
+      const g = tb.parentElement;
+      g.classList.toggle("tutup");
+      grupTutup[g.dataset.grup] = g.classList.contains("tutup");
+      coba.taruh("menu_tutup", grupTutup);
+    };
+  }
+
+  async function bukaHalaman() {
+    const id = (location.hash.replace(/^#\/?/, "").split("?")[0]) || terlihat[0];
+    const m = App.modul[id] && terlihat.includes(id) ? App.modul[id] : App.modul[terlihat[0]];
+    App.modulSekarang = m.id;
+    document.querySelectorAll(".menu-item").forEach((a) => {
+      const on = a.dataset.id === m.id;
+      a.classList.toggle("aktif", on);
+      if (on) { const g = a.closest(".menu-grup"); if (g) g.classList.remove("tutup"); }
+    });
+    document.getElementById("samping").classList.remove("buka");
+    document.getElementById("kop-cetak").innerHTML =
+      "<b>" + App.esc(K.instansi || "") + "</b> · Tahun Anggaran " + App.esc(K.tahun) +
+      '<span class="kop-tgl">Dicetak ' + App.esc(new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })) +
+      (App.pengguna && App.pengguna.nama ? " oleh " + App.esc(App.pengguna.nama) : "") + "</span>";
+    const isi = document.getElementById("isi");
+    isi.innerHTML = '<p class="kecil">Memuat…</p>';
+    document.title = m.judul + " · " + (K.namaAplikasi || "");
+    try { await m.tampil(isi); }
+    catch (e) {
+      console.error(e);
+      const izin = /permission|insufficient/i.test(e.message || "");
+      isi.innerHTML = '<div class="pita">' + (izin ? "Akun Anda tidak punya izin untuk tindakan ini." : "Terjadi kesalahan: " + App.esc(e.message)) + "</div>";
+    }
+  }
+  App.segarkan = bukaHalaman;
+
+  /* ------------------------------------------------------------------
+     TABEL + FORM SERBAGUNA (CRUD)
+     Membuat halaman daftar + tombol Tambah/Ubah/Hapus/Cetak cukup dengan
+     menyebutkan kolomnya. Tombol ubah otomatis disembunyikan bila peran
+     pengguna hanya boleh melihat.
+
+     App.crud(el, {
+       judul, keterangan, koleksi,
+       kolom: [
+         { key, label, tipe: "teks"|"angka"|"rupiah"|"pilih"|"tanggal"|"catatan",
+           pilihan: [..] atau async () => [{nilai,label}],
+           wajib, bawaan, petunjuk, sembunyiDiTabel, sembunyiDiForm,
+           hitung: (baris) => nilai   // kolom hitungan (tidak disimpan)
+         }, ...
+       ],
+       saring: { key, label, pilihan, bawaan },   // penyaring di atas tabel (opsional)
+       tetap: { tahun: 2026 },                     // isian tetap yang ikut disimpan & dipakai menyaring
+       total: ["nilai"],                           // kolom yang dijumlahkan di bawah
+       urut: (a, b) => ...,
+       sebelumHapus: async (id) => true/false,
+       alatTambahan: (bilah, ctx) => {}            // tombol tambahan (opsional)
+     })
+     ------------------------------------------------------------------ */
+  App.crud = async function (el, o) {
+    const bisaTulis = App.bolehTulis(App.modulSekarang);
+    const st = { cari: "", saring: o.saring ? (o.saring.bawaan != null ? o.saring.bawaan : "") : "" };
+    const peta = {}; // key -> { nilai: label }
+    const daftarPilihan = {};
+
+    async function siapkanPilihan() {
+      for (const k of o.kolom) {
+        if (k.tipe !== "pilih") continue;
+        let p = typeof k.pilihan === "function" ? await k.pilihan() : k.pilihan || [];
+        p = p.map((x) => (typeof x === "object" ? x : { nilai: x, label: String(x) }));
+        daftarPilihan[k.key] = p;
+        peta[k.key] = {};
+        p.forEach((x) => (peta[k.key][x.nilai] = x.label));
+      }
+      if (o.saring) {
+        const p = typeof o.saring.pilihan === "function" ? await o.saring.pilihan() : o.saring.pilihan;
+        o._saringPilihan = p.map((x) => (typeof x === "object" ? x : { nilai: x, label: String(x) }));
+      }
+    }
+
+    const nilaiSel = (k, r) => (k.hitung ? k.hitung(r) : r[k.key]);
+    function tampilSel(k, r) {
+      const v = nilaiSel(k, r);
+      if (k.tipe === "pilih") return App.esc(peta[k.key][v] != null ? peta[k.key][v] : v);
+      if (k.tipe === "angka" || k.tipe === "rupiah") return App.rp(v);
+      return App.esc(v);
+    }
+    const kolomTabel = o.kolom.filter((k) => !k.sembunyiDiTabel);
+    const angkaKol = (k) => k.tipe === "angka" || k.tipe === "rupiah";
+
+    async function gambar() {
+      let data = await App.db.semua(o.koleksi);
+      if (o.tetap) data = data.filter((r) => Object.keys(o.tetap).every((x) => r[x] == null || r[x] == o.tetap[x]));
+      if (o.saring && st.saring !== "") data = data.filter((r) => String(r[o.saring.key]) === String(st.saring));
+      if (st.cari) {
+        const q = st.cari.toLowerCase();
+        data = data.filter((r) => kolomTabel.some((k) => String(tampilSel(k, r)).toLowerCase().includes(q)));
+      }
+      if (o.urut) data.sort(o.urut);
+
+      let html = '<div class="tabel-bungkus"><table><thead><tr><th>No</th>';
+      kolomTabel.forEach((k) => (html += '<th class="' + (angkaKol(k) ? "angka" : "") + '">' + App.esc(k.label) + "</th>"));
+      html += (bisaTulis ? '<th class="aksi"></th>' : "") + "</tr></thead><tbody>";
+      if (!data.length) html += '<tr><td colspan="' + (kolomTabel.length + 2) + '" class="kosong">Belum ada data.' + (bisaTulis ? " Klik “+ Tambah”." : "") + "</td></tr>";
+      data.forEach((r, i) => {
+        html += '<tr title="' + App.esc(r._oleh ? "Terakhir diubah: " + r._oleh + ", " + App.waktu(r._waktu) : "") + '"><td>' + (i + 1) + "</td>";
+        kolomTabel.forEach((k) => (html += '<td class="' + (angkaKol(k) ? "angka" : "") + '">' + tampilSel(k, r) + "</td>"));
+        if (bisaTulis) html += '<td class="aksi"><button class="tombol kecil-btn" data-ubah="' + r.id + '">Ubah</button> <button class="tombol kecil-btn bahaya" data-hapus="' + r.id + '">Hapus</button></td>';
+        html += "</tr>";
+      });
+      if (o.total && data.length) {
+        html += '<tr class="total"><td></td>';
+        kolomTabel.forEach((k, i) => {
+          if (o.total.includes(k.key)) html += '<td class="angka">' + App.rp(data.reduce((s, r) => s + (Number(nilaiSel(k, r)) || 0), 0)) + "</td>";
+          else html += "<td>" + (i === 0 ? "JUMLAH" : "") + "</td>";
+        });
+        html += (bisaTulis ? "<td></td>" : "") + "</tr>";
+      }
+      html += "</tbody></table></div>";
+      el.querySelector(".wadah-tabel").innerHTML = html;
+      el.querySelector(".hitung-baris").textContent = data.length + " baris";
+    }
+
+    function isianHtml(k, nilai) {
+      const id = "f_" + k.key;
+      const kelas = k.wajib ? "wajib" : "";
+      const v = nilai != null ? nilai : k.bawaan != null ? (typeof k.bawaan === "function" ? k.bawaan() : k.bawaan) : "";
+      let input;
+      if (k.tipe === "pilih") {
+        const p = daftarPilihan[k.key];
+        if (p.length > 15) {
+          // banyak pilihan -> kotak ketik dengan saran
+          input = '<input id="' + id + '" list="dl_' + k.key + '" value="' + App.esc(v !== "" ? peta[k.key][v] || "" : "") + '" placeholder="Ketik untuk mencari…" autocomplete="off">' +
+            '<datalist id="dl_' + k.key + '">' + p.map((x) => '<option value="' + App.esc(x.label) + '">').join("") + "</datalist>";
+        } else {
+          input = '<select id="' + id + '"><option value="">— pilih —</option>' +
+            p.map((x) => '<option value="' + App.esc(x.nilai) + '"' + (String(x.nilai) === String(v) ? " selected" : "") + ">" + App.esc(x.label) + "</option>").join("") + "</select>";
+        }
+      } else if (k.tipe === "catatan") {
+        input = '<textarea id="' + id + '" rows="2">' + App.esc(v) + "</textarea>";
+      } else if (k.tipe === "tanggal") {
+        input = '<input id="' + id + '" type="date" value="' + App.esc(v) + '">';
+      } else if (angkaKol(k)) {
+        input = '<input id="' + id + '" inputmode="decimal" value="' + App.esc(v === "" ? "" : App.rp(v)) + '">';
+      } else {
+        input = '<input id="' + id + '" value="' + App.esc(v) + '">';
+      }
+      return '<div class="isian"><label for="' + id + '" class="' + kelas + '">' + App.esc(k.label) + "</label>" + input + (k.petunjuk ? '<div class="kecil">' + App.esc(k.petunjuk) + "</div>" : "") + "</div>";
+    }
+
+    function bukaForm(baris) {
+      const dlg = document.createElement("dialog");
+      const kolomForm = o.kolom.filter((k) => !k.hitung && !k.sembunyiDiForm);
+      const infoJejak = baris && baris._oleh
+        ? '<div class="kecil">Dibuat: ' + App.esc(baris._dibuatOleh || "-") + ", " + App.esc(App.waktu(baris._dibuatWaktu)) +
+          "<br>Terakhir diubah: " + App.esc(baris._oleh) + ", " + App.esc(App.waktu(baris._waktu)) + "</div>"
+        : "";
+      dlg.innerHTML = '<form method="dialog"><div class="dialog-kepala">' + (baris ? "Ubah" : "Tambah") + " " + App.esc(o.judulSatuan || o.judul) + '</div><div class="dialog-isi">' +
+        kolomForm.map((k) => isianHtml(k, baris ? baris[k.key] : o.saring && k.key === o.saring.key && st.saring !== "" ? st.saring : null)).join("") + infoJejak +
+        '</div><div class="dialog-kaki"><button class="tombol" value="batal" formnovalidate>Batal</button><button class="tombol utama" value="simpan">Simpan</button></div></form>';
+      document.body.appendChild(dlg);
+      dlg.addEventListener("close", async () => {
+        if (dlg.returnValue !== "simpan") return dlg.remove();
+        const d = Object.assign({}, baris || {}, o.tetap || {});
+        for (const k of kolomForm) {
+          const inp = dlg.querySelector("#f_" + k.key);
+          let v = inp.value.trim();
+          if (k.tipe === "pilih") {
+            const p = daftarPilihan[k.key];
+            if (inp.tagName === "INPUT") {
+              const cocok = p.find((x) => x.label === v);
+              v = cocok ? cocok.nilai : v ? null : "";
+            } else {
+              const cocok = p.find((x) => String(x.nilai) === v);
+              v = cocok ? cocok.nilai : "";
+            }
+            if (v === null) { App.toast("“" + k.label + "”: pilih dari daftar yang ada."); dlg.showModal(); return; }
+          } else if (angkaKol(k)) v = v === "" ? "" : App.angka(v);
+          if (k.wajib && (v === "" || v == null)) { App.toast("“" + k.label + "” wajib diisi."); dlg.showModal(); return; }
+          d[k.key] = v;
+        }
+        try {
+          await App.db.simpan(o.koleksi, d);
+          dlg.remove();
+          App.toast("Tersimpan.");
+          await gambar();
+        } catch (e) {
+          const izin = /permission|insufficient/i.test(e.message || "");
+          App.toast(izin ? "Akun Anda tidak punya izin mengubah data ini." : "Gagal menyimpan: " + e.message, 6000);
+          if (!izin) dlg.showModal(); else dlg.remove();
+        }
+      });
+      dlg.showModal();
+    }
+
+    await siapkanPilihan();
+    el.innerHTML =
+      "<h1>" + App.esc(o.judul) + "</h1>" + (o.keterangan ? '<p class="ket">' + o.keterangan + "</p>" : "") +
+      (bisaTulis ? "" : '<div class="pita">Peran Anda hanya boleh <b>melihat dan mencetak</b> menu ini.</div>') +
+      '<div class="kartu"><div class="baris-alat">' +
+      (bisaTulis ? '<button class="tombol utama" data-tambah>+ Tambah</button>' : "") +
+      (o.saring ? '<select class="saring"><option value="">Semua ' + App.esc(o.saring.label) + "</option>" +
+        o._saringPilihan.map((x) => '<option value="' + App.esc(x.nilai) + '"' + (String(x.nilai) === String(st.saring) ? " selected" : "") + ">" + App.esc(x.label) + "</option>").join("") + "</select>" : "") +
+      '<input class="cari" type="search" placeholder="Cari…">' +
+      '<button class="tombol" data-cetak>🖨 Cetak</button>' +
+      '<span class="alat-tambahan"></span>' +
+      '<span class="kecil dorong hitung-baris"></span></div><div class="wadah-tabel"></div></div>';
+
+    if (bisaTulis) el.querySelector("[data-tambah]").onclick = () => bukaForm(null);
+    el.querySelector("[data-cetak]").onclick = () => window.print();
+    el.querySelector(".cari").oninput = (e) => { st.cari = e.target.value; gambar(); };
+    if (o.saring) el.querySelector(".saring").onchange = (e) => { st.saring = e.target.value; gambar(); };
+    el.querySelector(".wadah-tabel").onclick = async (e) => {
+      if (!bisaTulis) return;
+      const ub = e.target.getAttribute("data-ubah");
+      const hp = e.target.getAttribute("data-hapus");
+      if (ub) { const data = await App.db.semua(o.koleksi); bukaForm(data.find((x) => x.id === ub)); }
+      if (hp && confirm("Hapus baris ini?")) {
+        if (o.sebelumHapus && !(await o.sebelumHapus(hp))) return;
+        try { await App.db.hapus(o.koleksi, hp); App.toast("Dihapus."); gambar(); }
+        catch (x) { App.toast(/permission|insufficient/i.test(x.message || "") ? "Akun Anda tidak punya izin menghapus." : "Gagal menghapus: " + x.message, 6000); }
+      }
+    };
+    if (o.alatTambahan) o.alatTambahan(el.querySelector(".alat-tambahan"), { gambar: gambar, st: st, bisaTulis: bisaTulis });
+    await gambar();
+  };
+
+  /* ------------------------------------------------------------------
+     LOGIN (mode online)
+     ------------------------------------------------------------------ */
+  const PESAN_AUTH = {
+    "auth/invalid-credential": "NIP atau kata sandi salah.",
+    "auth/wrong-password": "NIP atau kata sandi salah.",
+    "auth/user-not-found": "NIP atau kata sandi salah.",
+    "auth/invalid-login-credentials": "NIP atau kata sandi salah.",
+    "auth/invalid-email": "Format NIP tidak dikenali.",
+    "auth/too-many-requests": "Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.",
+    "auth/network-request-failed": "Tidak ada koneksi internet.",
+    "auth/email-already-in-use": "NIP ini sudah punya akun.",
+    "auth/weak-password": "Kata sandi minimal 6 karakter.",
+    "auth/operation-not-allowed": "Login NIP belum diaktifkan di Firebase (Authentication → Email/Password).",
+  };
+  App.pesanGalat = (e) => PESAN_AUTH[e && e.code] || (e && e.message) || String(e);
+  App.nipSah = (nip) => /^[0-9A-Za-z._-]{3,30}$/.test(String(nip || "").trim());
+
+  async function tampilLogin(pesan) {
+    const layar = document.getElementById("layar-login");
+    layar.hidden = false;
+    const fLogin = document.getElementById("form-login");
+    const fAdmin = document.getElementById("form-admin");
+    const tulisPesan = (t) => (document.getElementById("login-pesan").textContent = t || "");
+    tulisPesan(pesan);
+
+    fLogin.onsubmit = async (e) => {
+      e.preventDefault();
+      const nip = document.getElementById("login-nip").value.trim();
+      const sandi = document.getElementById("login-sandi").value;
+      if (!App.nipSah(nip)) return tulisPesan("Isi NIP dengan benar (angka, tanpa spasi).");
+      tulisPesan("Memeriksa…");
+      try { await gudang.login(nip, sandi); } catch (x) { tulisPesan(App.pesanGalat(x)); }
+    };
+
+    // Belum ada Admin sama sekali -> tawarkan pembuatan Admin pertama
+    let adaAdmin = true;
+    try { adaAdmin = await gudang.adaAdmin(); } catch (x) { console.warn(x); }
+    if (!adaAdmin) {
+      fAdmin.hidden = false;
+      fLogin.hidden = true;
+      tulisPesan("");
+      fAdmin.onsubmit = async (e) => {
+        e.preventDefault();
+        const nip = document.getElementById("adm-nip").value.trim();
+        const nama = document.getElementById("adm-nama").value.trim();
+        const s1 = document.getElementById("adm-sandi").value, s2 = document.getElementById("adm-sandi2").value;
+        if (!App.nipSah(nip)) return tulisPesan("Isi NIP dengan benar (angka, tanpa spasi).");
+        if (!nama) return tulisPesan("Nama wajib diisi.");
+        if (s1.length < 6) return tulisPesan("Kata sandi minimal 6 karakter.");
+        if (s1 !== s2) return tulisPesan("Ulangi kata sandi tidak sama.");
+        tulisPesan("Membuat akun Admin…");
+        try { await gudang.buatAdminPertama(nip, nama, s1); } catch (x) { tulisPesan(App.pesanGalat(x)); }
+      };
+    }
+  }
+
+  async function gantiSandi() {
+    const h = await App.formDialog("Ganti kata sandi", [
+      { id: "lama", label: "Kata sandi sekarang", tipe: "password" },
+      { id: "baru", label: "Kata sandi baru (minimal 6 karakter)", tipe: "password" },
+      { id: "ulang", label: "Ulangi kata sandi baru", tipe: "password" },
+    ], "Ganti");
+    if (!h) return;
+    if (h.baru.length < 6) return App.toast("Kata sandi baru minimal 6 karakter.");
+    if (h.baru !== h.ulang) return App.toast("Ulangi kata sandi tidak sama.");
+    try { await gudang.gantiSandi(h.lama, h.baru); App.toast("Kata sandi sudah diganti."); }
+    catch (e) { App.toast(App.pesanGalat(e), 6000); }
+  }
+
+  function infoPengguna() {
+    const el = document.getElementById("info-simpan");
+    const p = App.pengguna;
+    let html = '<div class="pengguna-nama">' + App.esc(p.nama) + "</div>" + App.esc(p.peran) + (p.nip ? " · " + App.esc(p.nip) : "") + "<br>";
+    if (App.mode === "firebase") {
+      html += '<a href="#" data-aksi="sandi">Ganti kata sandi</a> · <a href="#" data-aksi="keluar">Keluar</a>';
+    } else {
+      html += 'Data: mode coba<br><label class="lihat-sebagai">Coba lihat sebagai: <select data-aksi="peran">' +
+        App.daftarPeran().map((x) => "<option" + (x === p.peran ? " selected" : "") + ">" + App.esc(x) + "</option>").join("") + "</select></label>";
+    }
+    el.innerHTML = html;
+    el.onclick = (e) => {
+      const a = e.target.getAttribute("data-aksi");
+      if (a === "sandi") { e.preventDefault(); gantiSandi(); }
+      if (a === "keluar") { e.preventDefault(); gudang.keluar(); }
+    };
+    const sel = el.querySelector('select[data-aksi="peran"]');
+    if (sel) sel.onchange = () => { try { sessionStorage.setItem(awalan + "coba_peran", sel.value); } catch (x) {} location.reload(); };
+  }
+
+  /* ------------------------------------------------------------------
+     MULAI
+     ------------------------------------------------------------------ */
+  async function mulai() {
+    const nama = K.namaAplikasi || "Aplikasi";
+    ["merek-nama", "atas-nama", "login-nama"].forEach((id) => (document.getElementById(id).textContent = nama));
+    document.getElementById("merek-sub").textContent = K.kepanjangan || "";
+    document.getElementById("login-sub").textContent = (K.kepanjangan || "") + (K.instansi ? " — " + K.instansi : "");
+    document.title = nama;
+    document.getElementById("tombol-menu").onclick = () => document.getElementById("samping").classList.toggle("buka");
+
+    let sudahMasuk = false;
+    try { sudahMasuk = await gudang.mulai(); }
+    catch (e) { return tampilLogin(App.pesanGalat(e)); }
+    if (!sudahMasuk) return tampilLogin("");
+
+    // siapa yang sedang memakai
+    if (App.mode === "firebase") {
+      App.pengguna = gudang.anggota;
+    } else {
+      let peran = "Admin";
+      try { peran = sessionStorage.getItem(awalan + "coba_peran") || "Admin"; } catch (x) {}
+      if (!(K.peran || {})[peran]) peran = App.daftarPeran()[0] || "Admin";
+      App.pengguna = { nama: "Mode coba", nip: "", peran: peran };
+    }
+    if (!(K.peran || {})[App.pengguna.peran]) {
+      document.getElementById("layar-login").hidden = false;
+      document.getElementById("form-login").hidden = true;
+      document.getElementById("login-pesan").textContent = "Peran “" + App.pengguna.peran + "” tidak dikenal di config.js. Hubungi Admin.";
+      return;
+    }
+
+    // muat file modul sesuai susunan menu di config.js
+    const daftar = idDariMenu(K.menu || K.modul);
+    const hilang = [];
+    await Promise.all(daftar.map((id) => App.muatSkrip("modul/" + id + ".js").catch((e) => { console.warn(e); hilang.push(id); })));
+    if (hilang.length) App.toast("Modul tidak ditemukan: " + hilang.join(", ") + " — periksa config.js", 7000);
+    dimuat = daftar.filter((id) => App.modul[id]);
+    tahunan = new Set(dimuat.filter((id) => App.modul[id].perTahun).flatMap((id) => App.modul[id].koleksi || []));
+    terlihat = dimuat.filter(App.bolehLihat);
+    if (!terlihat.length) { document.getElementById("isi").innerHTML = '<p style="padding:20px">Tidak ada menu untuk peran ini. Periksa config.js.</p>'; }
+
+    // Admin online: perbarui daftar hak tulis per peran untuk aturan keamanan server
+    if (App.mode === "firebase" && App.adalahAdmin()) {
+      gudang.sinkronPeran(petaPeran()).catch((e) => console.warn("Sinkron peran:", e));
+    }
+
+    infoPengguna();
+    document.getElementById("aplikasi").hidden = false;
+    buatMenu();
+    window.addEventListener("hashchange", bukaHalaman);
+    if (terlihat.length) bukaHalaman();
+  }
+  document.addEventListener("DOMContentLoaded", mulai);
+})();

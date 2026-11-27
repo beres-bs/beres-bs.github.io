@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BERES</title>
+  <link rel="stylesheet" href="inti/gaya.css">
+</head>
+<body>
+  <div id="layar-login" class="login" hidden>
+    <div class="login-kartu">
+      <div class="logo-besar" id="login-nama">BERES</div>
+      <p class="kecil" id="login-sub"></p>
+
+      <form id="form-login" class="form-login">
+        <div class="isian"><label for="login-nip">NIP</label>
+          <input id="login-nip" inputmode="numeric" autocomplete="username" placeholder="18 digit NIP" required></div>
+        <div class="isian"><label for="login-sandi">Kata sandi</label>
+          <input id="login-sandi" type="password" autocomplete="current-password" required></div>
+        <button class="tombol utama lebar" type="submit">Masuk</button>
+        <p class="kecil">Lupa kata sandi? Hubungi Admin.</p>
+      </form>
+
+      <form id="form-admin" class="form-login" hidden>
+        <div class="pita">Belum ada Admin. Buat akun <b>Admin pertama</b> (Anda sendiri). Setelah itu, pengguna lain ditambahkan oleh Admin dari menu Pengguna.</div>
+        <div class="isian"><label for="adm-nip">NIP Admin</label><input id="adm-nip" inputmode="numeric" autocomplete="username" required></div>
+        <div class="isian"><label for="adm-nama">Nama lengkap</label><input id="adm-nama" required></div>
+        <div class="isian"><label for="adm-sandi">Kata sandi (minimal 6 karakter)</label><input id="adm-sandi" type="password" autocomplete="new-password" required></div>
+        <div class="isian"><label for="adm-sandi2">Ulangi kata sandi</label><input id="adm-sandi2" type="password" autocomplete="new-password" required></div>
+        <button class="tombol utama lebar" type="submit">Buat akun Admin</button>
+      </form>
+
+      <p class="kecil pesan-login" id="login-pesan"></p>
+    </div>
+  </div>
+
+  <div id="aplikasi" hidden>
+    <header class="atas">
+      <button class="tombol-menu" id="tombol-menu" aria-label="Menu">☰</button>
+      <span class="atas-nama" id="atas-nama">BERES</span>
+    </header>
+    <nav class="samping" id="samping">
+      <div class="merek">
+        <div class="merek-nama" id="merek-nama">BERES</div>
+        <div class="merek-sub" id="merek-sub"></div>
+      </div>
+      <div id="menu"></div>
+      <div class="samping-bawah" id="info-simpan"></div>
+    </nav>
+    <main class="isi">
+      <div class="kop-cetak" id="kop-cetak"></div>
+      <div id="isi"></div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="config.js"></script>
+  <script src="inti/inti.js"></script>
+</body>
+</html>

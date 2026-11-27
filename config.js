@@ -1,0 +1,103 @@
+/* =====================================================================
+   PENGATURAN APLIKASI
+   Ini satu-satunya file yang biasanya perlu Anda ubah.
+   ===================================================================== */
+window.KONFIG = {
+  // Nama aplikasi (tampil di menu & judul tab browser)
+  namaAplikasi: "BERES",
+  kepanjangan: "Barang & SPJ Rapi, Enak, Siap",
+  instansi: "Bappeda-Litbang Kab. Bengkulu Selatan",
+  tahun: 2026,
+
+  /* SUSUNAN MENU
+     - Setiap nama dalam tanda kutip = satu file di folder "modul".
+     - Untuk MENYEMBUNYIKAN menu: beri // di depan barisnya (data tetap aman).
+     - Untuk MENAMBAH menu: buat file baru di folder "modul"
+       (salin modul/_contoh.js), lalu tulis namanya di tempat yang diinginkan. */
+  menu: [
+    "beranda",
+
+    { judul: "SPJ", ikon: "🧾", modul: [
+        "spj-kontrak",
+        "spj-penyedia",
+        "spj-penandatangan",
+    ]},
+
+    { judul: "Barang", ikon: "📦", sub: [
+        { judul: "Persediaan", modul: [
+            "barang",
+            "kegiatan",
+            "masuk",
+            "keluar",
+            "rekap",
+        ]},
+        { judul: "KIB", modul: [
+            "kib-a",
+            "kib-b",
+            "kib-c",
+            "kib-d",
+            "kib-e",
+            "kib-f",
+        ]},
+    ]},
+
+    { judul: "Lainnya", ikon: "⚙️", modul: [
+        "pengguna",
+        "data",
+        // "_contoh",
+    ]},
+  ],
+
+  /* PERAN PENGGUNA
+     - lihat : menu besar yang boleh dibuka & dicetak
+     - tulis : menu besar yang boleh ditambah / diubah / dihapus
+     - "semua" = semua menu (termasuk Pengguna dan Data & Cadangan)
+     Isi dengan judul menu besar di atas: "SPJ", "Barang", "Lainnya".
+     Peran baru boleh ditambah. Setelah mengubah bagian ini, Admin cukup
+     masuk (login) sekali agar aturan keamanan server ikut diperbarui.    */
+  peran: {
+    "Admin":                 { lihat: "semua",           tulis: "semua" },
+    "Operator SPJ":          { lihat: ["SPJ"],           tulis: ["SPJ"] },
+    "Operator Barang":       { lihat: ["Barang"],        tulis: ["Barang"] },
+    "Operator SPJ & Barang": { lihat: ["SPJ", "Barang"], tulis: ["SPJ", "Barang"] },
+    "Pimpinan":              { lihat: ["SPJ", "Barang"], tulis: [] },
+  },
+
+  // Login memakai NIP. Di belakang layar NIP diubah menjadi NIP@domainLogin
+  // (tidak perlu domain asli, cukup jangan diubah setelah ada pengguna).
+  domainLogin: "beres-bappeda.id",
+
+  // Kelompok barang persediaan (urutan = urutan di rekap)
+  kelompok: [
+    "Alat Tulis Kantor",
+    "Kertas dan Cover",
+    "Bahan Cetak",
+    "Benda Pos",
+    "Bahan Komputer",
+    "Alat Listrik",
+    "Bahan Logistik Lainnya",
+  ],
+
+  // Pilihan isian yang dipakai di banyak menu (boleh ditambah)
+  pilihan: {
+    kondisi: ["Baik", "Kurang Baik", "Rusak Berat"],
+    asalUsul: ["Pembelian", "Hibah", "Hasil Pembangunan", "Lainnya"],
+    peran: ["Pengguna Anggaran", "Kuasa Pengguna Anggaran", "PPK", "PPTK", "Bendahara Pengeluaran", "Pejabat Pengadaan", "PPHP / Pemeriksa", "Pengurus Barang", "Lainnya"],
+    bank: ["Bank Bengkulu", "BRI", "BNI", "Mandiri", "BSI", "Lainnya"],
+  },
+
+  /* TEMPAT MENYIMPAN DATA
+     "otomatis" = dibuka dari file di laptop -> mode coba (lokal);
+                  dibuka dari alamat internet -> Firebase (online)
+     "lokal"    = selalu di browser ini saja
+     "firebase" = selalu online (bagian firebase di bawah harus diisi) */
+  penyimpanan: "otomatis",
+
+  // Diisi nanti dari Firebase Console > Project settings > Your apps
+  firebase: {
+    apiKey: "",
+    authDomain: "",
+    projectId: "",
+    appId: "",
+  },
+};

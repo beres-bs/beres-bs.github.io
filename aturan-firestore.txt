@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function masuk() { return request.auth != null; }
+    function jalurSaya() { return /databases/$(db)/documents/anggota/$(request.auth.uid); }
+    function saya() { return get(jalurSaya()).data; }
+    function terdaftar() { return masuk() && exists(jalurSaya()) && saya().aktif == true; }
+    function admin() { return terdaftar() && saya().peran == "Admin"; }
+    function statusAda() { return exists(/databases/$(db)/documents/sistem/status); }
+    // daftar koleksi yang boleh ditulis tiap peran (diisi otomatis oleh aplikasi saat Admin masuk)
+    function bolehTulis(kol) {
+      return admin() || (terdaftar()
+        && kol in get(/databases/$(db)/documents/sistem/peran).data.get(saya().peran, []));
+    }
+
+    // Penanda bahwa Admin pertama sudah dibuat
+    match /sistem/status {
+      allow read: if true;
+      allow create: if masuk() && !statusAda()
+        && getAfter(jalurSaya()).data.peran == "Admin";
+      allow update, delete: if false;
+    }
+
+    // Hak tulis tiap peran
+    match /sistem/peran {
+      allow read: if terdaftar();
+      allow write: if admin();
+    }
+
+    // Daftar pengguna & perannya
+    match /anggota/{uid} {
+      allow read: if masuk() && (request.auth.uid == uid || admin());
+      allow create: if admin()
+        || (masuk() && request.auth.uid == uid && !statusAda()
+            && existsAfter(/databases/$(db)/documents/sistem/status)
+            && request.resource.data.peran == "Admin");
+      allow update, delete: if admin();
+    }
+
+    // Data aplikasi: data/{koleksi}/baris/{id}
+    match /data/{kol}/baris/{id} {
+      allow read: if terdaftar();
+      allow write: if bolehTulis(kol);
+    }
+  }
+}
