@@ -433,7 +433,9 @@
         const isiSub = (s.modul || []).map((id) => item(id, "lv2")).join("");
         if (!isiSub) return;
         const kSub = kunci + "/" + s.judul;
-        isi += '<div class="menu-subgrup' + (grupTutup[kSub] ? " tutup" : "") + '" data-grup="' + App.esc(kSub) + '">' +
+        // sub-kategori tertutup dulu (hanya judulnya), kecuali pernah dibuka pengguna
+        const subTutup = grupTutup[kSub] !== false;
+        isi += '<div class="menu-subgrup' + (subTutup ? " tutup" : "") + '" data-grup="' + App.esc(kSub) + '">' +
           '<button type="button" class="menu-sub-judul"><span class="menu-ikon">' + (s.ikon || "•") + "</span>" + App.esc(s.judul) + '<span class="panah">▾</span></button>' +
           '<div class="menu-subgrup-isi">' + isiSub + "</div></div>";
       });

@@ -40,6 +40,10 @@ window.KONFIG = {
             "keluar",
             "rekap",
         ]},
+        { judul: "KIR", ikon: "🚪", modul: [
+            "kir",
+            "ruangan",
+        ]},
         { judul: "KIB", ikon: "🏛️", modul: [
             "kib-a",
             "kib-b",
@@ -47,10 +51,6 @@ window.KONFIG = {
             "kib-d",
             "kib-e",
             "kib-f",
-        ]},
-        { judul: "KIR", ikon: "🚪", modul: [
-            "kir",
-            "ruangan",
         ]},
     ]},
 
