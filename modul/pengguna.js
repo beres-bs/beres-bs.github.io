@@ -20,7 +20,8 @@ App.daftarModul({
     const pilihanPeran = peranList.map((p) => ({ nilai: p, ket: ketPeran(p) }));
     const tabelPeran = `<div class="tabel-bungkus"><table><thead><tr><th>Peran</th><th>Boleh melihat &amp; mencetak</th><th>Boleh menambah / mengubah</th></tr></thead><tbody>` +
       peranList.map((p) => `<tr><td><b>${App.esc(p)}</b></td><td>${App.esc(teksHak(K.peran[p].lihat))}</td><td>${App.esc(teksHak(K.peran[p].tulis))}</td></tr>`).join("") +
-      `</tbody></table></div><p class="kecil">Satu pengguna boleh dicentang <b>beberapa peran</b>, misalnya Operator SPJ + Operator Barang. Haknya digabung.
+      `</tbody></table></div><p class="kecil">Satu pengguna boleh dicentang <b>beberapa peran</b>, misalnya Operator SPJ + Operator Barang. Haknya digabung
+      (peran ganda baru bisa menyimpan data setelah aturan Firebase diperbarui dengan isi file <i>aturan-firestore.txt</i>).
       Peran dapat ditambah atau diubah di config.js bagian <b>peran</b>.</p>`;
 
     if (App.mode !== "firebase") {
@@ -33,6 +34,9 @@ App.daftarModul({
 
     const akun = App.akun;
     const saya = App.pengguna;
+    // Bentuk penyimpanan peran: satu peran -> teks (cocok dengan aturan server versi lama),
+    // beberapa peran -> daftar. Admin sudah mencakup semua, jadi cukup "Admin".
+    const bentukPeran = (list) => (list.includes("Admin") ? "Admin" : list.length === 1 ? list[0] : list);
 
     async function gambar() {
       let daftar = [];
@@ -65,7 +69,7 @@ App.daftarModul({
       App.toast("Membuat akun…", 8000);
       try {
         const uid = await akun.buatAkun(h.nip, h.sandi);
-        await akun.simpanAnggota(uid, { nip: h.nip, nama: h.nama, jabatan: h.jabatan, peran: h.peran, aktif: true, dibuat: new Date().toISOString(), dibuatOleh: saya.nama });
+        await akun.simpanAnggota(uid, { nip: h.nip, nama: h.nama, jabatan: h.jabatan, peran: bentukPeran(h.peran), aktif: true, dibuat: new Date().toISOString(), dibuatOleh: saya.nama });
         App.toast("Akun " + h.nama + " dibuat. Login: NIP " + h.nip, 6000);
         gambar();
       } catch (e) {
@@ -90,7 +94,7 @@ App.daftarModul({
       if (uid === saya.uid && (h.aktif !== "Aktif" || !App.adalahAdmin(h.peran)))
         return App.toast("Anda tidak bisa menonaktifkan atau melepas peran Admin dari akun Anda sendiri.", 6000);
       try {
-        await akun.simpanAnggota(uid, { nama: h.nama, jabatan: h.jabatan, peran: h.peran, aktif: h.aktif === "Aktif", diubah: new Date().toISOString(), diubahOleh: saya.nama });
+        await akun.simpanAnggota(uid, { nama: h.nama, jabatan: h.jabatan, peran: bentukPeran(h.peran), aktif: h.aktif === "Aktif", diubah: new Date().toISOString(), diubahOleh: saya.nama });
         App.toast("Tersimpan.");
         gambar();
       } catch (e) { App.toast("Gagal menyimpan: " + App.pesanGalat(e), 6000); }
