@@ -94,10 +94,13 @@ window.KONFIG = {
   penyimpanan: "otomatis",
 
   // Diisi nanti dari Firebase Console > Project settings > Your apps
+  // (apiKey ini bukan kata sandi; keamanan data diatur oleh aturan Firestore)
   firebase: {
-    apiKey: "",
-    authDomain: "",
-    projectId: "",
-    appId: "",
+    apiKey: "AIzaSyAMhgNSWFWAcVqVwnQywm1-Z9VD6E4LpfI",
+    authDomain: "beres-bappeda.firebaseapp.com",
+    projectId: "beres-bappeda",
+    storageBucket: "beres-bappeda.firebasestorage.app",
+    messagingSenderId: "680028860662",
+    appId: "1:680028860662:web:401636f25c1d09bb753cd7",
   },
 };
