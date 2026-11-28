@@ -39,11 +39,20 @@
     id: "spj-kontrak", judul: "Kontrak & Pencairan", ikon: "📑", koleksi: ["kontrak"], kolom: KOLOM, perTahun: true,
     async tampil(el) {
       const petaKeg = Object.fromEntries((await App.db.semua("kegiatan")).map((k) => [k.id, k]));
+      // klik baris kontrak → rincian barang/jasa (tambah / ubah / hapus item, atau isi dari PDF SP)
+      const bukaRincian = async (r) => {
+        await App.muatSkrip("inti/rincian.js");
+        const pny = (await App.db.semua("penyedia")).find((p) => p.id === r.penyedia);
+        const d = await App.rincianKontrak(r, { bisaUbah: App.bolehTulis("spj-kontrak"), namaPenyedia: pny ? pny.nama : "" });
+        if (d) App.segarkan();
+      };
       await App.crud(el, {
+        klikBaris: bukaRincian,
+        judulKlik: "Klik untuk rincian barang / jasa kontrak ini",
         saringBaris: (r) => !r.kegiatan || App.kegBoleh(petaKeg[r.kegiatan]),
         judul: "Kontrak & Pencairan", judulSatuan: "Kontrak", koleksi: "kontrak", kolom: KOLOM,
         tetap: { tahun: App.K.tahun },
-        keterangan: "Satu baris = satu paket per termin. Isi Penyedia dan Penandatangan dulu supaya tinggal dipilih. Cetak dokumen SPJ (Kwitansi, BAST, dst.) menyusul di tahap berikutnya.",
+        keterangan: "Satu baris = satu paket per termin. Klik baris untuk rincian barang/jasanya (bisa ditambah, diubah, atau diisi dari PDF SP). Isi Penyedia dan Penandatangan dulu supaya tinggal dipilih. Cetak dokumen SPJ (Kwitansi, BAST, dst.) menyusul di tahap berikutnya.",
         saring: { key: "status", label: "status", pilihan: ["Draf", "Berkas lengkap", "Diajukan", "Sudah cair"] },
         total: ["nilai", "nilaiBayar"],
         alatTambahan: (bilah, ctx) => {

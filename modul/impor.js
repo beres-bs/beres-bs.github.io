@@ -691,6 +691,13 @@
      Satu SP = satu Kontrak, kuncinya No. Surat Pesanan (impor ulang = diganti, tidak dobel).
      SP Adendum memperbarui kontrak yang sama (nilai baru; nilai awal dicatat).
      Penyedia dibuat/dicocokkan (NPWP atau nama) di menu Penyedia. */
+  // baca satu PDF SP → { noSp, tanggal, item[], total, … } (dipakai jendela Rincian Kontrak: "Isi dari PDF SP")
+  App.bacaSpPdf = async (file) => {
+    const buf = await file.arrayBuffer();
+    if ((await jenisPdf(buf)) !== "sp") throw new Error("Bukan PDF Surat Pesanan e-Katalog (atau hasil scan).");
+    return bacaSp(buf, file.name);
+  };
+
   // opsi.kegiatan = id sub-kegiatan tujuan (upload dari halaman satu sub-kegiatan: semua SP masuk ke sana)
   // opsi.ingat    = { namaFile: { keg, paket } } pilihan yang sudah diubah, dipertahankan saat menambah file
   App.imporSp = async (files, opsi) => {

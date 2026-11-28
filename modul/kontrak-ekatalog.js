@@ -92,32 +92,21 @@ App.daftarModul({
           <tbody>${tb}<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="6">JUMLAH</td><td class="angka">${n(total)}</td><td></td>${bisaUbah ? '<td class="tak-cetak aksi"></td>' : ""}</tr></tbody></table></section>`;
     }
 
-    function rincianSp(id) {
+    // klik SP → jendela rincian barang/jasa (Admin: langsung tambah / ubah / hapus item, atau isi dari PDF SP)
+    async function rincianSp(id) {
       const c = ekat.find((x) => x.id === id);
       if (!c) return;
-      const dlg = document.createElement("dialog");
-      dlg.style.width = "min(900px, calc(100vw - 24px))";
-      const items = c.rincian || [];
-      dlg.innerHTML = `<div class="dialog-kepala">${App.esc(c.paket || "Surat Pesanan")}<div class="kecil">${App.esc(c.noSp || "")} · ${App.esc(c.tglSp || "")} · ${App.esc((petaPny[c.penyedia] || {}).nama || "")}</div></div>
-        <div class="dialog-isi"><div class="tabel-bungkus"><table><thead><tr><th>No</th><th>Barang / Jasa</th><th class="angka">Jumlah</th><th>Satuan</th><th class="angka">Harga (Rp)</th><th class="angka">Jumlah (Rp)</th><th>PPN</th></tr></thead><tbody>
-          ${items.map((x, i) => `<tr><td>${i + 1}</td><td>${App.esc(x.nama)}</td><td class="angka">${x.jumlahLama != null && x.jumlahLama !== x.jumlah ? `<s class="kecil">${App.rp(x.jumlahLama)}</s> ` : ""}${App.rp(x.jumlah)}</td>
-            <td>${App.esc(x.satuan || "")}</td><td class="angka">${App.rp(x.harga)}</td><td class="angka">${App.rp(x.jumlah * x.harga)}</td><td class="kecil">${App.esc(x.ppn || "")}</td></tr>`).join("") || '<tr><td colspan="7" class="kosong">Rincian item tidak tersedia (kontrak diinput manual).</td></tr>'}
-          <tr class="total"><td></td><td colspan="4">Jumlah harga barang/jasa</td><td class="angka">${App.rp(items.reduce((s, x) => s + x.jumlah * x.harga, 0))}</td><td></td></tr>
-          <tr class="total"><td></td><td colspan="4">Nilai SP (termasuk PPN/ongkir bila ada)</td><td class="angka">${App.rp(c.nilai || 0)}</td><td></td></tr>
-        </tbody></table></div></div>
-        <div class="dialog-kaki">${bisaUbah ? '<button class="tombol bahaya" type="button" data-hapus-ini>🗑 Hapus SP</button><button class="tombol" type="button" data-ubah-ini>✎ Ubah</button>' : ""}
-          <a class="tombol" href="#/spj-kontrak" style="text-decoration:none">Buka di menu Kontrak</a><button class="tombol utama" type="button" data-tutup>Tutup</button></div>`;
-      document.body.appendChild(dlg);
-      dlg.addEventListener("close", () => dlg.remove());
-      dlg.querySelector("[data-tutup]").onclick = () => dlg.close();
-      dlg.querySelector("a").onclick = () => dlg.close();
-      if (bisaUbah) {
-        dlg.querySelector("[data-ubah-ini]").onclick = () => { dlg.close(); formSp(c); };
-        dlg.querySelector("[data-hapus-ini]").onclick = async () => { if (await hapusSp(c)) dlg.close(); };
-      }
-      dlg.showModal();
+      await App.muatSkrip("inti/rincian.js");
+      const d = await App.rincianKontrak(c, {
+        bisaUbah, namaPenyedia: (petaPny[c.penyedia] || {}).nama || "",
+        tautan: { label: "Buka di menu Kontrak", href: "#/spj-kontrak" },
+        tombol: bisaUbah ? [
+          { label: "🗑 Hapus SP", kelas: "bahaya", aksi: async (tutup) => { if (await hapusSp(c)) tutup(); } },
+          { label: "✎ Ubah data SP", aksi: (tutup) => { tutup(); formSp(c); } },
+        ] : [],
+      });
+      if (d) App.segarkan();
     }
-
     /* ---------- Tambah / Ubah / Hapus SP (Admin) ---------- */
     async function hapusSp(c) {
       if (!confirm("Hapus Surat Pesanan ini?\n\n" + (c.noSp || "(tanpa nomor)") + " — " + (c.paket || "") + "\nNilai Rp " + App.rp(c.nilai || 0) +
