@@ -23,7 +23,7 @@ App.daftarModul({
     const n = (v) => (Number(v) ? App.rp(v) : "-");
     const labelKeg = (k) => (k ? (k.kode ? k.kode + " " : "") + k.nama : "(Tanpa sub-kegiatan)");
     const pagu = (k) => (k ? (Number(k.paguPerubahan) || Number(k.paguMurni) || 0) : 0);
-    const bisaImpor = App.bolehTulis("spj-kontrak") && App.imporSp;
+    const bisaImpor = App.adalahAdmin() && App.imporSp;   // menu Anggaran: hanya Admin yang mengubah
 
     // kelompokkan SP per sub-kegiatan
     const perKeg = {};

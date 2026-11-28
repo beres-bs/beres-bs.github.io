@@ -670,7 +670,7 @@
       html += (bisaTulis ? '<th class="aksi"></th>' : "") + "</tr></thead><tbody>";
       if (!data.length) html += '<tr><td colspan="' + (kolomTabel.length + 2) + '" class="kosong">Belum ada data.' + (bisaTulis ? " Klik “+ Tambah”." : "") + "</td></tr>";
       data.forEach((r, i) => {
-        html += '<tr title="' + App.esc(r._oleh ? "Terakhir diubah: " + r._oleh + ", " + App.waktu(r._waktu) : "") + '"><td>' + (i + 1) + "</td>";
+        html += '<tr data-id="' + App.esc(r.id) + '"' + (o.klikBaris ? ' class="baris-klik"' : "") + ' title="' + App.esc(o.klikBaris && o.judulKlik ? o.judulKlik : r._oleh ? "Terakhir diubah: " + r._oleh + ", " + App.waktu(r._waktu) : "") + '"><td>' + (i + 1) + "</td>";
         kolomTabel.forEach((k) => (html += '<td class="' + (angkaKol(k) ? "angka" : "") + '">' + tampilSel(k, r) + "</td>"));
         if (bisaTulis) html += '<td class="aksi"><button class="tombol kecil-btn" data-ubah="' + r.id + '">Ubah</button> <button class="tombol kecil-btn bahaya" data-hapus="' + r.id + '">Hapus</button></td>';
         html += "</tr>";
@@ -781,9 +781,15 @@
     el.querySelector(".cari").oninput = (e) => { st.cari = e.target.value; gambar(); };
     if (o.saring) el.querySelector(".saring").onchange = (e) => { st.saring = e.target.value; gambar(); };
     el.querySelector(".wadah-tabel").onclick = async (e) => {
-      if (!bisaTulis) return;
       const ub = e.target.getAttribute("data-ubah");
       const hp = e.target.getAttribute("data-hapus");
+      // klik baris (bukan tombol Ubah/Hapus) → aksi khusus modul, mis. membuka daftar kontrak
+      if (o.klikBaris && !ub && !hp && !e.target.closest("button")) {
+        const tr = e.target.closest("tr[data-id]");
+        if (tr) { const data = await App.db.semua(o.koleksi); const r = data.find((x) => x.id === tr.dataset.id); if (r) o.klikBaris(r); }
+        return;
+      }
+      if (!bisaTulis) return;
       if (ub) { const data = await App.db.semua(o.koleksi); bukaForm(data.find((x) => x.id === ub)); }
       if (hp && confirm("Hapus baris ini?")) {
         if (o.sebelumHapus && !(await o.sebelumHapus(hp))) return;

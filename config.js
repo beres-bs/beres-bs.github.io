@@ -81,11 +81,12 @@ window.KONFIG = {
      masuk (login) sekali agar aturan keamanan server ikut diperbarui.    */
   peran: {
     "Admin":                     { lihat: "semua",                       tulis: "semua" },
-    "Operator SPJ":              { lihat: ["SPJ", "Anggaran"],           tulis: ["SPJ", "Anggaran"] },
+    // Anggaran (Sub-Kegiatan & Pagu DPA, Kontrak e-Katalog): hanya Admin yang boleh mengubah, peran lain hanya melihat
+    "Operator SPJ":              { lihat: ["SPJ", "Anggaran"],           tulis: ["SPJ"] },
     "Operator Barang":           { lihat: ["Barang", "Anggaran"],        tulis: ["Barang"] },
     "Operator Persediaan":       { lihat: ["Persediaan", "Anggaran"],    tulis: ["Persediaan"] },
     "Operator Aset (KIB & KIR)": { lihat: ["KIB", "KIR"],                tulis: ["KIB", "KIR"] },
-    "Operator SPJ & Barang":     { lihat: ["SPJ", "Anggaran", "Barang"], tulis: ["SPJ", "Anggaran", "Barang"] },
+    "Operator SPJ & Barang":     { lihat: ["SPJ", "Anggaran", "Barang"], tulis: ["SPJ", "Barang"] },
     "Pimpinan":                  { lihat: ["SPJ", "Anggaran", "Barang"], tulis: [] },
   },
 

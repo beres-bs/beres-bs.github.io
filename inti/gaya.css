@@ -260,6 +260,9 @@ td.tengah, th.tengah { text-align: center; }
 .ctk-catatan { font-size: 11px; margin: 8px 0 14px; }
 .baris-klik { cursor: pointer; }
 td.merah { color: var(--bahaya); font-weight: bold; }
+tr.terbuka td { background: var(--utama-lembut); font-weight: bold; }
+.rincian-kontrak { padding: 6px 0 10px; }
+.rincian-kontrak .ctk-info td { font-size: 12px; }
 .baris-klik:hover td { background: var(--utama-lembut); }
 .ctk-tabel + .ttd { margin-top: 18px; }
 .ctk-ttd { font-size: 12px; }
