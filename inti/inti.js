@@ -123,6 +123,33 @@
     if (/^5\.01\.03\.2\.0[23]\./.test(k)) return BIDANG.psi;
     return "Lainnya";
   };
+  /* Target kontrak / DPA yang BERLAKU pada tanggal tertentu (batas = "YYYY-MM-DD", null = paling akhir).
+     barang.dpa["TA|kodeSub"] = DPA murni, ["TA|kodeSub|P"] = DPA Perubahan {v,h,d: tanggal pengesahan}.
+     barang.kontrak["TA|idKontrak"] = {v,h,va: volume sebelum adendum}; tanggal dari data Kontrak (tglSp, tglAdendum). */
+  App.dpaBerlaku = (peta, tahun, batas) => {
+    const per = {};
+    Object.entries(peta || {}).forEach(([k, e]) => {
+      const [t, sub, p] = k.split("|");
+      if (t !== String(tahun) || !e) return;
+      const perubahan = p === "P" || e.j === "DPPA";
+      if (perubahan && batas && e.d && e.d > batas) return;   // DPA Perubahan belum disahkan pada periode ini
+      (per[sub] = per[sub] || {})[perubahan ? "p" : "m"] = e;
+    });
+    return Object.entries(per).map(([sub, x]) => Object.assign({ sub }, x.p || x.m));
+  };
+  App.kontrakBerlaku = (peta, tahun, petaKontrak, batas) => {
+    const hasil = [];
+    Object.entries(peta || {}).forEach(([k, e]) => {
+      const [t, id] = k.split("|");
+      if (t !== String(tahun) || !e) return;
+      const c = (petaKontrak || {})[id];
+      if (batas && c && c.tglSp && c.tglSp > batas) return;   // kontrak belum ada pada periode ini
+      const sblmAdendum = batas && c && c.tglAdendum && c.tglAdendum > batas && e.va != null;
+      hasil.push(Object.assign({}, e, { id, kegiatan: c ? c.kegiatan : "", v: sblmAdendum ? e.va : e.v }));
+    });
+    return hasil;
+  };
+
   App.bidangSubKeg = (k) => App.namaBidang((k && (k.bidang || App.bidangDariKode(k.kode))) || "Lainnya");
   // Pembagian kerja per bidang: akun yang diberi bidang hanya melihat/menginput sub-kegiatan bidangnya.
   // null = semua bidang (Admin, atau akun tanpa pilihan bidang).

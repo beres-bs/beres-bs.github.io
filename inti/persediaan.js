@@ -150,15 +150,15 @@
   };
 
   // Target volume & harga barang dari DPA atau Kontrak (Master Barang) untuk satu sub-kegiatan (subId) atau semua (null)
-  P.targetBarang = (D, b, subId, sumber) => {
-    const T = String(D.tahun);
+  // batas = tanggal akhir periode ("YYYY-MM-DD"): hanya kontrak / DPA Perubahan yang sudah berlaku pada tanggal itu
+  P.targetBarang = (D, b, subId, sumber, batas) => {
     let e = [];
     if (sumber === "dpa") {
       const kode = subId ? (D.petaKeg[subId] || {}).kode : null;
-      e = Object.entries(b.dpa || {}).filter(([k]) => { const [t, s] = k.split("|"); return t === T && (!subId || s === kode); }).map(([, v]) => v);
+      e = App.dpaBerlaku(b.dpa, D.tahun, batas).filter((x) => !subId || x.sub === kode);
     } else if (sumber === "kontrak") {
       const petaK = D._petaKontrak || (D._petaKontrak = Object.fromEntries((D.kontrak || []).map((k) => [k.id, k])));
-      e = Object.entries(b.kontrak || {}).filter(([k]) => { const [t, id] = k.split("|"); return t === T && (!subId || (petaK[id] || {}).kegiatan === subId); }).map(([, v]) => v);
+      e = App.kontrakBerlaku(b.kontrak, D.tahun, petaK, batas).filter((x) => !subId || x.kegiatan === subId);
     }
     if (!e.length) return null;
     const v = e.reduce((s, x) => s + (Number(x.v) || 0), 0);

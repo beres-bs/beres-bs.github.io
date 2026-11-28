@@ -9,10 +9,10 @@
 (function () {
   const urutKel = App.K.kelompok || [];
   const T = () => String(App.K.tahun);
-  const entriTA = (peta) => Object.entries(peta || {}).filter(([k]) => k.split("|")[0] === T()).map(([, v]) => v);
-  const jumlahV = (peta) => entriTA(peta).reduce((s, e) => s + (Number(e.v) || 0), 0);
-  const hargaRata = (peta) => {
-    const e = entriTA(peta).filter((x) => Number(x.h));
+  const entriTA = (peta, jenis) => jenis === "dpa" ? App.dpaBerlaku(peta, T(), null) : App.kontrakBerlaku(peta, T(), null, null);
+  const jumlahV = (peta, jenis) => entriTA(peta, jenis).reduce((s, e) => s + (Number(e.v) || 0), 0);
+  const hargaRata = (peta, jenis) => {
+    const e = entriTA(peta, jenis).filter((x) => Number(x.h));
     if (!e.length) return "";
     const v = e.reduce((s, x) => s + (Number(x.v) || 0), 0);
     return Math.round((v ? e.reduce((s, x) => s + x.h * (Number(x.v) || 0), 0) / v : e[0].h) * 100) / 100;
@@ -22,10 +22,10 @@
     { key: "kelompok", label: "Kelompok", tipe: "pilih", pilihan: urutKel, wajib: true },
     { key: "satuan", label: "Satuan", tipe: "teks", bawaan: "Buah", petunjuk: "Contoh: Buah, Rim, Kotak, Lembar, Pak" },
     { key: "kode", label: "Kode barang (opsional)", tipe: "teks", sembunyiDiTabel: true },
-    { key: "hargaDpa", label: "Harga satuan DPA (Rp)", tipe: "rupiah", hitung: (r) => hargaRata(r.dpa) },
-    { key: "volDpa", label: "Volume DPA", tipe: "angka", hitung: (r) => jumlahV(r.dpa) || "" },
-    { key: "hargaKontrak", label: "Harga kontrak + PPN (Rp)", tipe: "rupiah", hitung: (r) => hargaRata(r.kontrak) },
-    { key: "jmlKontrak", label: "Jumlah kontrak", tipe: "angka", hitung: (r) => jumlahV(r.kontrak) || "" },
+    { key: "hargaDpa", label: "Harga satuan DPA (Rp)", tipe: "rupiah", hitung: (r) => hargaRata(r.dpa, "dpa") },
+    { key: "volDpa", label: "Volume DPA", tipe: "angka", hitung: (r) => jumlahV(r.dpa, "dpa") || "" },
+    { key: "hargaKontrak", label: "Harga kontrak + PPN (Rp)", tipe: "rupiah", hitung: (r) => hargaRata(r.kontrak, "kontrak") },
+    { key: "jmlKontrak", label: "Jumlah kontrak", tipe: "angka", hitung: (r) => jumlahV(r.kontrak, "kontrak") || "" },
   ];
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -72,7 +72,10 @@
     if (!x) { peta[kunci] = Object.assign({}, e); return; }
     if (x.f === e.f) {
       const v = (Number(x.v) || 0) + (Number(e.v) || 0);
+      const punyaVa = x.va != null || e.va != null;
+      const va = (x.va != null ? x.va : Number(x.v) || 0) + (e.va != null ? e.va : Number(e.v) || 0);
       x.h = v ? ((x.h || 0) * (x.v || 0) + (e.h || 0) * (e.v || 0)) / v : e.h; x.v = v;
+      if (punyaVa) x.va = va;
       return;
     }
     if (x.j === "DPPA" && e.j === "DPA") return;
@@ -100,7 +103,7 @@
     const semua = [...peta.values()].map((c) => Object.assign(c, { lama: sudah.get(norm(c.nama)) || null }))
       .sort((a, b) => !!a.lama - !!b.lama || (urutKel.indexOf(a.kelompok) + 1 || 99) - (urutKel.indexOf(b.kelompok) + 1 || 99) || a.nama.localeCompare(b.nama, "id"));
     const nBaru = semua.filter((c) => !c.lama).length, nLama = semua.length - nBaru;
-    const ringkasEntri = (p) => { const e = Object.values(p); if (!e.length) return null; const v = e.reduce((s, x) => s + (Number(x.v) || 0), 0); return { v, h: v ? e.reduce((s, x) => s + (x.h || 0) * (Number(x.v) || 0), 0) / v : e[0].h }; };
+    const ringkasEntri = (e) => { if (!e.length) return null; const v = e.reduce((s, x) => s + (Number(x.v) || 0), 0); return { v, h: v ? e.reduce((s, x) => s + (x.h || 0) * (Number(x.v) || 0), 0) / v : e[0].h }; };
 
     const dlg = document.createElement("dialog");
     dlg.style.width = "min(1180px, calc(100vw - 24px))";
@@ -112,7 +115,7 @@
         <p class="kecil"><b>${nBaru}</b> barang baru${nLama ? `, <b>${nLama}</b> sudah ada di Master Barang (harga &amp; ${opsi.jenis === "kontrak" ? "jumlah" : "volume"}-nya diperbarui)` : ""}. Nama, kelompok dan satuan barang baru boleh diubah. Yang tidak dicentang tidak disimpan.</p>
         ${semua.length ? `<div class="baris-alat"><button class="tombol kecil-btn" type="button" data-centang="1">☑ Centang semua</button><button class="tombol kecil-btn" type="button" data-centang="0">☐ Hapus centang</button><span class="kecil jml-centang"></span></div>
         <div class="tabel-bungkus"><table class="edit-item"><thead><tr><th style="width:32px"></th><th>Nama barang</th><th style="width:220px">Kelompok</th><th style="width:90px">Satuan</th><th class="angka" style="width:120px">${kolH[0]}</th><th class="angka" style="width:80px">${kolH[1]}</th><th>Sumber</th></tr></thead><tbody>
-          ${semua.map((c, i) => { const r = ringkasEntri(opsi.jenis === "kontrak" ? c.kontrak : c.dpa) || {}; const kunci = c.lama ? " disabled" : "";
+          ${semua.map((c, i) => { const r = ringkasEntri(opsi.jenis === "kontrak" ? Object.values(c.kontrak) : App.dpaBerlaku(c.dpa, T(), null)) || {}; const kunci = c.lama ? " disabled" : "";
             return `<tr data-i="${i}"><td class="tengah"><input type="checkbox" data-pakai${c.pakai && (c.kelompok || c.lama) ? " checked" : ""}></td>
             <td><input data-f="nama" value="${App.esc(c.lama ? c.lama.nama : c.nama)}"${kunci}>${c.lama ? '<div class="kecil">✅ sudah ada — diperbarui</div>' : ""}</td>
             <td><select data-f="kelompok"${kunci}>${opsiKel(c.lama ? c.lama.kelompok : c.kelompok)}</select></td>
@@ -144,6 +147,7 @@
         const daftar = new Map(), dipakai = new Set(sudah.keys());
         const pasangEntri = (doc, c) => {
           doc.dpa = Object.assign({}, doc.dpa || {});
+          Object.keys(doc.dpa).forEach((k) => { if (k.split("|").length === 2 && (doc.dpa[k] || {}).j === "DPPA") { if (!doc.dpa[k + "|P"]) doc.dpa[k + "|P"] = doc.dpa[k]; delete doc.dpa[k]; } });
           Object.entries(c.dpa).forEach(([k, e]) => gabungEntri(doc.dpa, k, Object.assign({}, e, { f: "_" + e.f })));   // file baru menimpa simpanan lama
           if (opsi.jenis === "kontrak") {
             // kontrak TA ini dibangun ulang dari data Kontrak saat ini
@@ -202,14 +206,14 @@
       try {
         const H = await App.bacaDpaRincian(f);
         const j = H.perubahan ? "DPPA" : "DPA";
-        const kunci = T() + "|" + (H.subKode || f.name);
+        const kunci = T() + "|" + (H.subKode || f.name) + (H.perubahan ? "|P" : "");
         H.item.forEach((x) => calon.push({ nama: x.nama, kelompok: x.kelompok, satuan: x.satuan, sumber: j + " " + (H.subKode || f.name), pakai: true,
-          dpa: { kunci, e: { v: x.volume || 0, h: x.harga || 0, s: x.satuan || "", j, f: f.name } } }));
+          dpa: { kunci, e: { v: x.volume || 0, h: x.harga || 0, s: x.satuan || "", j, d: H.tanggal || "", f: f.name } } }));
         const nilai = H.item.reduce((s, x) => s + (x.volume || 0) * (x.harga || 0), 0);
-        info.push(`📄 ${App.esc(f.name)}: ${j} ${App.esc(H.subKode + " " + H.subNama)} — <b>${H.item.length}</b> barang persediaan, Rp ${App.rp(nilai)}${H.lain ? ` · ${H.lain} belanja lain (makan minum, natura, jasa) dilewati` : ""}${H.peringatan.length ? " · " + H.peringatan.map(App.esc).join("; ") : ""}`);
+        info.push(`📄 ${App.esc(f.name)}: ${j}${H.tanggal ? " (disahkan " + App.esc(H.tanggal) + ")" : ""} ${App.esc(H.subKode + " " + H.subNama)} — <b>${H.item.length}</b> barang persediaan, Rp ${App.rp(nilai)}${H.lain ? ` · ${H.lain} belanja lain (makan minum, natura, jasa) dilewati` : ""}${H.peringatan.length ? " · " + H.peringatan.map(App.esc).join("; ") : ""}`);
       } catch (e) { info.push("❌ " + App.esc(f.name) + ": " + App.esc(e.message)); }
     }
-    if (files.length > 1) info.push("Harga = harga satuan DPA; volume = koefisien. DPA Perubahan menggantikan DPA murni untuk sub-kegiatan yang sama; volume dari beberapa sub-kegiatan dijumlah.");
+    if (files.length > 1) info.push("Harga = harga satuan DPA; volume = koefisien. DPA murni dan DPA Perubahan disimpan terpisah: laporan sebelum tanggal pengesahan DPA Perubahan memakai DPA murni, sesudahnya DPA Perubahan. Volume dari beberapa sub-kegiatan dijumlah.");
     const n = await periksa("⤒ Ambil barang dari DPA (TA " + T() + ")", calon, info, { jenis: "dpa" });
     if (n) App.segarkan();
   };
@@ -231,7 +235,8 @@
         const kel = bukan ? "" : tebakKelompok(x.nama);
         calon.push({ nama: x.nama, kelompok: kel, satuan: x.satuan || "", sumber: k.noSp || k.paket || "Kontrak", pakai: !bukan,
           catatan: bukan ? "kemungkinan bukan barang persediaan" : !kel ? "pilih kelompoknya" : "",
-          kontrak: { kunci: T() + "|" + k.id, e: { v: x.jumlah || 0, h: hPpn, hp: x.harga || 0, ppn: kenaPpn ? ppn.tarif : 0, sp: k.noSp || "", f: k.id } } });
+          kontrak: { kunci: T() + "|" + k.id, e: Object.assign({ v: x.jumlah || 0, h: hPpn, hp: x.harga || 0, ppn: kenaPpn ? ppn.tarif : 0, sp: k.noSp || "", f: k.id },
+            x.jumlahLama != null && x.jumlahLama !== x.jumlah ? { va: x.jumlahLama } : {}) } });
       });
     });
     const jmlK = kontrak.filter((k) => (k.rincian || []).length).length;

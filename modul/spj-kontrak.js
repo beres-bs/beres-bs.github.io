@@ -29,6 +29,7 @@
     { key: "bendahara", label: "Bendahara pengeluaran", tipe: "pilih", pilihan: pilihPejabat(["Bendahara Pengeluaran"]), sembunyiDiTabel: true },
     { key: "metode", label: "Metode pengadaan", tipe: "pilih", pilihan: ["e-Katalog", "Pengadaan Langsung", "Penunjukan Langsung", "Swakelola", "Lainnya"], sembunyiDiTabel: true },
     { key: "noAdendum", label: "Nomor adendum", tipe: "teks", sembunyiDiTabel: true },
+    { key: "tglAdendum", label: "Tanggal adendum", tipe: "tanggal", sembunyiDiTabel: true, petunjuk: "Laporan persediaan sebelum tanggal ini memakai volume kontrak sebelum adendum" },
     { key: "nilaiAwal", label: "Nilai sebelum adendum (Rp)", tipe: "rupiah", sembunyiDiTabel: true },
     { key: "jmlItem", label: "Item", tipe: "angka", hitung: (r) => (r.rincian || []).length },
     { key: "status", label: "Status", tipe: "pilih", pilihan: ["Draf", "Berkas lengkap", "Diajukan", "Sudah cair"], bawaan: "Draf" },

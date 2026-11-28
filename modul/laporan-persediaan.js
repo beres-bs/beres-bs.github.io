@@ -26,6 +26,7 @@ App.daftarModul({
       .sort((a, b) => String(a.kode || "~").localeCompare(String(b.kode || "~"), "id", { numeric: true }));
     const labelSub = (id) => id === "_tanpa" ? "Tanpa sub-kegiatan (saldo awal / belum dipilih)" : ((D.petaKeg[id] || {}).kode ? D.petaKeg[id].kode + " " : "") + ((D.petaKeg[id] || {}).nama || "");
 
+    let BATAS = null;   // tanggal akhir periode: target kontrak/DPA yang berlaku pada tanggal ini
     function periode() {
       let dari, sampai, judul;
       if (st.jenis === "bulan") { dari = sampai = Number(st.bulan); judul = "BULAN " + BLN[dari - 1].toUpperCase() + " " + T; }
@@ -35,7 +36,7 @@ App.daftarModul({
       else { dari = 1; sampai = Number(st.bulan); judul = "S.D. BULAN " + BLN[sampai - 1].toUpperCase() + " " + T; }
       const akhir = P.akhirBulan(T, sampai);
       const rentang = dari === sampai ? `1 s.d. ${akhir} ${BLN[dari - 1]} ${T}` : `1 ${BLN[dari - 1]} s.d. ${akhir} ${BLN[sampai - 1]} ${T}`;
-      return { dari, sampai, judul, rentang, tglAkhir: `${akhir} ${BLN[sampai - 1]} ${T}` };
+      return { dari, sampai, judul, rentang, tglAkhir: `${akhir} ${BLN[sampai - 1]} ${T}`, iso: `${T}-${String(sampai).padStart(2, "0")}-${String(akhir).padStart(2, "0")}` };
     }
 
     // PPTK sub-kegiatan: isian di Sub-Kegiatan, bila kosong PPTK yang paling sering di Kontrak sub-kegiatan itu
@@ -60,7 +61,7 @@ App.daftarModul({
       let rows = Object.values(peta);
       if (kendali) {
         const target = {};
-        D.barang.forEach((b) => { const t = P.targetBarang(D, b, subId, kendali); if (t && t.v) target[b.id] = t; });
+        D.barang.forEach((b) => { const t = P.targetBarang(D, b, subId, kendali, BATAS); if (t && t.v) target[b.id] = t; });
         Object.keys(target).forEach((bid) => {
           const milik = rows.filter((r) => r.barangId === bid).sort((a, b) => a.harga - b.harga);
           const t = target[bid];
@@ -132,7 +133,7 @@ App.daftarModul({
           <tr class="ctk-nomor"><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7=5×6</th><th>8</th><th>9=5×8</th><th>10</th><th>11=5×10</th><th>12=6+8−10</th><th>13=5×12</th><th>14</th>
             ${kendali ? "<th>15</th><th>16</th><th>17=15−16</th><th>18=5×17</th>" : ""}</tr>
         </thead><tbody>${tb}</tbody></table>
-        <div class="ctk-catatan">Harga satuan = harga perolehan termasuk PPN. Masuk dicatat menurut tanggal barang diterima (BAST). ${kendali ? `Kolom 15–18 adalah pengendalian ${kN} (bukan bagian laporan persediaan); "dibeli s.d. periode" = pembelian Januari s.d. akhir periode.` : ""}</div>
+        <div class="ctk-catatan">Harga satuan = harga perolehan termasuk PPN. Masuk dicatat menurut tanggal barang diterima (BAST). ${kendali ? `Kolom 15–18 adalah pengendalian ${kN} (bukan bagian laporan persediaan): volume ${kN} yang berlaku per ${p.tglAkhir}${kendali === "kontrak" ? " (kontrak/adendum bertanggal sesudahnya belum dihitung)" : " (DPA Perubahan dipakai setelah tanggal pengesahannya)"}; "dibeli s.d. periode" = pembelian Januari s.d. akhir periode.` : ""}</div>
         ${kaki(p, pptk)}</section>`;
     }
 
@@ -141,7 +142,7 @@ App.daftarModul({
       const kendali = st.kendali || "";
       const kN = kendali === "dpa" ? "DPA" : "Kontrak";
       const nilai = (ls) => ({ awal: ls.reduce((s, l) => s + l.awal * l.harga, 0), beli: ls.reduce((s, l) => s + l.beli * l.harga, 0), pakai: ls.reduce((s, l) => s + l.pakai * l.harga, 0), sisa: ls.reduce((s, l) => s + l.sisa * l.harga, 0) });
-      const nilaiTarget = (subId, kel) => kendali ? D.barang.filter((b) => !kel || b.kelompok === kel).reduce((s, b) => { const t = P.targetBarang(D, b, subId, kendali); return s + (t ? t.v * t.h : 0); }, 0) : 0;
+      const nilaiTarget = (subId, kel) => kendali ? D.barang.filter((b) => !kel || b.kelompok === kel).reduce((s, b) => { const t = P.targetBarang(D, b, subId, kendali, BATAS); return s + (t ? t.v * t.h : 0); }, 0) : 0;
       // sisa kontrak/DPA dihitung per sub-kegiatan (sama dengan lembar per sub), lalu dijumlah per kelompok / per sub
       const sisaK = {};   // sisaK[sub][kelompok] = nilai sisa
       if (kendali) subList.forEach((k) => {
@@ -228,13 +229,14 @@ App.daftarModul({
     function gambar() {
       try { sessionStorage.setItem("laporan_persediaan", JSON.stringify(st)); } catch (e) {}
       const p = periode();
+      BATAS = p.iso;
       const lots = P.hitungPeriode(D, p.dari, p.sampai, { habisPakai: st.habisPakai })
         .filter((l) => l.sub === "_tanpa" || App.kegBoleh(D.petaKeg[l.sub]));
       let html = "";
       const subIds = () => {
         if (st.sub !== "_semua") return [st.sub];
         const ada = new Set(lots.filter((l) => l.awal || l.beli || l.pakai || l.sisa).map((l) => l.sub));
-        const ids = subList.map((k) => k.id).filter((id) => ada.has(id) || (st.kendali && D.barang.some((b) => P.targetBarang(D, b, id, st.kendali))));
+        const ids = subList.map((k) => k.id).filter((id) => ada.has(id) || (st.kendali && D.barang.some((b) => P.targetBarang(D, b, id, st.kendali, BATAS))));
         return ids.concat(ada.has("_tanpa") ? ["_tanpa"] : []);
       };
       if (st.cakupan === "sub") {

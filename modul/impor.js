@@ -444,6 +444,16 @@
         const kode = rSub && rSub.it.find((i) => /^\d+(\.\d+){4,}$/.test(i.t));
         if (kode) { H.subKode = kode.t; H.subNama = rSub.it.filter((i) => i.x > kode.x && i.t !== "-").map((i) => i.t).join(" ").replace(/^-\s*/, "").trim(); }
       }
+      // tanggal pengesahan ("Manna, tanggal 02 Januari 2026") → H.tanggal "2026-01-02"
+      if (!H.tanggal) {
+        const iTgl = its.find((i) => /tanggal/i.test(i.t));
+        if (iTgl) {
+          const teks = its.filter((i) => Math.abs(i.y - iTgl.y) <= 3 && i.x >= iTgl.x - 2).sort((a, b) => a.x - b.x).map((i) => i.t).join(" ");
+          const m = teks.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+          const bl = m ? ["jan", "feb", "mar", "apr", "mei", "jun", "jul", "agu", "sep", "okt", "nov", "des"].indexOf(m[2].slice(0, 3).toLowerCase().replace("ags", "agu").replace("aug", "agu")) : -1;
+          if (bl >= 0) H.tanggal = `${m[3]}-${String(bl + 1).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}`;
+        }
+      }
       // judul kolom (berulang di tiap halaman)
       const iSat = its.filter((i) => i.t === "Satuan"), iHarga = its.filter((i) => i.t === "Harga"), iKoef = its.filter((i) => /^Koefisien/i.test(i.t));
       const iVol = its.filter((i) => /Volume$/i.test(i.t));
@@ -981,6 +991,7 @@
             else { d.nilai = H.total; d.rincian = H.item; if (/^1\s*termin/i.test(H.termin)) d.nilaiBayar = H.total; }
           } else {
             d.noAdendum = H.noAdendum;
+            if (H.tanggal) d.tglAdendum = H.tanggal;   // laporan sebelum tanggal ini memakai volume sebelum adendum
             d.nilaiAwal = (lama && lama.nilaiAwal) || H.totalLama;
             d.nilai = H.total;
             d.rincian = H.item;
