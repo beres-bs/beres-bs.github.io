@@ -240,7 +240,140 @@
     });
     return { namaFile: namaFile, lembar: lembar };
   }
-  App.imporBMD = { bacaFile: bacaFile };   // juga dipakai untuk pengujian
+  /* =====================================================================
+     PEMBACA PDF (PDF hasil cetak SIMASET/BMD yang berisi teks, bukan scan)
+     PDF tidak punya "kolom", jadi kolom disusun dari letak tulisan:
+     - baris nomor kolom (1 | 2 | 3 | …) memberi posisi tengah tiap kolom,
+     - judul kolom di atasnya menentukan isinya (Kode Barang, Register, …),
+     - satu barang dimulai dari angka di kolom No; potongan baris di bawahnya
+       (teks yang terbungkus) digabung ke barang yang sama.
+     ===================================================================== */
+  const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+  // kata kunci judul kolom PDF untuk setiap isian
+  const KATA = {
+    nama: ["nama barang", "jenis barang"], kode: ["kode barang"], register: ["register"], merk: ["merk"], ukuran: ["ukuran"],
+    bahan: ["bahan"], tahun: ["tahun"], noPabrik: ["pabrik"], noRangka: ["rangka"], noMesin: ["mesin"], noPolisi: ["polisi"], noBpkb: ["bpkb"],
+    asal: ["asal usul", "asal-usul", "perolehan", "pembiayaan"], ruang: ["ruang"], kondisi: ["kondisi", "keadaan"],
+    harga: ["harga", "nilai kontrak"], ket: ["keterangan"], luas: ["luas"], letak: ["letak", "lokasi"], hak: ["hak"],
+    tglSertifikat: ["tanggal sertifikat", "sertifikat tanggal", "sertifikat tgl"], noSertifikat: ["nomor sertifikat", "sertifikat nomor", "sertifikat no"],
+    penggunaan: ["penggunaan"], bertingkat: ["bertingkat"], beton: ["beton"], luasLantai: ["luas lantai"],
+    tglDokumen: ["dokumen tanggal", "tanggal dokumen", "dokumen tgl"], noDokumen: ["dokumen nomor", "nomor dokumen", "dokumen no"],
+    luasTanah: ["luas tanah", "luas (m"], statusTanah: ["status tanah"], kodeTanah: ["kode tanah"], konstruksi: ["konstruksi"],
+    panjang: ["panjang"], lebar: ["lebar"], judul: ["judul"], spesifikasi: ["spesifikasi"], asalDaerah: ["asal daerah"],
+    pencipta: ["pencipta"], jenisHewan: ["hewan", "ternak"], jumlah: ["jumlah"], bangunan: ["bangunan (p", "bangunan"], tglMulai: ["mulai"],
+  };
+  // kolom berisi kode/nomor: potongan baris disambung TANPA spasi ("MHFM1CA4JB"+"K047106")
+  const SAMBUNG_RAPAT = new Set(["kode", "register", "noPabrik", "noRangka", "noMesin", "noPolisi", "noBpkb", "bahan", "tahun", "harga", "ruang", "noSertifikat", "noDokumen", "kodeTanah"]);
+
+  async function bacaPdf(buffer, namaFile) {
+    await App.muatSkrip(PDFJS + "pdf.min.js");
+    pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
+    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+    const lembar = [];
+    let bagian = null;          // bagian berjalan (satu kualifikasi)
+    let hurufBerjalan = "", kualBerjalan = "";
+    const tutup = () => { if (bagian) { lembar.push(bagian); bagian = null; } };
+
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const tc = await (await pdf.getPage(n)).getTextContent();
+      const items = tc.items.filter((it) => it.str && it.str.trim())
+        .map((it) => ({ t: it.str.trim(), x: it.transform[4], y: it.transform[5], w: it.width }));
+      if (!items.length) continue;
+      const tks = (y, tol) => items.filter((i) => Math.abs(i.y - y) <= (tol || 1.5));
+      const semuaTeks = items.map((i) => i.t).join(" ").toUpperCase();
+
+      const mKib = semuaTeks.match(/KARTU INVENTARIS BARANG\s*\(KIB\)\s*([A-F])\b/);
+      if (mKib) { if (hurufBerjalan && hurufBerjalan !== mKib[1]) tutup(); hurufBerjalan = mKib[1]; }
+      if (!hurufBerjalan) continue;
+      const iKual = items.find((i) => kecil(i.t) === "kualifikasi");
+      if (iKual) {
+        const nilai = tks(iKual.y, 2).filter((i) => i.x > iKual.x).map((i) => i.t).join(" ");
+        const k = kualifikasiDari(nilai);
+        if (k && k !== kualBerjalan) { tutup(); kualBerjalan = k; }
+      }
+      const def = JENIS[hurufBerjalan];
+      if (!bagian) bagian = { _awal: n, sheet: "", huruf: hurufBerjalan, def: def, kualifikasi: kualBerjalan, barang: [], jumlahFile: null, peringatan: [], ttd: [] };
+      bagian.sheet = "PDF hal. " + bagian._awal + (n > bagian._awal ? "–" + n : "");
+
+      // baris nomor kolom: 1 | 2 | 3 | … berurutan
+      const perY = {};
+      items.forEach((i) => { const y = Math.round(i.y); (perY[y] = perY[y] || []).push(i); });
+      let nomorKolom = null;
+      Object.keys(perY).forEach((y) => {
+        const r = perY[y].slice().sort((a, b) => a.x - b.x);
+        if (r.length >= 8 && r.every((i, k) => i.t === String(k + 1))) nomorKolom = { y: Number(y), c: r.map((i) => i.x + i.w / 2) };
+      });
+      if (!nomorKolom) { if (/\bNIHIL\b/.test(semuaTeks)) { bagian.peringatan.push("Halaman " + n + ": NIHIL"); } continue; }
+      const C = nomorKolom.c;
+      const kolomDari = (x) => { for (let k = 0; k < C.length; k++) if (x <= C[k] + 4) return k; return C.length - 1; };
+
+      // label tiap kolom dari judul di atas baris nomor
+      const label = C.map(() => []);
+      items.filter((i) => i.y > nomorKolom.y + 2 && i.y < nomorKolom.y + 50)
+        .sort((a, b) => b.y - a.y || a.x - b.x)
+        .forEach((i) => label[kolomDari(i.x)].push(kecil(i.t)));
+      const lab = label.map((l) => l.join(" "));
+      const peta = {}, dipakai = new Set();
+      def.kolom.forEach(([key]) => {
+        const kata = KATA[key] || [key.toLowerCase()];
+        for (let k = 0; k < lab.length; k++) {
+          if (dipakai.has(k) || k === 0) continue;
+          if (kata.some((w) => lab[k].includes(w))) { peta[key] = k; dipakai.add(k); break; }
+        }
+      });
+      if (peta.nama == null || peta.harga == null) { bagian.peringatan.push("Halaman " + n + ": judul kolom tidak dikenali."); continue; }
+
+      // batas bawah: baris "Jumlah" (penutup bagian)
+      const iJumlah = items.find((i) => /^jumlah\b/i.test(i.t) && i.y < nomorKolom.y);
+      const yBawah = iJumlah ? iJumlah.y + 2 : -Infinity;
+      // jangkar barang: angka di kolom No
+      // (harus ada isian lain di baris yang sama, supaya nomor halaman tidak dikira barang)
+      const jangkar = items.filter((i) => i.y < nomorKolom.y - 2 && i.y > yBawah && kolomDari(i.x) === 0 && /^\d+$/.test(i.t) && tks(i.y).length >= 3)
+        .sort((a, b) => b.y - a.y);
+      jangkar.forEach((j, idx) => {
+        // satu barang paling tinggi ±90 titik (5–8 baris terbungkus), supaya teks kaki halaman tidak ikut
+        const yAtas = j.y + 3, yBatas = Math.max(idx + 1 < jangkar.length ? jangkar[idx + 1].y + 3 : yBawah, j.y - 90);
+        const isi = items.filter((i) => i.y <= yAtas && i.y > yBatas && i !== j).sort((a, b) => b.y - a.y || a.x - b.x);
+        const sel = C.map(() => []);
+        isi.forEach((i) => sel[kolomDari(i.x)].push(i.t));
+        const b = { _baris: "hal. " + n + " no. " + j.t, kualifikasi: bagian.kualifikasi };
+        def.kolom.forEach(([key, , cara]) => {
+          if (peta[key] == null) return;
+          const pot = sel[peta[key]];
+          const teks = SAMBUNG_RAPAT.has(key) ? pot.join("") : pot.join(" ");
+          b[key] = cara ? ubahNilai[cara](undefined, teks) : bersih(teks);
+        });
+        if (b.kode) {
+          const km = String(b.kode).replace(/\s+/g, " ").match(/^(\d+(?:\.\d+)+)\s*(.*)$/);
+          if (km) { b.kode = km[1]; if (!b.nama) b.nama = km[2] || km[1]; }
+        }
+        if (b.nama) bagian.barang.push(b);
+      });
+
+      if (iJumlah) {
+        const kHarga = peta.harga;
+        const nilai = tks(iJumlah.y, 2).filter((i) => kolomDari(i.x) === kHarga).map((i) => i.t).join("");
+        bagian.jumlahFile = App.angka(nilai);
+        // blok tanda tangan di bawah "Jumlah"
+        items.filter((i) => /^NIP\.?\s*:?\s*\d{18}$/i.test(i.t.replace(/\s+/g, ""))).forEach((nipI) => {
+          const nip = nipI.t.replace(/\D/g, "");
+          const diAtas = items.filter((i) => i.y > nipI.y + 3 && i.y < nipI.y + 120 && Math.abs(i.x - nipI.x) < 220).sort((a, b) => a.y - b.y);
+          const namaI = diAtas.find((i) => Math.abs(i.x - nipI.x) < 80);
+          if (!namaI) return;
+          const jab = diAtas.find((i) => i.y > namaI.y + 8 && !/^mengetahui/i.test(i.t) && !/\d{4}$/.test(i.t));
+          const jabatan = jab ? jab.t : "";
+          const kj = kecil(jabatan);
+          if (!bagian.ttd.some((x) => x.nip === nip))
+            bagian.ttd.push({ nip: nip, nama: bersih(namaI.t), jabatan: jabatan, peran: kj.includes("pengurus barang") ? "Pengurus Barang" : kj.includes("kepala") ? "Pengguna Anggaran" : "Lainnya" });
+        });
+        tutup();
+      }
+    }
+    tutup();
+    return { namaFile: namaFile, lembar: lembar.filter((l) => l.barang.length || l.jumlahFile != null || l.peringatan.length) };
+  }
+
+  App.imporBMD = { bacaFile: bacaFile, bacaPdf: bacaPdf };   // juga dipakai untuk pengujian
 
   // ---------- halaman ----------
   App.daftarModul({
@@ -256,9 +389,10 @@
         <p class="ket">Masukkan file Excel hasil ekspor aplikasi <b>BMD</b>. Isinya langsung masuk ke menu yang sesuai:
         <b>KIB A–F</b> ke menu KIB masing-masing, kode ruang ke <b>Daftar Ruangan</b> (untuk KIR), dan tanda tangan Kepala &amp; Pengurus Barang ke <b>Penandatangan</b>.</p>
         <div class="kartu">
-          <h2>1. Pilih file Excel</h2>
-          <div class="baris-alat"><input type="file" accept=".xlsx,.xls" class="file-impor"><span class="kecil status-baca"></span></div>
-          <p class="kecil">Contoh: <i>KIB_11.18.00.15.01.01.01_02.00_00.2026.xlsx</i>. File dibaca di browser Anda; tidak ada yang tersimpan sebelum tombol Impor diklik.</p>
+          <h2>1. Pilih file Excel atau PDF</h2>
+          <div class="baris-alat"><input type="file" accept=".xlsx,.xls,.pdf" class="file-impor"><span class="kecil status-baca"></span></div>
+          <p class="kecil">Contoh: <i>KIB_11.18.00.15.01.01.01_02.00_00.2026.xlsx</i> atau <i>.pdf</i>. File dibaca di browser Anda; tidak ada yang tersimpan sebelum tombol Impor diklik.<br>
+          <b>PDF</b>: harus PDF hasil cetak aplikasi (berisi teks), bukan hasil scan. PDF dari SIMASET juga memuat kolom <b>Keterangan</b> (mis. pemegang barang) yang tidak ada di Excel-nya.</p>
         </div>
         <div class="hasil-periksa"></div>`;
 
@@ -268,7 +402,8 @@
         if (!f) return;
         tulisStatus("Membaca " + f.name + "…");
         try {
-          hasilBaca = await bacaFile(await f.arrayBuffer(), f.name);
+          const buf = await f.arrayBuffer();
+          hasilBaca = /\.pdf$/i.test(f.name) ? await bacaPdf(buf, f.name) : await bacaFile(buf, f.name);
           tulisStatus("");
           await periksa();
         } catch (x) {

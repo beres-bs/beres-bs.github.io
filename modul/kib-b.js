@@ -20,7 +20,7 @@
     { key: "kualifikasi", label: "Kualifikasi", tipe: "pilih", pilihan: ["Intra Accountable", "Ekstra Accountable", "Aset Lainnya"], bawaan: "Intra Accountable", sembunyiDiTabel: true },
     { key: "kondisi", label: "Kondisi", tipe: "pilih", pilihan: P.kondisi || [], bawaan: "Baik" },
     { key: "harga", label: "Harga (Rp)", tipe: "rupiah" },
-    { key: "ket", label: "Keterangan", tipe: "catatan", sembunyiDiTabel: true },
+    { key: "ket", label: "Keterangan", tipe: "catatan" },
   ];
   App.daftarModul({
     id: "kib-b", judul: "KIB B · Peralatan & Mesin", ikon: "🖥️", koleksi: ["kib_b"], kolom: KOLOM,
