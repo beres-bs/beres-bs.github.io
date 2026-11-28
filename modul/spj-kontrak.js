@@ -27,6 +27,10 @@
     { key: "ppk", label: "PA / KPA / PPK", tipe: "pilih", pilihan: pilihPejabat(["Pengguna Anggaran", "Kuasa Pengguna Anggaran", "PPK"]), sembunyiDiTabel: true },
     { key: "pptk", label: "PPTK", tipe: "pilih", pilihan: pilihPejabat(["PPTK"]), sembunyiDiTabel: true },
     { key: "bendahara", label: "Bendahara pengeluaran", tipe: "pilih", pilihan: pilihPejabat(["Bendahara Pengeluaran"]), sembunyiDiTabel: true },
+    { key: "metode", label: "Metode pengadaan", tipe: "pilih", pilihan: ["e-Katalog", "Pengadaan Langsung", "Penunjukan Langsung", "Swakelola", "Lainnya"], sembunyiDiTabel: true },
+    { key: "noAdendum", label: "Nomor adendum", tipe: "teks", sembunyiDiTabel: true },
+    { key: "nilaiAwal", label: "Nilai sebelum adendum (Rp)", tipe: "rupiah", sembunyiDiTabel: true },
+    { key: "jmlItem", label: "Item", tipe: "angka", hitung: (r) => (r.rincian || []).length },
     { key: "status", label: "Status", tipe: "pilih", pilihan: ["Draf", "Berkas lengkap", "Diajukan", "Sudah cair"], bawaan: "Draf" },
     { key: "ket", label: "Keterangan", tipe: "catatan", sembunyiDiTabel: true },
   ];
@@ -40,6 +44,13 @@
         keterangan: "Satu baris = satu paket per termin. Isi Penyedia dan Penandatangan dulu supaya tinggal dipilih. Cetak dokumen SPJ (Kwitansi, BAST, dst.) menyusul di tahap berikutnya.",
         saring: { key: "status", label: "status", pilihan: ["Draf", "Berkas lengkap", "Diajukan", "Sudah cair"] },
         total: ["nilai", "nilaiBayar"],
+        alatTambahan: (bilah, ctx) => {
+          if (!ctx.bisaTulis || !App.imporSp) return;
+          bilah.innerHTML = '<button class="tombol utama" type="button">⤒ Impor SP e-Katalog (PDF)</button><input type="file" accept=".pdf" multiple hidden>';
+          const t = bilah.querySelector("button"), f = bilah.querySelector("input");
+          t.onclick = () => f.click();
+          f.onchange = async () => { const fs = [...f.files]; f.value = ""; if (fs.length) await App.imporSp(fs); };
+        },
         urut: (a, b) => String(b.tglSp || "").localeCompare(String(a.tglSp || "")),
       });
       const kosong = [];

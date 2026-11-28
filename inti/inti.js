@@ -238,6 +238,7 @@
       return hasil;
     },
     async hapus(k, id) { this._tulis(k, this._baca(k).filter((x) => x.id !== id)); },
+    async hapusBanyak(k, ids) { const s = new Set(ids); this._tulis(k, this._baca(k).filter((x) => !s.has(x.id))); },
   };
 
   const FB_VER = "10.12.2";
@@ -331,6 +332,13 @@
       return hasil;
     },
     async hapus(k, id) { await this._kol(k).doc(id).delete(); },
+    async hapusBanyak(k, ids) {
+      for (let i = 0; i < ids.length; i += 400) {
+        const batch = this.fs.batch();
+        ids.slice(i, i + 400).forEach((id) => batch.delete(this._kol(k).doc(id)));
+        await batch.commit();
+      }
+    },
   };
 
   // "otomatis": dibuka dari file di laptop -> lokal; dibuka dari internet -> firebase
@@ -377,6 +385,12 @@
     async hapus(k, id) {
       await gudang.hapus(k, id);
       if (cache[k]) cache[k] = cache[k].filter((x) => x.id !== id);
+    },
+    async hapusBanyak(k, ids) {
+      if (!ids || !ids.length) return;
+      await gudang.hapusBanyak(k, ids);
+      const s = new Set(ids);
+      if (cache[k]) cache[k] = cache[k].filter((x) => !s.has(x.id));
     },
     lupakan(k) { if (k) delete cache[k]; else Object.keys(cache).forEach((x) => delete cache[x]); },
   };

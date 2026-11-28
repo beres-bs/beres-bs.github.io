@@ -83,6 +83,8 @@
                   "\n" + (P ? "Pagu sebelum perubahan: Rp " : "Pagu DPA: Rp ") + App.rp(sM) + cek(sM, tp[0]) +
                   (P ? "\nPagu setelah perubahan: Rp " + App.rp(sP) + cek(sP, tp[1]) : "") +
                   (H.peringatan.length ? "\n\nPerlu dicek: " + H.peringatan.join("; ") : "") +
+                  (R.hapus.length ? "\n\n🗑 " + R.hapus.length + " sub-kegiatan impor lama yang tidak ada di dokumen ini akan dihapus." : "") +
+                  (R.tertahan.length ? "\n⚠ " + R.tertahan.length + " sub-kegiatan lama tidak ada di dokumen ini tetapi tetap disimpan (sudah dipakai di Barang Masuk/Kontrak)." : "") +
                   "\n\nTerapkan pagu ini ke Sub-Kegiatan?";
                 if (!confirm(pesan)) { App.toast("Dibatalkan."); return; }
                 const data = await I.terapkanDpa(H, R);
