@@ -25,6 +25,16 @@ Buat cadangan secara rutin lewat menu **Data & Cadangan → Unduh cadangan**.
     Impor Data · Pengguna (khusus Admin) · Data & Cadangan
 ```
 
+## Impor DPA / DPA Perubahan
+
+Menu **Lainnya → Impor Data**, lalu pilih PDF **Rekap Belanja** dari SIPD. Contohnya:
+- `DPA 2026 Bappeda Litbang\rekap belanja Kegiatan.pdf` (DPA murni)
+- `#PERUBAHAN 2026\DPA P 2026\New folder\rekap Belanja.pdf` (DPA Perubahan)
+
+Isinya masuk ke menu **Sub-Kegiatan**: kode, nama, kegiatan, program, sumber dana, pagu DPA, dan pagu DPA Perubahan.
+Sub-kegiatan yang sudah ada dicocokkan berdasarkan kode (atau nama), jadi tidak dobel, dan nama singkat yang sudah diisi tetap dipertahankan.
+PDF DPA yang dicap atau ditandatangani lalu di-scan tidak bisa dibaca. Gunakan PDF cetakan langsung dari SIPD.
+
 ## Impor data dari BMD
 
 Menu **Lainnya → Impor Data**, lalu pilih file Excel KIB hasil ekspor BMD. Yang sudah dikenali: KIB B, semua sheet.

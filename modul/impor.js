@@ -373,7 +373,149 @@
     return { namaFile: namaFile, lembar: lembar.filter((l) => l.barang.length || l.jumlahFile != null || l.peringatan.length) };
   }
 
-  App.imporBMD = { bacaFile: bacaFile, bacaPdf: bacaPdf };   // juga dipakai untuk pengujian
+  /* =====================================================================
+     PEMBACA REKAP BELANJA DPA / DPA PERUBAHAN (PDF cetakan SIPD)
+     "Rekapitulasi Dokumen Pelaksanaan Belanja Berdasarkan Program, Kegiatan, dan Sub Kegiatan"
+     Baris berkode: 5 | 01 | 01 | 2.01 | 0001  → urusan, bidang, program, kegiatan, sub-kegiatan.
+     Nama & sumber dana bisa terbungkus di atas/bawah baris kode, jadi satu baris
+     diambil dari titik tengah ke baris kode sebelum/sesudahnya.
+     DPA murni: satu kolom "Jumlah". DPA Perubahan: "Jumlah" Sebelum & Setelah.
+     ===================================================================== */
+  async function bukaPdf(buffer) {
+    await App.muatSkrip(PDFJS + "pdf.min.js");
+    pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
+    return pdfjsLib.getDocument({ data: new Uint8Array(buffer.slice(0)) }).promise;
+  }
+  async function itemHalaman(pdf, n) {
+    const tc = await (await pdf.getPage(n)).getTextContent();
+    return tc.items.filter((it) => it.str && it.str.trim()).map((it) => ({ t: it.str.trim(), x: it.transform[4], y: it.transform[5], w: it.width }));
+  }
+  async function jenisPdf(buffer) {
+    const pdf = await bukaPdf(buffer);
+    const teks = (await itemHalaman(pdf, 1)).map((i) => i.t).join(" ");
+    if (/Rekapitulasi Dokumen Pelaksanaan Belanja/i.test(teks)) return "dpa";
+    if (/KARTU INVENTARIS BARANG/i.test(teks)) return "kib";
+    return "lain";
+  }
+  const rupiah = (t) => App.angka(String(t).replace(/^Rp/i, ""));
+
+  async function bacaDpa(buffer, namaFile) {
+    const pdf = await bukaPdf(buffer);
+    const H = { namaFile: namaFile, jenis: "DPA", nomor: "", tahun: null, skpd: "", totalSkpd: null, sub: [], peringatan: [] };
+    let program = "", kegiatan = "";
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const items = await itemHalaman(pdf, n);
+      const semua = items.map((i) => i.t).join(" ");
+      if (n === 1) {
+        if (/PERUBAHAN DOKUMEN PELAKSANAAN ANGGARAN/i.test(semua)) H.jenis = "DPA Perubahan";
+        const nomor = items.find((i) => /^D?P{1,2}A\/[A-Z]/.test(i.t));
+        if (nomor) H.nomor = nomor.t;
+        const mT = semua.match(/TAHUN ANGGARAN\s+(\d{4})/i);
+        if (mT) H.tahun = Number(mT[1]);
+        const iSkpd = items.find((i) => i.t === "SKPD" && i.x < 40);
+        if (iSkpd) H.skpd = items.filter((i) => Math.abs(i.y - iSkpd.y) < 2 && i.x > iSkpd.x + 20 && i.t !== ":").sort((a, b) => a.x - b.x).map((i) => i.t).join(" ").replace(/^:\s*/, "");
+      }
+      const hOps = items.find((i) => /^Belanja Operasi$/i.test(i.t));
+      if (!hOps) continue;
+      const jumlahX = items.filter((i) => i.t === "Jumlah" && Math.abs(i.y - hOps.y) <= 3).map((i) => i.x + i.w / 2).sort((a, b) => a - b);
+      const hSumber = items.find((i) => i.t === "Sumber");
+      const kepalaBawah = Math.min(...items.filter((i) => /^(Terduga|Transfer)$/.test(i.t) && i.y <= hOps.y + 2).map((i) => i.y)) - 3;
+      const isi = items.filter((i) => i.y < kepalaBawah);
+      const xSumber = hSumber ? hSumber.x - 6 : Infinity;
+      const lokasi = isi.filter((i) => /^(Kab\.|Semua)/.test(i.t));
+      const xLokasi = lokasi.length ? Math.min(...lokasi.map((i) => i.x)) - 2 : Infinity;
+
+      // nilai Rp pada sebuah baris → per kolom "Jumlah" (Sebelum/Setelah, atau satu kolom)
+      const nilaiBaris = (y) => {
+        const v = jumlahX.map(() => null);
+        isi.filter((i) => Math.abs(i.y - y) <= 1.5 && /^Rp[\d.,]+$/.test(i.t)).forEach((i) => {
+          const cx = i.x + i.w / 2;
+          let k = -1, d = 40;
+          jumlahX.forEach((jx, idx) => { if (Math.abs(jx - cx) < d) { d = Math.abs(jx - cx); k = idx; } });
+          if (k >= 0) v[k] = rupiah(i.t);
+        });
+        return v;
+      };
+      // total SKPD (baris kode SKPD panjang)
+      const iSkpdRow = isi.find((i) => /^\d\.\d{2}\.\d\.\d{2}\./.test(i.t) && i.x < 20);
+      if (iSkpdRow && !H.totalSkpd) H.totalSkpd = nilaiBaris(iSkpdRow.y);
+
+      // jangkar: baris yang diawali kode urusan satu digit di paling kiri
+      // (baris kode asli selalu punya nilai Rp; nomor urut tabel TAPD/tanda tangan tidak)
+      const jangkar = isi.filter((i) => /^\d$/.test(i.t) && i.x < 35 && isi.some((k) => Math.abs(k.y - i.y) <= 1.5 && /^Rp/.test(k.t))).map((a) => {
+        const bagian = isi.filter((i) => Math.abs(i.y - a.y) <= 1.5 && i.x < xSumber - 20 && /^\d+(\.\d+)?$/.test(i.t)).sort((p, q) => p.x - q.x);
+        return { y: a.y, bagian: bagian };
+      }).sort((a, b) => b.y - a.y);
+      if (!jangkar.length) continue;
+      const subX = jangkar.filter((j) => j.bagian.length >= 5).map((j) => j.bagian[4].x + j.bagian[4].w);
+      const xNama = subX.length ? Math.max(...subX) + 4 : Math.max(...jangkar.map((j) => j.bagian[j.bagian.length - 1].x)) + 30;
+
+      // Isi satu sel bisa terbungkus beberapa garis dan ditulis RATA TENGAH (vertikal) terhadap baris kodenya.
+      // Untuk tiap kolom (nama, sumber dana): ukur jarak garis normal di halaman ini, gabungkan garis yang
+      // jaraknya normal menjadi satu sel, lalu berikan sel itu ke baris kode yang ada di dalam/terdekat dengannya.
+      const rapikan = (s) => s.replace(/\s+/g, " ").replace(/-\s+(?=[a-z])/g, "-").trim();
+      function selKolom(xMin, xMaks) {
+        const tulisan = isi.filter((i) => i.x >= xMin && i.x < xMaks && !/^Rp/.test(i.t));
+        const ys = [...new Set(tulisan.map((i) => Math.round(i.y * 2) / 2))].sort((a, b) => b - a);
+        const celah = ys.slice(1).map((y, k) => Math.round((ys[k] - y) * 2) / 2).filter((g) => g >= 4);
+        const hitung = {};
+        celah.forEach((g) => (hitung[g] = (hitung[g] || 0) + 1));
+        const umum = Object.keys(hitung).map(Number).sort((a, b) => a - b).find((g) => hitung[g] >= 2) || Math.min(...celah, 12);
+        const batas = umum * 1.18;
+        const sel = [];
+        ys.forEach((y) => { const s = sel[sel.length - 1]; if (s && s.bawah - y <= batas) s.bawah = y; else sel.push({ atas: y, bawah: y }); });
+        const milik = new Map();     // jangkar -> [sel]
+        const sisaAtas = [];         // sel di atas baris kode pertama: lanjutan baris terakhir halaman sebelumnya
+        sel.forEach((s) => {
+          const tengah = (s.atas + s.bawah) / 2;
+          const calon = jangkar.filter((j) => j.y <= s.atas + 2 && j.y >= s.bawah - 2);
+          s.teks = rapikan(tulisan.filter((i) => i.y <= s.atas + 0.6 && i.y >= s.bawah - 0.6).sort((a, b) => b.y - a.y || a.x - b.x).map((i) => i.t).join(" "));
+          if (!calon.length && s.bawah > jangkar[0].y + 2) { sisaAtas.push(s.teks); return; }
+          const pilih = (calon.length ? calon : jangkar).reduce((p, q) => (Math.abs(q.y - tengah) < Math.abs(p.y - tengah) ? q : p));
+          if (!calon.length && Math.abs(pilih.y - tengah) > 20) return;   // tulisan di luar tabel (mis. judul tabel berikutnya)
+          if (!milik.has(pilih)) milik.set(pilih, []);
+          milik.get(pilih).push(s);
+        });
+        const dari = (j) => (milik.get(j) || []).sort((a, b) => b.atas - a.atas).map((s) => s.teks).join(" ").trim();
+        dari.sisaAtas = sisaAtas.join(" ").trim();
+        return dari;
+      }
+      const namaDari = selKolom(xNama, xSumber);
+      const sumberDari = selKolom(xSumber, xLokasi);
+      // sambungan dari halaman sebelumnya (baris tabel yang terpotong pergantian halaman)
+      if (n > 1 && H._terakhir && (namaDari.sisaAtas || sumberDari.sisaAtas)) {
+        const t = H._terakhir;
+        if (namaDari.sisaAtas) t.nama = rapikan(t.nama + " " + namaDari.sisaAtas);
+        if (sumberDari.sisaAtas && t.sumberDana != null) t.sumberDana = rapikan(t.sumberDana + " " + sumberDari.sisaAtas);
+        if (t.tingkat === 3) program = t.kode + " " + t.nama;
+        if (t.tingkat === 4) kegiatan = t.kode + " " + t.nama;
+      }
+
+      jangkar.forEach((j) => {
+        const nama = namaDari(j);
+        const sumber = sumberDari(j);
+        const kode = j.bagian.map((b) => b.t).join(".");
+        const tingkat = j.bagian.length;
+        const v = nilaiBaris(j.y);
+        if (tingkat === 3) program = kode + " " + nama;
+        if (tingkat === 4) kegiatan = kode + " " + nama;
+        if (tingkat < 5) H._terakhir = { kode: kode, nama: nama, tingkat: tingkat };
+        if (tingkat === 3) { H.totalProgram = H.totalProgram || jumlahX.map(() => 0); v.forEach((x, k) => (H.totalProgram[k] += x || 0)); }
+        if (tingkat === 5) {
+          const s = { kode: kode, nama: nama, program: program, kegiatan: kegiatan, sumberDana: sumber, _hal: n };
+          if (jumlahX.length >= 2) { s.paguMurni = v[0]; s.paguPerubahan = v[1]; }
+          else s.paguMurni = v[0];
+          H.sub.push(s);
+          H._terakhir = s;
+        }
+      });
+    }
+    delete H._terakhir;
+    H.sub.forEach((s) => { if (!s.nama) H.peringatan.push("Nama sub-kegiatan " + s.kode + " (halaman " + s._hal + ") tidak terbaca."); });
+    return H;
+  }
+
+  App.imporBMD = { bacaFile: bacaFile, bacaPdf: bacaPdf, bacaDpa: bacaDpa, jenisPdf: jenisPdf };   // juga dipakai untuk pengujian
 
   // ---------- halaman ----------
   App.daftarModul({
@@ -381,13 +523,16 @@
     judul: "Impor Data",
     ikon: "⤒",
     async tampil(el) {
-      let hasilBaca = null, rencana = null;
+      let hasilBaca = null, rencana = null, hasilDpa = null;
       const judulMenu = (modulId) => (App.modul[modulId] ? App.modul[modulId].judul : modulId);
 
       el.innerHTML = `
         <h1>Impor Data</h1>
-        <p class="ket">Masukkan file Excel hasil ekspor aplikasi <b>BMD</b>. Isinya langsung masuk ke menu yang sesuai:
-        <b>KIB A–F</b> ke menu KIB masing-masing, kode ruang ke <b>Daftar Ruangan</b> (untuk KIR), dan tanda tangan Kepala &amp; Pengurus Barang ke <b>Penandatangan</b>.</p>
+        <p class="ket">Isi file langsung masuk ke menu yang sesuai:</p>
+        <div class="tabel-bungkus" style="margin-bottom:16px"><table><thead><tr><th>File</th><th>Dari</th><th>Masuk ke menu</th></tr></thead><tbody>
+          <tr><td><b>KIB A–F</b> (Excel atau PDF)</td><td>BMD / SIMASET</td><td>KIB masing-masing · Daftar Ruangan (KIR) · Penandatangan</td></tr>
+          <tr><td><b>Rekap Belanja DPA</b> atau <b>DPA Perubahan</b> (PDF)</td><td>SIPD</td><td>Sub-Kegiatan (kode, nama, kegiatan, program, sumber dana, pagu murni &amp; perubahan)</td></tr>
+        </tbody></table></div>
         <div class="kartu">
           <h2>1. Pilih file Excel atau PDF</h2>
           <div class="baris-alat"><input type="file" accept=".xlsx,.xls,.pdf" class="file-impor"><span class="kecil status-baca"></span></div>
@@ -403,6 +548,12 @@
         tulisStatus("Membaca " + f.name + "…");
         try {
           const buf = await f.arrayBuffer();
+          if (/\.pdf$/i.test(f.name) && (await jenisPdf(buf)) === "dpa") {
+            hasilDpa = await bacaDpa(buf, f.name);
+            tulisStatus("");
+            await periksaDpa();
+            return;
+          }
           hasilBaca = /\.pdf$/i.test(f.name) ? await bacaPdf(buf, f.name) : await bacaFile(buf, f.name);
           tulisStatus("");
           await periksa();
@@ -412,6 +563,98 @@
           el.querySelector(".hasil-periksa").innerHTML = '<div class="pita">File tidak bisa dibaca: ' + App.esc(x.message) + "</div>";
         }
       };
+
+      // ---------- DPA / DPA Perubahan → Sub-Kegiatan ----------
+      let rencanaDpa = null;
+      async function periksaDpa() {
+        const wadah = el.querySelector(".hasil-periksa");
+        const H = hasilDpa;
+        const P = H.jenis === "DPA Perubahan";
+        const tahun = H.tahun || App.K.tahun;
+        const lama = (await App.db.semua("kegiatan").catch(() => [])).filter((k) => k.tahun == null || k.tahun == tahun);
+        const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const baris = H.sub.map((s) => {
+          const cocokKode = lama.find((k) => k.kode && String(k.kode).trim() === s.kode);
+          const cocokNama = !cocokKode && lama.find((k) => !k.kode && norm(k.nama) === norm(s.nama));
+          const ada = cocokKode || cocokNama;
+          return Object.assign({}, s, { _lama: ada || null, _status: cocokKode ? "Diperbarui" : cocokNama ? "Diperbarui (cocok nama)" : "Baru" });
+        });
+        rencanaDpa = { baris: baris, tahun: tahun };
+        const sM = H.sub.reduce((t, s) => t + (s.paguMurni || 0), 0);
+        const sP = H.sub.reduce((t, s) => t + (s.paguPerubahan || 0), 0);
+        const tp = H.totalProgram || [];
+        const cek = (a, b) => (b == null ? "—" : Math.abs(a - b) < 1 ? "✅ cocok" : "⚠ beda " + App.rp(a - b));
+        const bisa = App.bolehTulis("kegiatan");
+        const pendek = (s) => String(s || "").replace(/^[\d.]+\s*/, "");
+
+        wadah.innerHTML = `
+          <div class="kartu"><h2>2. Pemeriksaan — ${App.esc(H.jenis)} · ${App.esc(H.namaFile)}</h2>
+            <div class="tabel-bungkus"><table><tbody>
+              <tr><td>Dokumen</td><td><b>${App.esc(H.jenis)}</b> · ${App.esc(H.nomor || "-")}</td></tr>
+              <tr><td>Tahun anggaran</td><td>${App.esc(tahun)}${tahun != App.K.tahun ? ` <span class="pita" style="display:inline-block;margin:0;padding:2px 8px">berbeda dengan tahun aplikasi (${App.K.tahun}); data masuk ke tahun ${App.esc(tahun)}</span>` : ""}</td></tr>
+              <tr><td>SKPD</td><td>${App.esc(H.skpd || "-")}</td></tr>
+            </tbody></table></div>
+            <div class="ringkas" style="margin-top:12px">
+              <div class="kartu"><div class="kecil">Sub-kegiatan</div><div class="angka-besar">${App.rp(H.sub.length)}</div></div>
+              <div class="kartu"><div class="kecil">${P ? "Pagu sebelum perubahan" : "Pagu DPA"}</div><div class="angka-besar">Rp ${App.rp(sM)}</div><div class="kecil">Total program: ${cek(sM, tp[0])}</div></div>
+              ${P ? `<div class="kartu"><div class="kecil">Pagu setelah perubahan</div><div class="angka-besar">Rp ${App.rp(sP)}</div><div class="kecil">Total program: ${cek(sP, tp[1])}</div></div>` : ""}
+              <div class="kartu"><div class="kecil">Baru / diperbarui</div><div class="angka-besar">${App.rp(baris.filter((b) => b._status === "Baru").length)} / ${App.rp(baris.filter((b) => b._status !== "Baru").length)}</div></div>
+            </div>
+            ${H.peringatan.length ? `<div class="pita" style="margin-top:12px"><b>Perlu dicek:</b><br>${H.peringatan.map(App.esc).join("<br>")}</div>` : ""}
+          </div>
+          <div class="kartu"><h2>3. Impor ke Sub-Kegiatan</h2>
+            <p class="kecil">Sub-kegiatan yang sudah ada dicocokkan dengan <b>kode</b> (atau nama, bila belum berkode) lalu diperbarui — <b>tidak dobel</b>.
+            Nama singkat yang sudah Anda isi tetap dipertahankan. ${P ? "Pagu murni diambil dari kolom <i>Sebelum</i>, pagu perubahan dari kolom <i>Setelah</i>." : "Pagu perubahan yang sudah ada (jika pernah impor DPA Perubahan) tidak diubah."}</p>
+            <div class="baris-alat">${bisa ? `<button class="tombol utama" data-impor-dpa>⤒ Impor ${App.rp(baris.length)} sub-kegiatan</button>` : '<span class="pita">Peran Anda tidak boleh mengubah Sub-Kegiatan.</span>'}<span class="kecil status-impor"></span></div>
+          </div>
+          <div class="kartu"><h2>Isi dokumen (${App.rp(baris.length)} sub-kegiatan)</h2>
+            <div class="tabel-bungkus" style="max-height:520px;overflow:auto"><table><thead><tr><th>No</th><th>Kode</th><th>Sub-kegiatan</th><th>Kegiatan</th><th>Sumber dana</th>
+              <th class="angka">${P ? "Pagu sebelum" : "Pagu DPA"}</th>${P ? '<th class="angka">Pagu setelah</th><th class="angka">Selisih</th>' : ""}<th>Status</th></tr></thead><tbody>
+              ${baris.map((b, i) => `<tr><td>${i + 1}</td><td>${App.esc(b.kode)}</td><td>${App.esc(b.nama)}</td><td class="kecil">${App.esc(pendek(b.kegiatan))}</td><td class="kecil">${App.esc(b.sumberDana || "")}</td>
+                <td class="angka">${App.rp(b.paguMurni)}</td>${P ? `<td class="angka">${App.rp(b.paguPerubahan)}</td><td class="angka">${b.paguPerubahan - b.paguMurni ? App.rp(b.paguPerubahan - b.paguMurni) : ""}</td>` : ""}
+                <td>${b._status}</td></tr>`).join("")}
+            </tbody></table></div>
+          </div>`;
+        const t = wadah.querySelector("[data-impor-dpa]");
+        if (t) t.onclick = () => imporDpa(t);
+      }
+
+      async function imporDpa(tombol) {
+        if (!rencanaDpa || !rencanaDpa.baris.length) return;
+        const H = hasilDpa, P = H.jenis === "DPA Perubahan";
+        if (!confirm("Impor " + rencanaDpa.baris.length + " sub-kegiatan dari " + H.jenis + " ke menu Sub-Kegiatan?")) return;
+        tombol.disabled = true;
+        const p = App.pengguna || {};
+        const oleh = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : "");
+        const kini = new Date().toISOString();
+        try {
+          const data = rencanaDpa.baris.map((b) => {
+            const lama = b._lama || {};
+            const d = Object.assign({}, lama, {
+              id: lama.id || "dpa_" + idAman(b.kode) + "_" + rencanaDpa.tahun,
+              tahun: rencanaDpa.tahun, kode: b.kode, nama: b.nama, kegiatan: b.kegiatan, program: b.program,
+              paguMurni: b.paguMurni,
+              _sumber: H.jenis + ": " + H.namaFile + (H.nomor ? " (" + H.nomor + ")" : ""),
+              _impor: kini, _oleh: oleh, _waktu: kini,
+              _dibuatOleh: lama._dibuatOleh || oleh, _dibuatWaktu: lama._dibuatWaktu || kini,
+            });
+            if (b.sumberDana) d.sumberDana = b.sumberDana;
+            if (P) d.paguPerubahan = b.paguPerubahan;
+            return d;
+          });
+          await App.db.simpanBanyak("kegiatan", data);
+          App.db.lupakan("kegiatan");
+          el.querySelector(".hasil-periksa").insertAdjacentHTML("afterbegin",
+            `<div class="pita" style="background:var(--utama-lembut);border-color:var(--utama)">✅ <b>Impor selesai.</b> ${App.rp(data.length)} sub-kegiatan dari ${App.esc(H.jenis)} masuk ke
+             <a href="#/kegiatan">Sub-Kegiatan</a> (tahun ${App.esc(rencanaDpa.tahun)}). Tip: isi <b>Nama singkat</b> (mis. “Logistik”) supaya pilihan di Barang Masuk &amp; Kontrak lebih ringkas.</div>`);
+          App.toast("Impor DPA selesai.", 4000);
+          window.scrollTo(0, 0);
+        } catch (x) {
+          console.error(x);
+          tombol.disabled = false;
+          App.toast(/permission|insufficient/i.test(x.message || "") ? "Akun Anda tidak punya izin mengubah Sub-Kegiatan." : "Impor gagal: " + x.message, 8000);
+        }
+      }
 
       async function periksa() {
         const wadah = el.querySelector(".hasil-periksa");
