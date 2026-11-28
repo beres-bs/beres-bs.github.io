@@ -394,11 +394,146 @@
     const pdf = await bukaPdf(buffer);
     const teks = (await itemHalaman(pdf, 1)).map((i) => i.t).join(" ");
     if (/Rekapitulasi Dokumen Pelaksanaan Belanja/i.test(teks)) return "dpa";
+    if (/RINCIAN BELANJA SKPD/i.test(teks)) return "dparinci";
     if (/No\. Surat Pesanan/i.test(teks)) return "sp";
     if (/KARTU INVENTARIS BARANG/i.test(teks)) return "kib";
     return "lain";
   }
   const rupiah = (t) => App.angka(String(t).replace(/^Rp/i, ""));
+
+  /* =====================================================================
+     DPA / DPPA RINCIAN BELANJA per sub-kegiatan (SIPD, formulir "DPA RINCIAN BELANJA SKPD")
+     → daftar barang: nama (dari "Spesifikasi:"), satuan, harga, rekening & kelompok persediaan.
+     Kolom dicari dari judul tabel (Koefisien / Satuan / Harga), jadi DPA murni (satu set kolom)
+     dan DPA Perubahan (Sebelum & Setelah, uraian terbungkus beberapa baris) sama-sama terbaca.
+     Kelompok diambil dari NAMA rekening ("…-Alat Tulis Kantor", "…-Kertas dan Cover", dst.);
+     rekening lain (makan minum, natura, jasa) bukan persediaan → dilewati.
+     ===================================================================== */
+  const KATA_KELOMPOK = [
+    [/alat tulis kantor/i, "Alat Tulis Kantor"],
+    [/kertas dan cover/i, "Kertas dan Cover"],
+    [/bahan cetak/i, "Bahan Cetak"],
+    [/benda pos/i, "Benda Pos"],
+    [/bahan komputer/i, "Bahan Komputer"],
+    [/perabot kantor/i, "Perabot Kantor"],
+    [/alat listrik/i, "Alat Listrik"],
+    [/suku cadang/i, "Suku Cadang Alat Angkutan"],
+    [/kegiatan kantor\s*-?\s*lainnya|kantor lainnya/i, "Alat/Bahan untuk Kegiatan Kantor Lainnya"],
+  ];
+  const kelompokRekening = (nama) => {
+    const k = KATA_KELOMPOK.find(([re]) => re.test(nama || ""));
+    return k && (App.K.kelompok || []).includes(k[1]) ? k[1] : "";
+  };
+  async function bacaDpaRincian(buffer, namaFile) {
+    const pdf = await bukaPdf(buffer);
+    const H = { namaFile, perubahan: false, subKode: "", subNama: "", item: [], rekening: [], lain: 0, peringatan: [] };
+    const baris = [];
+    let colKoef = null, colKoefAkhir = null, colSat = [], colHarga = null, selesai = false;
+    for (let n = 1; n <= pdf.numPages && !selesai; n++) {
+      const its = await itemHalaman(pdf, n);
+      const rows = [];
+      its.slice().sort((a, b) => b.y - a.y || a.x - b.x).forEach((it) => {
+        let r = rows.find((q) => Math.abs(q.y - it.y) <= 1.5);
+        if (!r) rows.push((r = { y: it.y, it: [] }));
+        r.it.push(it);
+      });
+      rows.sort((a, b) => b.y - a.y).forEach((r) => r.it.sort((a, b) => a.x - b.x));
+      if (n === 1) {
+        H.perubahan = /PERUBAHAN DOKUMEN PELAKSANAAN|DPPA\//i.test(its.map((i) => i.t).join(" "));
+        const rSub = rows.find((r) => r.it[0] && /^Sub Kegiatan$/i.test(r.it[0].t));
+        const kode = rSub && rSub.it.find((i) => /^\d+(\.\d+){4,}$/.test(i.t));
+        if (kode) { H.subKode = kode.t; H.subNama = rSub.it.filter((i) => i.x > kode.x && i.t !== "-").map((i) => i.t).join(" ").replace(/^-\s*/, "").trim(); }
+      }
+      // judul kolom (berulang di tiap halaman)
+      const iSat = its.filter((i) => i.t === "Satuan"), iHarga = its.filter((i) => i.t === "Harga"), iKoef = its.filter((i) => /^Koefisien/i.test(i.t));
+      const iVol = its.filter((i) => /Volume$/i.test(i.t));
+      if (iSat.length) colSat = iSat.map((i) => i.x).sort((a, b) => b - a);    // kolom "Setelah" dulu
+      if (iHarga.length) colHarga = Math.max(...iHarga.map((i) => i.x));
+      if (iKoef.length) { colKoef = Math.min(...iKoef.map((i) => i.x)); colKoefAkhir = Math.max(...iKoef.map((i) => i.x)); }
+      const yBody = iVol.length ? Math.min(...iVol.map((i) => i.y)) - 3 : Infinity;
+      for (const r of rows) {
+        if (r.y > yBody) continue;
+        if (r.it.some((i) => /^Jumlah Anggaran Sub Kegiatan/i.test(i.t))) { selesai = true; break; }
+        baris.push({ y: r.y, hal: n, it: r.it });
+      }
+    }
+    if (!colKoef || !colSat.length) throw new Error("Tabel Rincian Perhitungan tidak dikenali di " + namaFile + ".");
+    // kolom uraian = mulai dari teks "BELANJA DAERAH" sampai sebelum kolom Koefisien
+    const rDaerah = baris.find((b) => b.it.some((i) => /^BELANJA DAERAH$/i.test(i.t)));
+    const textX = rDaerah ? rDaerah.it.find((i) => /^BELANJA DAERAH$/i.test(i.t)).x : 60;
+    const B = baris.map((b) => {
+      const kodeIt = b.it.find((i) => i.x < textX - 3 && /^\d+(\.\d+)*$/.test(i.t));
+      const ur = b.it.filter((i) => i.x >= textX - 3 && i.x < colKoef - 4).map((i) => i.t).join(" ").replace(/\s+/g, " ").trim();
+      const bukanRp = b.it.filter((i) => i.x >= colKoef - 4 && !/^Rp/i.test(i.t) && !/^[\d%.,]+$/.test(i.t));
+      let sat = "";
+      for (const cx of colSat) { const s = bukanRp.filter((i) => Math.abs(i.x - cx) <= 18).sort((a, b) => Math.abs(a.x - cx) - Math.abs(b.x - cx))[0]; if (s) { sat = s.t; break; } }
+      const h = b.it.filter((i) => /^Rp/i.test(i.t) && Math.abs(i.x - colHarga) <= 25).sort((a, b) => Math.abs(a.x - colHarga) - Math.abs(b.x - colHarga))[0];
+      // volume = angka di kolom Koefisien (DPA Perubahan: kolom "Setelah"); cadangan: jumlah ÷ harga
+      let vol = null;
+      if (h) {
+        const k = b.it.find((i) => i.x >= colKoefAkhir - 8 && i.x <= colKoefAkhir + 28 && /^[\d.,]+(\s|$)/.test(i.t));
+        if (k) vol = App.angka(k.t.split(/\s+/)[0]);
+        if (!vol) {
+          const j = b.it.filter((i) => /^Rp/i.test(i.t) && i.x > h.x + 10).sort((a, b) => a.x - b.x)[0];
+          if (j && rupiah(h.t)) vol = Math.round((rupiah(j.t) / rupiah(h.t)) * 100) / 100;
+        }
+      }
+      return Object.assign(b, { kode: kodeIt ? kodeIt.t : "", ur, sat, harga: h ? rupiah(h.t) : null, vol });
+    });
+    const penanda = (b) => !!b.kode || /^\[/.test(b.ur) || /^Sumber Dana/i.test(b.ur);
+    const adalahSpek = (b) => /^Spesifikasi\s*:/i.test(b.ur);
+    // rekening (kode 6 segmen, mis. 5.1.02.01.001.00024): nama bisa terbungkus di atas/bawah baris kode
+    const rekPada = [];
+    let rek = null;
+    B.forEach((b, i) => {
+      if (b.kode && b.kode.split(".").length >= 6) {
+        const bag = [];
+        const atas = B[i - 1];
+        if (atas && atas.hal === b.hal && atas.y - b.y <= 8 && atas.ur && !penanda(atas) && !adalahSpek(atas)) { bag.push(atas.ur); atas.ur = ""; }
+        if (b.ur) bag.push(b.ur);
+        for (let j = i + 1; j < B.length; j++) {
+          const c = B[j];
+          if (c.hal !== B[j - 1].hal || B[j - 1].y - c.y > 8 || !c.ur || penanda(c)) break;
+          bag.push(c.ur); c.ur = "";
+        }
+        const nama = bag.join(" ").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim();
+        rek = { kode: b.kode, nama, kelompok: kelompokRekening(nama) };
+        H.rekening.push(rek);
+      }
+      rekPada[i] = rek;
+    });
+    // item: baris "Spesifikasi:" + judul barang (baris ber-uraian sebelumnya) + sambungan sesudahnya
+    const spek = B.map((b, i) => (adalahSpek(b) ? i : -1)).filter((i) => i >= 0);
+    const awal = spek.map((s) => {
+      for (let j = s - 1; j >= 0; j--) { if (!B[j].ur) continue; return penanda(B[j]) || adalahSpek(B[j]) ? s : j; }
+      return s;
+    });
+    spek.forEach((s, k) => {
+      const mulai = awal[k], batas = k + 1 < spek.length ? awal[k + 1] : B.length;
+      const teks = [], blok = [];
+      for (let j = mulai; j < batas; j++) {
+        const b = B[j];
+        if (j > s && penanda(b)) break;
+        blok.push(b);
+        if (j >= s && b.ur) teks.push(j === s ? b.ur.replace(/^Spesifikasi\s*:\s*/i, "") : b.ur);
+      }
+      const judul = mulai < s ? B[mulai].ur : "";
+      const nama = teks.join(" ").replace(/Unit Utama\s*$/i, "").replace(/\s+/g, " ").trim() || judul;
+      const kSat = blok.find((b) => b.sat), kHarga = blok.find((b) => b.harga != null);
+      const r = rekPada[s];
+      if (!r || !r.kelompok) { H.lain++; return; }
+      H.item.push({ nama, jenis: judul, satuan: kSat ? kSat.sat : "", harga: kHarga ? kHarga.harga : null, volume: kHarga ? kHarga.vol : null,
+        rekening: r.kode, namaRekening: r.nama, kelompok: r.kelompok });
+    });
+    if (!H.item.length && !H.lain) H.peringatan.push("Tidak ada baris “Spesifikasi” barang di " + namaFile + ".");
+    return H;
+  }
+  App.bacaDpaRincian = async (file) => {
+    const buf = await file.arrayBuffer();
+    const j = await jenisPdf(buf);
+    if (j !== "dparinci") throw new Error(j === "dpa" ? "Ini Rekap Belanja DPA — untuk nama barang pakai PDF DPA RINCIAN BELANJA per sub-kegiatan." : "Bukan PDF DPA Rincian Belanja SKPD (atau hasil scan).");
+    return bacaDpaRincian(buf, file.name);
+  };
 
   async function bacaDpa(buffer, namaFile) {
     const pdf = await bukaPdf(buffer);
@@ -886,6 +1021,7 @@
         <div class="tabel-bungkus" style="margin-bottom:16px"><table><thead><tr><th>File</th><th>Dari</th><th>Masuk ke menu</th></tr></thead><tbody>
           <tr><td><b>KIB A–F</b> (Excel atau PDF)</td><td>BMD / SIMASET</td><td>KIB masing-masing · Daftar Ruangan (KIR) · Penandatangan</td></tr>
           <tr><td><b>Rekap Belanja DPA</b> atau <b>DPA Perubahan</b> (PDF)</td><td>SIPD</td><td>Sub-Kegiatan (kode, nama, kegiatan, program, sumber dana, pagu murni &amp; perubahan)</td></tr>
+          <tr><td><b>DPA / DPA Perubahan Rincian Belanja</b> per sub-kegiatan (PDF)</td><td>SIPD</td><td>Master Barang Persediaan (nama, satuan, kelompok dari rekening) — khusus Admin</td></tr>
           <tr><td><b>Surat Pesanan</b> / <b>Adendum SP</b> (PDF)</td><td>e-Katalog Inaproc</td><td>Kontrak &amp; Pencairan (No. SP, tanggal, nilai, rincian barang) · Penyedia</td></tr>
         </tbody></table></div>
         <div class="kartu">
@@ -906,6 +1042,13 @@
           if (/\.pdf$/i.test(f.name) && (await jenisPdf(buf)) === "sp") {
             tulisStatus("");
             await App.imporSp([f]);
+            return;
+          }
+          if (/\.pdf$/i.test(f.name) && (await jenisPdf(buf)) === "dparinci") {
+            tulisStatus("");
+            if (!App.imporBarangDpa) return App.toast("Menu Master Barang belum aktif.", 6000);
+            if (!App.bolehTulis("barang")) return App.toast("Ini DPA Rincian Belanja (nama barang). Hanya Admin yang boleh menambah Master Barang.", 7000);
+            await App.imporBarangDpa([f]);
             return;
           }
           if (/\.pdf$/i.test(f.name) && (await jenisPdf(buf)) === "dpa") {

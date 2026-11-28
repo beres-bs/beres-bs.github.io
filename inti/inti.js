@@ -491,7 +491,10 @@
     if (!p) return new Set();
     const v = p[jenis];
     if (v === "semua") return "semua";
-    return new Set((v || []).flatMap(idDiGrup));
+    const hasil = new Set((v || []).flatMap(idDiGrup));
+    // menu yang hanya boleh diubah Admin (config.hanyaAdmin), mis. Master Barang: peran lain cukup melihat
+    if (jenis === "tulis") (K.hanyaAdmin || []).forEach((id) => hasil.delete(id));
+    return hasil;
   }
   // Satu pengguna boleh punya beberapa peran: haknya digabung.
   // (data lama menyimpan peran sebagai teks, data baru sebagai daftar)
@@ -648,7 +651,7 @@
     function tampilSel(k, r) {
       const v = nilaiSel(k, r);
       if (k.tipe === "pilih") return App.esc(peta[k.key][v] != null ? peta[k.key][v] : v);
-      if (k.tipe === "angka" || k.tipe === "rupiah") return App.rp(v);
+      if (k.tipe === "angka" || k.tipe === "rupiah") return v === "" || v == null ? "" : App.rp(v);
       return App.esc(v);
     }
     const kolomTabel = o.kolom.filter((k) => !k.sembunyiDiTabel);

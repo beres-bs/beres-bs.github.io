@@ -89,6 +89,8 @@ window.KONFIG = {
     "Operator SPJ & Barang":     { lihat: ["SPJ", "Anggaran", "Barang"], tulis: ["SPJ", "Barang"] },
     "Pimpinan":                  { lihat: ["SPJ", "Anggaran", "Barang"], tulis: [] },
   },
+  // Menu yang HANYA boleh diubah Admin (peran lain tetap bisa melihat & memilihnya di Barang Masuk/Keluar)
+  hanyaAdmin: ["barang"],   // Master Barang Persediaan
 
   // Login memakai NIP. Di belakang layar NIP diubah menjadi NIP@domainLogin
   // (tidak perlu domain asli, cukup jangan diubah setelah ada pengguna).
@@ -106,16 +108,17 @@ window.KONFIG = {
     "Alat/Bahan untuk Kegiatan Kantor Lainnya",
     "Alat Listrik",
   ],
-  // Kode rekening belanja tiap kelompok (untuk laporan per sub-kegiatan; periksa/ubah bila berbeda)
+  // Kode rekening belanja tiap kelompok (untuk laporan per sub-kegiatan), penulisan sama dengan DPA SIPD 2026.
+  // 0024–0030 & 0036 sudah dicocokkan dengan PDF DPA Rincian Belanja; Alat Listrik & Suku Cadang belum ada di DPA → periksa.
   rekeningKelompok: {
-    "Alat Tulis Kantor": "5.1.02.01.01.0024",
-    "Kertas dan Cover": "5.1.02.01.01.0025",
-    "Bahan Cetak": "5.1.02.01.01.0026",
-    "Benda Pos": "5.1.02.01.01.0027",
-    "Bahan Komputer": "5.1.02.01.01.0029",
-    "Perabot Kantor": "5.1.02.01.01.0030",
-    "Alat Listrik": "5.1.02.01.01.0031",
-    "Alat/Bahan untuk Kegiatan Kantor Lainnya": "5.1.02.01.01.0036",
+    "Alat Tulis Kantor": "5.1.02.01.001.00024",
+    "Kertas dan Cover": "5.1.02.01.001.00025",
+    "Bahan Cetak": "5.1.02.01.001.00026",
+    "Benda Pos": "5.1.02.01.001.00027",
+    "Bahan Komputer": "5.1.02.01.001.00029",
+    "Perabot Kantor": "5.1.02.01.001.00030",
+    "Alat Listrik": "5.1.02.01.001.00031",
+    "Alat/Bahan untuk Kegiatan Kantor Lainnya": "5.1.02.01.001.00036",
     "Suku Cadang Alat Angkutan": "",
   },
   // Bidang (pengelompokan sub-kegiatan di laporan & pembagian kerja akun per bidang)
