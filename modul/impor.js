@@ -669,6 +669,7 @@
       const d = Object.assign({}, lama, {
         id: lama.id || "dpa_" + idAman(b.kode) + "_" + rencana.tahun,
         tahun: rencana.tahun, kode: b.kode, nama: b.nama, kegiatan: b.kegiatan, program: b.program,
+        bidang: lama.bidang || App.bidangDariKode(b.kode),
         paguMurni: b.paguMurni,
         _sumber: H.jenis + ": " + H.namaFile + (H.nomor ? " (" + H.nomor + ")" : ""),
         _impor: kini, _oleh: oleh, _waktu: kini,

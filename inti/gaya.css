@@ -240,6 +240,28 @@ td.tengah, th.tengah { text-align: center; }
 .ttd-nama { font-weight: bold; text-decoration: underline; }
 @media (max-width: 800px) { .ttd { grid-template-columns: 1fr; } }
 
+/* ---------- Lembar cetak persediaan (Rekap / Rincian / per Sub-Kegiatan) ---------- */
+.centang-ringan { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.lembar-cetak { background: #fff; border: 1px solid var(--garis); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 18px; overflow-x: auto; color: #000; }
+.ctk-judul { text-align: center; font-weight: bold; font-size: 14px; line-height: 1.45; margin-bottom: 10px; }
+.ctk-dasar { font-weight: normal; font-size: 12px; }
+.ctk-info { width: auto; margin-bottom: 8px; background: transparent; }
+.ctk-info td { border: 0; padding: 1px 10px 1px 0; font-size: 12px; }
+.ctk-tabel { border-collapse: collapse; width: 100%; font-size: 11px; }
+.ctk-tabel th, .ctk-tabel td { border: 1px solid #000; padding: 3px 5px; text-transform: none; letter-spacing: 0; color: #000; }
+.ctk-tabel th { background: #f1f3f5; text-align: center; vertical-align: middle; font-size: 11px; white-space: normal; }
+.ctk-tabel tr.ctk-nomor th { font-weight: normal; font-style: italic; font-size: 10px; background: #fff; }
+.ctk-tabel tr.ctk-tebal td { font-weight: bold; }
+.ctk-tabel tr.ctk-jumlah td { background: #eef5f3; }
+.ctk-isi1 { padding-left: 12px !important; }
+.ctk-isi2 { padding-left: 26px !important; }
+.ctk-catatan { font-size: 11px; margin: 8px 0 14px; }
+.baris-klik { cursor: pointer; }
+.baris-klik:hover td { background: var(--utama-lembut); }
+.ctk-tabel + .ttd { margin-top: 18px; }
+.ctk-ttd { font-size: 12px; }
+.ctk-ttd .ttd-ruang { height: 58px; }
+
 /* ---------- Cetak ---------- */
 @media print {
   .samping, .atas, .baris-alat, .tombol, .pita, td.aksi, th.aksi { display: none !important; }
@@ -254,6 +276,14 @@ td.tengah, th.tengah { text-align: center; }
   tr { break-inside: avoid; }
   #isi:has(.dokumen-kir) > h1 { display: none; }
   .kop-cetak:empty { display: none; }
+  .tak-cetak { display: none !important; }
+  #isi:has(.lembar-cetak) > h1, #isi:has(.lembar-cetak) > .ket { display: none; }
+  .lembar-cetak { border: 0; padding: 0; margin: 0; break-after: page; page-break-after: always; overflow: visible; }
+  .lembar-cetak:last-child { break-after: auto; page-break-after: auto; }
+  .ctk-info td { border: 0 !important; }
+  .ctk-tabel th, .ctk-tabel td { border: 1px solid #000 !important; font-size: 9.5px; padding: 2px 4px; }
+  .ctk-tabel thead { display: table-header-group; }
+  .ctk-ttd { grid-template-columns: repeat(3, 1fr) !important; break-inside: avoid; }
   .kir-kop td { border: 0 !important; padding: 1px 10px 1px 0; }
   .kir-tabel th, .kir-tabel td { border: 1px solid #000 !important; font-size: 10px; padding: 3px 4px; }
   .ttd { grid-template-columns: repeat(3, 1fr) !important; break-inside: avoid; }

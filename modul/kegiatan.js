@@ -5,6 +5,7 @@
     { key: "kode", label: "Kode sub-kegiatan", tipe: "teks", petunjuk: "Contoh: 5.01.01.2.06.0001" },
     { key: "nama", label: "Nama sub-kegiatan", tipe: "teks", wajib: true },
     { key: "singkatan", label: "Nama singkat", tipe: "teks", petunjuk: "Contoh: Logistik, Litbang, Dok PD (dipakai di pilihan & rekap)" },
+    { key: "bidang", label: "Bidang", tipe: "pilih", pilihan: () => App.K.bidang || [], petunjuk: "Untuk pengelompokan laporan persediaan per sub-kegiatan" },
     { key: "kegiatan", label: "Kegiatan", tipe: "teks", sembunyiDiTabel: true },
     { key: "program", label: "Program", tipe: "teks", sembunyiDiTabel: true },
     { key: "sumberDana", label: "Sumber dana", tipe: "teks", sembunyiDiTabel: true },
@@ -13,14 +14,14 @@
   ];
   App.daftarModul({
     id: "kegiatan",
-    judul: "Sub-Kegiatan",
+    judul: "Sub-Kegiatan & Pagu DPA",
     ikon: "📋",
     koleksi: ["kegiatan"],
     perTahun: true,
     kolom: KOLOM,
     async tampil(el) {
       await App.crud(el, {
-        judul: "Sub-Kegiatan",
+        judul: "Sub-Kegiatan & Pagu DPA",
         judulSatuan: "Sub-Kegiatan",
         keterangan: "Sub-kegiatan DPA. Dipakai di Barang Masuk dan di data Kontrak SPJ, serta untuk mencocokkan dengan LRA / SIPD Fungsional. " +
           "Bisa diisi otomatis dari <b>Rekap Belanja DPA / DPA Perubahan</b> (PDF dari SIPD).",
@@ -105,6 +106,7 @@
               return Object.assign({}, lama || {}, {
                 id: lama ? lama.id : "dpa_" + String(s.kode).replace(/\D/g, "") + "_" + T,
                 tahun: T, kode: s.kode, nama: s.nama, kegiatan: s.kegiatan, program: s.program, sumberDana: s.sumberDana || "",
+                bidang: (lama && lama.bidang) || App.bidangDariKode(s.kode),
                 _sumber: "Katalog DPA " + T,
               });
             });
@@ -118,6 +120,7 @@
             const data = lalu.map((k) => ({
               id: (k.kode ? "dpa_" + String(k.kode).replace(/\D/g, "") : "salin_" + k.id) + "_" + T,
               tahun: T, kode: k.kode || "", nama: k.nama, singkatan: k.singkatan || "", kegiatan: k.kegiatan || "", program: k.program || "", sumberDana: k.sumberDana || "",
+              bidang: k.bidang || App.bidangDariKode(k.kode),
               _sumber: "Disalin dari TA " + (T - 1),
             }));
             try { await App.db.simpanBanyak("kegiatan", data); await selesai("✅ " + data.length + " sub-kegiatan disalin ke TA " + T + "."); }

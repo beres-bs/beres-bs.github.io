@@ -18,6 +18,7 @@ window.KONFIG = {
     opd: "Badan Perencanaan Pembangunan Daerah, Penelitian dan Pengembangan",
     kodeOpd: "",
     kota: "Manna",   // tempat penandatanganan
+    kuasaPenggunaBarang: "-",   // diisi bila ada KPB (UPTD)
   },
 
   /* SUSUNAN MENU
@@ -34,13 +35,18 @@ window.KONFIG = {
         "spj-penandatangan",
     ]},
 
+    { judul: "Anggaran", ikon: "💰", modul: [
+        "kegiatan",            // Sub-Kegiatan & Pagu DPA / DPA Perubahan
+    ]},
+
     { judul: "Barang", ikon: "📦", sub: [
         { judul: "Persediaan", ikon: "🗃️", modul: [
             "barang",
-            "kegiatan",
             "masuk",
             "keluar",
+            "persediaan-subkeg",   // barang persediaan per sub-kegiatan
             "rekap",
+            "cetak-persediaan",    // cetak Rincian & Rekap per bulan (format Permendagri 108/2016)
         ]},
         { judul: "KIR", ikon: "🚪", modul: [
             "kir",
@@ -73,29 +79,45 @@ window.KONFIG = {
      Peran baru boleh ditambah. Setelah mengubah bagian ini, Admin cukup
      masuk (login) sekali agar aturan keamanan server ikut diperbarui.    */
   peran: {
-    "Admin":                     { lihat: "semua",           tulis: "semua" },
-    "Operator SPJ":              { lihat: ["SPJ"],           tulis: ["SPJ"] },
-    "Operator Barang":           { lihat: ["Barang"],        tulis: ["Barang"] },
-    "Operator Persediaan":       { lihat: ["Persediaan"],    tulis: ["Persediaan"] },
-    "Operator Aset (KIB & KIR)": { lihat: ["KIB", "KIR"],    tulis: ["KIB", "KIR"] },
-    "Operator SPJ & Barang":     { lihat: ["SPJ", "Barang"], tulis: ["SPJ", "Barang"] },
-    "Pimpinan":                  { lihat: ["SPJ", "Barang"], tulis: [] },
+    "Admin":                     { lihat: "semua",                       tulis: "semua" },
+    "Operator SPJ":              { lihat: ["SPJ", "Anggaran"],           tulis: ["SPJ", "Anggaran"] },
+    "Operator Barang":           { lihat: ["Barang", "Anggaran"],        tulis: ["Barang"] },
+    "Operator Persediaan":       { lihat: ["Persediaan", "Anggaran"],    tulis: ["Persediaan"] },
+    "Operator Aset (KIB & KIR)": { lihat: ["KIB", "KIR"],                tulis: ["KIB", "KIR"] },
+    "Operator SPJ & Barang":     { lihat: ["SPJ", "Anggaran", "Barang"], tulis: ["SPJ", "Anggaran", "Barang"] },
+    "Pimpinan":                  { lihat: ["SPJ", "Anggaran", "Barang"], tulis: [] },
   },
 
   // Login memakai NIP. Di belakang layar NIP diubah menjadi NIP@domainLogin
   // (tidak perlu domain asli, cukup jangan diubah setelah ada pengguna).
   domainLogin: "beres-bappeda.id",
 
-  // Kelompok barang persediaan (urutan = urutan di rekap)
+  // Kelompok barang persediaan (urutan = urutan di Rekap & Rincian, sama dengan file REKAP PERSEDIAAN)
   kelompok: [
     "Alat Tulis Kantor",
     "Kertas dan Cover",
     "Bahan Cetak",
     "Benda Pos",
     "Bahan Komputer",
+    "Suku Cadang Alat Angkutan",
+    "Perabot Kantor",
+    "Alat/Bahan untuk Kegiatan Kantor Lainnya",
     "Alat Listrik",
-    "Bahan Logistik Lainnya",
   ],
+  // Kode rekening belanja tiap kelompok (untuk laporan per sub-kegiatan; periksa/ubah bila berbeda)
+  rekeningKelompok: {
+    "Alat Tulis Kantor": "5.1.02.01.01.0024",
+    "Kertas dan Cover": "5.1.02.01.01.0025",
+    "Bahan Cetak": "5.1.02.01.01.0026",
+    "Benda Pos": "5.1.02.01.01.0027",
+    "Bahan Komputer": "5.1.02.01.01.0029",
+    "Perabot Kantor": "5.1.02.01.01.0030",
+    "Alat Listrik": "5.1.02.01.01.0031",
+    "Alat/Bahan untuk Kegiatan Kantor Lainnya": "5.1.02.01.01.0036",
+    "Suku Cadang Alat Angkutan": "",
+  },
+  // Bidang (untuk pengelompokan sub-kegiatan di laporan persediaan)
+  bidang: ["Sekretariat", "P2EPD", "PSI", "PPM", "LITBANG", "Lainnya"],
 
   // Pilihan isian yang dipakai di banyak menu (boleh ditambah)
   pilihan: {

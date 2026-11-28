@@ -103,6 +103,18 @@
     });
   };
 
+  // Bidang dari kode sub-kegiatan Bappeda-Litbang (bisa diubah per sub-kegiatan di menu Anggaran)
+  App.bidangDariKode = (kode) => {
+    const k = String(kode || "");
+    if (/^5\.05\./.test(k)) return "LITBANG";
+    if (/^5\.01\.01\./.test(k)) return "Sekretariat";
+    if (/^5\.01\.02\./.test(k)) return "P2EPD";
+    if (/^5\.01\.03\.2\.01\./.test(k)) return "PPM";
+    if (/^5\.01\.03\.2\.0[23]\./.test(k)) return "PSI";
+    return "Lainnya";
+  };
+  App.bidangSubKeg = (k) => (k && (k.bidang || App.bidangDariKode(k.kode))) || "Lainnya";
+
   // Pilihan sub-kegiatan tahun berjalan: "kode rekening + nama" di form, nama singkat di tabel
   App.pilihSubKegiatan = async () =>
     (await App.db.semua("kegiatan"))

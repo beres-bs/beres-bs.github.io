@@ -1,0 +1,115 @@
+/* =====================================================================
+   PERHITUNGAN PERSEDIAAN (dipakai menu Cetak Rincian & Rekap dan
+   Persediaan per Sub-Kegiatan). Dasar: Permendagri 108 Tahun 2016.
+     Saldo bulan lalu + Pembelian − Pemakaian = Sisa persediaan
+   Dihitung per "lot" = barang + harga satuan (barang sama, harga beda = baris terpisah).
+   Opsi habisPakai: seluruh persediaan dianggap habis dipakai di bulan yang
+   sama (Pemakaian = Saldo + Pembelian, Sisa = 0) — sesuai praktik stock opname
+   barang habis pakai; bila dimatikan, Pemakaian diambil dari menu Barang Keluar.
+   ===================================================================== */
+(function () {
+  const P = (App.Persediaan = {});
+  P.BULAN = App.BULAN;
+  P.urutKelompok = () => App.K.kelompok || [];
+  P.triwulan = (m) => ["I", "II", "III", "IV"][Math.ceil(m / 3) - 1];
+  P.akhirBulan = (tahun, m) => new Date(tahun, m, 0).getDate();
+
+  // Muat data tahun berjalan
+  P.muat = async () => {
+    const T = App.K.tahun;
+    const [barang, masuk, keluar, kegiatan] = await Promise.all([
+      App.db.semua("barang"), App.db.semua("masuk"), App.db.semua("keluar"), App.db.semua("kegiatan").catch(() => []),
+    ]);
+    const D = {
+      tahun: T,
+      barang: barang,
+      masuk: masuk.filter((r) => r.tahun == null || r.tahun == T),
+      keluar: keluar.filter((r) => r.tahun == null || r.tahun == T),
+      kegiatan: kegiatan.filter((k) => k.tahun == null || k.tahun == T),
+    };
+    D.petaBarang = Object.fromEntries(barang.map((b) => [b.id, b]));
+    D.petaKeg = Object.fromEntries(D.kegiatan.map((k) => [k.id, k]));
+    return D;
+  };
+  P.barangDari = (D, id) => D.petaBarang[id] || { nama: "(barang terhapus)", kelompok: "-", satuan: "" };
+  const saldoAwalTahun = (r) => r.jenis === "Saldo awal";
+
+  // Posisi tiap lot untuk bulan m
+  P.hitungBulan = (D, m, opsi) => {
+    const habis = !!(opsi && opsi.habisPakai);
+    const lot = {};
+    const ambil = (barangId, harga) => {
+      const k = barangId + "|" + (Number(harga) || 0);
+      return lot[k] || (lot[k] = { barangId: barangId, barang: P.barangDari(D, barangId), harga: Number(harga) || 0, awal: 0, beli: 0, pakai: 0 });
+    };
+    D.masuk.forEach((r) => {
+      const l = ambil(r.barang, r.harga), j = Number(r.jumlah) || 0, b = Number(r.bulan) || 1;
+      if (saldoAwalTahun(r)) {
+        if (habis ? b === m : b <= m) l.awal += j;        // saldo awal tahun dicatat sebagai saldo
+      } else if (b === m) l.beli += j;
+      else if (b < m && !habis) l.awal += j;
+    });
+    if (!habis) {
+      D.keluar.forEach((r) => {
+        const l = ambil(r.barang, r.harga), j = Number(r.jumlah) || 0, b = Number(r.bulan) || 1;
+        if (b < m) l.awal -= j; else if (b === m) l.pakai += j;
+      });
+    }
+    return Object.values(lot).map((l) => {
+      if (habis) l.pakai = l.awal + l.beli;
+      l.sisa = l.awal + l.beli - l.pakai;
+      return l;
+    });
+  };
+
+  // Jumlahkan lot per kelompok (urutan sesuai config), termasuk kelompok kosong
+  P.perKelompok = (lots) => {
+    const urut = P.urutKelompok();
+    const g = {};
+    const kosong = () => ({ awalJ: 0, awalN: 0, beliJ: 0, beliN: 0, pakaiJ: 0, pakaiN: 0, sisaJ: 0, sisaN: 0, lots: [] });
+    urut.forEach((k) => (g[k] = kosong()));
+    lots.forEach((l) => {
+      const k = l.barang.kelompok || "-";
+      const x = g[k] || (g[k] = kosong());
+      x.awalJ += l.awal; x.awalN += l.awal * l.harga;
+      x.beliJ += l.beli; x.beliN += l.beli * l.harga;
+      x.pakaiJ += l.pakai; x.pakaiN += l.pakai * l.harga;
+      x.sisaJ += l.sisa; x.sisaN += l.sisa * l.harga;
+      x.lots.push(l);
+    });
+    Object.values(g).forEach((x) => x.lots.sort((a, b) => String(a.barang.nama).localeCompare(b.barang.nama, "id") || a.harga - b.harga));
+    const nama = urut.concat(Object.keys(g).filter((k) => !urut.includes(k)));
+    return nama.map((k) => Object.assign({ kelompok: k }, g[k]));
+  };
+  P.total = (grup) => grup.reduce((t, x) => {
+    ["awalJ", "awalN", "beliJ", "beliN", "pakaiJ", "pakaiN", "sisaJ", "sisaN"].forEach((f) => (t[f] += x[f]));
+    return t;
+  }, { awalJ: 0, awalN: 0, beliJ: 0, beliN: 0, pakaiJ: 0, pakaiN: 0, sisaJ: 0, sisaN: 0 });
+
+  // Pembelian (Barang Masuk, bukan saldo awal) per sub-kegiatan × kelompok untuk rentang bulan [dari..sampai]
+  P.perSubKegiatan = (D, dari, sampai) => {
+    const baris = D.masuk.filter((r) => !saldoAwalTahun(r) && Number(r.bulan) >= dari && Number(r.bulan) <= sampai);
+    const hasil = {};
+    baris.forEach((r) => {
+      const kid = r.kegiatan && D.petaKeg[r.kegiatan] ? r.kegiatan : "_tanpa";
+      const b = P.barangDari(D, r.barang);
+      const h = hasil[kid] || (hasil[kid] = { kegiatanId: kid, kegiatan: D.petaKeg[kid] || null, perKelompok: {}, total: 0, rincian: [] });
+      const nilai = (Number(r.jumlah) || 0) * (Number(r.harga) || 0);
+      h.perKelompok[b.kelompok || "-"] = (h.perKelompok[b.kelompok || "-"] || 0) + nilai;
+      h.total += nilai;
+      h.rincian.push({ bulan: Number(r.bulan), barang: b, jumlah: Number(r.jumlah) || 0, harga: Number(r.harga) || 0, nilai: nilai, sumber: r.sumber || "" });
+    });
+    return hasil;
+  };
+
+  // Format angka untuk cetak: 0 → "-"
+  P.n = (v) => (Number(v) ? App.rp(v) : "-");
+
+  // Penandatangan laporan persediaan
+  P.pejabat = async () => {
+    const semua = await App.db.semua("penandatangan").catch(() => []);
+    const cari = (peran) => semua.find((p) => p.aktif !== "Tidak aktif" && peran.includes(p.peran)) || { nama: "", nip: "", jabatan: "" };
+    return { pengguna: cari(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"]), pengurus: cari(["Pengurus Barang"]) };
+  };
+  P.nipCetak = (nip) => (nip ? "NIP. " + nip : "NIP. ..................................");
+})();
