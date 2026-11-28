@@ -9,7 +9,7 @@ window.KONFIG = {
   instansi: "Bappeda-Litbang Kab. Bengkulu Selatan",
   // Tahun anggaran bawaan. Pengguna memilih tahun saat masuk & bisa menggantinya di bilah atas.
   tahun: 2026,
-  tahunAwal: 2025,   // pilihan tahun: dari tahunAwal sampai tahun depan
+  tahunAwal: 2026,   // pilihan tahun: dari tahunAwal sampai tahun depan (sekarang 2026 & 2027)
 
   // Kop untuk dokumen cetak (KIR, KIB, dst.)
   kop: {

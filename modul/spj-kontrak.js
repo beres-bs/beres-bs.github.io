@@ -1,10 +1,7 @@
 /* Modul SPJ: Kontrak & Pencairan — data paket per termin.
    Data ini nanti dipakai untuk mencetak Kwitansi, SP, BAPB, BASTHP, BAP, SPTJ, SPTJM, dst. */
 (function () {
-  const pilihKegiatan = async () =>
-    (await App.db.semua("kegiatan"))
-      .filter((k) => k.tahun == null || k.tahun == App.K.tahun)
-      .map((k) => ({ nilai: k.id, label: k.singkatan || k.nama }));
+  const pilihKegiatan = async () => App.pilihSubKegiatan();
   const pilihPenyedia = async () =>
     (await App.db.semua("penyedia")).sort((a, b) => String(a.nama).localeCompare(b.nama, "id")).map((p) => ({ nilai: p.id, label: p.nama }));
   const pilihPejabat = (peran) => async () =>
@@ -14,7 +11,7 @@
 
   const KOLOM = [
     { key: "paket", label: "Nama paket / pekerjaan", tipe: "teks", wajib: true, petunjuk: "Contoh: Belanja Makan Minum Rapat" },
-    { key: "kegiatan", label: "Sub-kegiatan", tipe: "pilih", pilihan: pilihKegiatan },
+    { key: "kegiatan", label: "Sub-kegiatan", tipe: "pilih", pilihan: pilihKegiatan, cari: true, petunjuk: "Ketik kode rekening atau nama, mis. “2.06.0009” atau “rapat koordinasi”" },
     { key: "rekening", label: "Kode rekening belanja", tipe: "teks", sembunyiDiTabel: true, petunjuk: "Contoh: 5.1.02.01.01.0052" },
     { key: "penyedia", label: "Penyedia", tipe: "pilih", pilihan: pilihPenyedia, wajib: true },
     { key: "noSp", label: "Nomor SP / kontrak", tipe: "teks" },

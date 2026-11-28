@@ -103,6 +103,54 @@
     });
   };
 
+  // Pilihan sub-kegiatan tahun berjalan: "kode rekening + nama" di form, nama singkat di tabel
+  App.pilihSubKegiatan = async () =>
+    (await App.db.semua("kegiatan"))
+      .filter((k) => k.tahun == null || k.tahun == K.tahun)
+      .sort((a, b) => String(a.kode || "~" + a.nama).localeCompare(String(b.kode || "~" + b.nama), "id", { numeric: true }))
+      .map((k) => ({ nilai: k.id, label: ((k.kode ? k.kode + " " : "") + k.nama).trim(), pendek: k.singkatan || k.nama }));
+
+  // Kotak pilihan yang bisa DICARI. wadah = <div class="pilih-cari"><input><div class="pilih-cari-daftar"></div></div>
+  // pilihan = [{ nilai, label }]. Setiap kata yang diketik harus ada di label (urutan bebas):
+  // "logistik 2.06" → "5.01.01.2.06.0004 Penyediaan Bahan Logistik Kantor". Panah ↑↓ + Enter untuk memilih.
+  App.pasangCari = (wadah, pilihan) => {
+    const inp = wadah.querySelector("input");
+    const kotak = wadah.querySelector(".pilih-cari-daftar");
+    let cocok = [], aktif = -1;
+    const tebal = (label) => {
+      const m = String(label).match(/^([\d.]+)\s+(.*)$/);
+      return m ? "<b>" + App.esc(m[1]) + "</b> " + App.esc(m[2]) : App.esc(label);
+    };
+    function tampil(q) {
+      const kata = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+      cocok = pilihan.filter((x) => { const l = String(x.label).toLowerCase(); return kata.every((w) => l.includes(w)); });
+      aktif = cocok.length ? 0 : -1;
+      const maks = 80;
+      kotak.innerHTML = (cocok.length
+        ? cocok.slice(0, maks).map((x, i) => '<div class="pilih-item' + (i === aktif ? " aktif" : "") + '" data-i="' + i + '">' + tebal(x.label) + "</div>").join("")
+        : '<div class="pilih-info">Tidak ada yang cocok dengan “' + App.esc(q) + "”.</div>") +
+        '<div class="pilih-info">' + (cocok.length ? cocok.length + " dari " + pilihan.length + " pilihan" + (cocok.length > maks ? " — ketik lebih spesifik" : "") : "") + "</div>";
+      kotak.hidden = false;
+    }
+    const tandai = () => kotak.querySelectorAll(".pilih-item").forEach((d, i) => { d.classList.toggle("aktif", i === aktif); if (i === aktif) d.scrollIntoView({ block: "nearest" }); });
+    const pilih = (i) => { if (!cocok[i]) return; inp.value = cocok[i].label; kotak.hidden = true; inp.dispatchEvent(new Event("change")); };
+    const sudahTerpilih = () => pilihan.some((x) => x.label === inp.value);
+    inp.addEventListener("focus", () => tampil(sudahTerpilih() ? "" : inp.value));
+    inp.addEventListener("click", () => { if (kotak.hidden) tampil(sudahTerpilih() ? "" : inp.value); });
+    inp.addEventListener("input", () => tampil(inp.value));
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") { e.preventDefault(); if (kotak.hidden) tampil(inp.value); else if (aktif < Math.min(cocok.length, 80) - 1) { aktif++; tandai(); } }
+      else if (e.key === "ArrowUp") { e.preventDefault(); if (aktif > 0) { aktif--; tandai(); } }
+      else if (e.key === "Enter") { e.preventDefault(); if (!kotak.hidden && aktif >= 0) pilih(aktif); }   // jangan sampai Enter menutup form
+      else if (e.key === "Escape" && !kotak.hidden) { e.preventDefault(); e.stopPropagation(); kotak.hidden = true; }
+    });
+    kotak.addEventListener("mousedown", (e) => {   // mousedown: terjadi sebelum kotak ketik kehilangan fokus
+      const d = e.target.closest(".pilih-item");
+      if (d) { e.preventDefault(); pilih(Number(d.dataset.i)); }
+    });
+    inp.addEventListener("blur", () => setTimeout(() => (kotak.hidden = true), 150));
+  };
+
   // Dialog form sederhana. isian = [{ id, label, tipe, nilai, pilihan, petunjuk }]
   // hasilkan Promise berisi objek nilai, atau null bila dibatalkan.
   App.formDialog = (judul, isian, tombol) =>
@@ -510,6 +558,7 @@
     const st = { cari: "", saring: o.saring ? (o.saring.bawaan != null ? o.saring.bawaan : "") : "" };
     const peta = {}; // key -> { nilai: label }
     const daftarPilihan = {};
+    const labelForm = {};
 
     async function siapkanPilihan() {
       for (const k of o.kolom) {
@@ -517,8 +566,9 @@
         let p = typeof k.pilihan === "function" ? await k.pilihan() : k.pilihan || [];
         p = p.map((x) => (typeof x === "object" ? x : { nilai: x, label: String(x) }));
         daftarPilihan[k.key] = p;
-        peta[k.key] = {};
-        p.forEach((x) => (peta[k.key][x.nilai] = x.label));
+        peta[k.key] = {};       // tampilan di TABEL (boleh versi pendek: x.pendek)
+        labelForm[k.key] = {};  // tampilan di FORM (lengkap, mis. "kode rekening + nama")
+        p.forEach((x) => { peta[k.key][x.nilai] = x.pendek || x.label; labelForm[k.key][x.nilai] = x.label; });
       }
       if (o.saring) {
         const p = typeof o.saring.pilihan === "function" ? await o.saring.pilihan() : o.saring.pilihan;
@@ -576,10 +626,11 @@
       let input;
       if (k.tipe === "pilih") {
         const p = daftarPilihan[k.key];
-        if (p.length > 15) {
-          // banyak pilihan -> kotak ketik dengan saran
-          input = '<input id="' + id + '" list="dl_' + k.key + '" value="' + App.esc(v !== "" ? peta[k.key][v] || "" : "") + '" placeholder="Ketik untuk mencari…" autocomplete="off">' +
-            '<datalist id="dl_' + k.key + '">' + p.map((x) => '<option value="' + App.esc(x.label) + '">').join("") + "</datalist>";
+        if (p.length > 8 || k.cari) {
+          // banyak pilihan -> kotak CARI: ketik sebagian kode/nama, daftar langsung tersaring
+          input = '<div class="pilih-cari" data-key="' + App.esc(k.key) + '">' +
+            '<input id="' + id + '" value="' + App.esc(v !== "" && v != null ? labelForm[k.key][v] || "" : "") + '" placeholder="🔍 Ketik kode atau nama untuk mencari…" autocomplete="off" spellcheck="false">' +
+            '<div class="pilih-cari-daftar" hidden></div></div>';
         } else {
           input = '<select id="' + id + '"><option value="">— pilih —</option>' +
             p.map((x) => '<option value="' + App.esc(x.nilai) + '"' + (String(x.nilai) === String(v) ? " selected" : "") + ">" + App.esc(x.label) + "</option>").join("") + "</select>";
@@ -607,6 +658,7 @@
         kolomForm.map((k) => isianHtml(k, baris ? baris[k.key] : o.saring && k.key === o.saring.key && st.saring !== "" ? st.saring : null)).join("") + infoJejak +
         '</div><div class="dialog-kaki"><button class="tombol" value="batal" formnovalidate>Batal</button><button class="tombol utama" value="simpan">Simpan</button></div></form>';
       document.body.appendChild(dlg);
+      dlg.querySelectorAll(".pilih-cari").forEach((w) => App.pasangCari(w, daftarPilihan[w.dataset.key]));
       dlg.addEventListener("close", async () => {
         if (dlg.returnValue !== "simpan") return dlg.remove();
         const d = Object.assign({}, baris || {}, o.tetap || {});

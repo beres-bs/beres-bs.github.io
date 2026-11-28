@@ -4,15 +4,12 @@
     (await App.db.semua("barang"))
       .sort((a, b) => String(a.nama).localeCompare(b.nama, "id"))
       .map((b) => ({ nilai: b.id, label: b.nama + " — " + b.kelompok }));
-  const pilihKegiatan = async () =>
-    (await App.db.semua("kegiatan"))
-      .filter((k) => k.tahun == null || k.tahun == App.K.tahun)
-      .map((k) => ({ nilai: k.id, label: k.singkatan || k.nama }));
+  const pilihKegiatan = async () => App.pilihSubKegiatan();
 
   const KOLOM = [
     { key: "bulan", label: "Bulan", tipe: "pilih", pilihan: App.pilihanBulan(), wajib: true, bawaan: App.bulanIni },
     { key: "jenis", label: "Jenis", tipe: "pilih", pilihan: ["Pembelian", "Saldo awal", "Hibah / lainnya"], wajib: true, bawaan: "Pembelian" },
-    { key: "kegiatan", label: "Sub-kegiatan", tipe: "pilih", pilihan: pilihKegiatan },
+    { key: "kegiatan", label: "Sub-kegiatan", tipe: "pilih", pilihan: pilihKegiatan, cari: true, petunjuk: "Ketik kode rekening atau nama, mis. “2.06.0004” atau “logistik”" },
     { key: "barang", label: "Barang", tipe: "pilih", pilihan: pilihBarang, wajib: true },
     { key: "jumlah", label: "Jumlah", tipe: "angka", wajib: true },
     { key: "harga", label: "Harga satuan (Rp)", tipe: "rupiah", wajib: true },
