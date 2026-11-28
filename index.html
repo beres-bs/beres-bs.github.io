@@ -17,6 +17,8 @@
           <input id="login-nip" inputmode="numeric" autocomplete="username" placeholder="18 digit NIP" required></div>
         <div class="isian"><label for="login-sandi">Kata sandi</label>
           <input id="login-sandi" type="password" autocomplete="current-password" required></div>
+        <div class="isian"><label for="login-tahun">Tahun anggaran</label>
+          <select id="login-tahun"></select></div>
         <button class="tombol utama lebar" type="submit">Masuk</button>
         <p class="kecil">Lupa kata sandi? Hubungi Admin.</p>
       </form>
@@ -47,6 +49,8 @@
       <header class="atas">
         <button class="tombol-menu" id="tombol-menu" aria-label="Menu">☰</button>
         <span class="atas-nama" id="atas-nama">BERES</span>
+        <label class="tahun-aktif" title="Tahun anggaran yang sedang dibuka">TA
+          <select id="pilih-tahun" aria-label="Tahun anggaran"></select></label>
         <div class="akun" id="akun"></div>
       </header>
       <main class="isi">

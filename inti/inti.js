@@ -674,6 +674,52 @@
   };
 
   /* ------------------------------------------------------------------
+     TAHUN ANGGARAN
+     Dipilih saat masuk (atau ditanyakan sekali setiap kali aplikasi dibuka),
+     dan bisa diganti di bilah atas. K.tahun = tahun yang sedang dibuka.
+     ------------------------------------------------------------------ */
+  const kunciSesiTahun = awalan + "tahun_sesi";
+  App.daftarTahun = () => {
+    const kini = new Date().getFullYear();
+    const bawaan = K.tahunBawaan || K.tahun;
+    const awal = Math.min(K.tahunAwal || bawaan - 1, bawaan);
+    const akhir = Math.max(kini + 1, bawaan);
+    const hasil = [];
+    for (let t = akhir; t >= awal; t--) hasil.push(t);
+    return hasil;
+  };
+  function tahunTersimpan() {
+    const t = Number(coba.ambil("tahun", 0));
+    return App.daftarTahun().includes(t) ? t : K.tahunBawaan || K.tahun;
+  }
+  function simpanTahun(t) {
+    coba.taruh("tahun", Number(t));
+    try { sessionStorage.setItem(kunciSesiTahun, String(t)); } catch (e) {}
+  }
+  const tahunSudahDipilih = () => { try { return !!sessionStorage.getItem(kunciSesiTahun); } catch (e) { return true; } };
+  const opsiTahun = (pilih) => App.daftarTahun().map((t) => "<option value=\"" + t + "\"" + (t === pilih ? " selected" : "") + ">" + t + "</option>").join("");
+
+  async function tanyaTahun() {
+    const h = await App.formDialog("Masuk tahun anggaran berapa?", [
+      { id: "info", label: "", tipe: "info", nilai: "Data Sub-Kegiatan (DPA), Barang Masuk/Keluar, Rekap, dan Kontrak akan ditampilkan untuk tahun yang dipilih. Bisa diganti kapan saja di bilah atas." },
+      { id: "tahun", label: "Tahun anggaran", tipe: "pilih", pilihan: App.daftarTahun().map(String), nilai: String(K.tahun) },
+    ], "Buka");
+    const t = h ? Number(h.tahun) : K.tahun;
+    simpanTahun(t);
+    K.tahun = t;
+  }
+
+  function pasangPilihTahun() {
+    const sel = document.getElementById("pilih-tahun");
+    sel.innerHTML = opsiTahun(K.tahun);
+    sel.onchange = () => {
+      simpanTahun(sel.value);
+      App.toast("Membuka tahun anggaran " + sel.value + "…");
+      setTimeout(() => location.reload(), 300);
+    };
+  }
+
+  /* ------------------------------------------------------------------
      LOGIN (mode online)
      ------------------------------------------------------------------ */
   const PESAN_AUTH = {
@@ -699,12 +745,14 @@
     const fAdmin = document.getElementById("form-admin");
     const tulisPesan = (t) => (document.getElementById("login-pesan").textContent = t || "");
     tulisPesan(pesan);
+    document.getElementById("login-tahun").innerHTML = opsiTahun(K.tahun);
 
     fLogin.onsubmit = async (e) => {
       e.preventDefault();
       const nip = document.getElementById("login-nip").value.trim();
       const sandi = document.getElementById("login-sandi").value;
       if (!App.nipSah(nip)) return tulisPesan("Isi NIP dengan benar (angka, tanpa spasi).");
+      simpanTahun(document.getElementById("login-tahun").value);
       tulisPesan("Memeriksa…");
       try { await gudang.login(nip, sandi); } catch (x) { tulisPesan(App.pesanGalat(x)); }
     };
@@ -798,6 +846,9 @@
      ------------------------------------------------------------------ */
   async function mulai() {
     const nama = K.namaAplikasi || "Aplikasi";
+    // tahun anggaran yang dibuka: pilihan terakhir pengguna (bawaan: config.js)
+    K.tahunBawaan = K.tahun;
+    K.tahun = tahunTersimpan();
     ["merek-nama", "atas-nama", "login-nama"].forEach((id) => (document.getElementById(id).textContent = nama));
     document.getElementById("merek-sub").textContent = K.kepanjangan || "";
     document.getElementById("login-sub").textContent = (K.kepanjangan || "") + (K.instansi ? " — " + K.instansi : "");
@@ -824,6 +875,10 @@
       document.getElementById("login-pesan").textContent = "Peran “" + App.teksPeran(App.pengguna.peran) + "” tidak dikenal di config.js. Hubungi Admin.";
       return;
     }
+
+    // tanyakan tahun anggaran setiap kali aplikasi dibuka (kecuali sudah dipilih di layar login)
+    if (!tahunSudahDipilih()) await tanyaTahun();
+    pasangPilihTahun();
 
     // muat file modul sesuai susunan menu di config.js
     const daftar = idDariMenu(K.menu || K.modul);

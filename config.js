@@ -7,7 +7,9 @@ window.KONFIG = {
   namaAplikasi: "BERES",
   kepanjangan: "Barang & SPJ Rapi, Enak, Siap",
   instansi: "Bappeda-Litbang Kab. Bengkulu Selatan",
+  // Tahun anggaran bawaan. Pengguna memilih tahun saat masuk & bisa menggantinya di bilah atas.
   tahun: 2026,
+  tahunAwal: 2025,   // pilihan tahun: dari tahunAwal sampai tahun depan
 
   // Kop untuk dokumen cetak (KIR, KIB, dst.)
   kop: {

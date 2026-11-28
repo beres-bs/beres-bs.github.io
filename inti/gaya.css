@@ -80,7 +80,12 @@ body {
   position: sticky; top: 0; z-index: 20;
 }
 .tombol-menu, .atas-nama { display: none; }
-.akun { margin-left: auto; position: relative; }
+.tahun-aktif {
+  margin-left: auto; display: flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: bold; color: var(--redup); letter-spacing: .5px;
+}
+.tahun-aktif select { font-weight: bold; font-size: 14px; padding: 5px 8px; border-color: var(--utama); color: var(--utama); cursor: pointer; }
+.akun { position: relative; }
 .akun-tombol {
   display: flex; align-items: center; gap: 10px;
   background: none; border: 1px solid transparent; border-radius: 999px;
@@ -114,6 +119,8 @@ body {
   .tombol-menu { display: block; background: none; border: 0; color: #fff; font-size: 22px; cursor: pointer; padding: 0 4px; }
   .atas-nama { display: block; font-weight: bold; font-size: 18px; letter-spacing: 1px; }
   .akun-teks, .akun-panah { display: none; }
+  .tahun-aktif { color: #cfe7e3; }
+  .tahun-aktif select { background: #fff; padding: 3px 6px; font-size: 13px; }
   .akun-tombol { padding: 2px; }
   .akun-tombol:hover, .akun.buka .akun-tombol { background: rgba(255,255,255,.12); border-color: transparent; }
   .akun-inisial { background: #5eead4; color: var(--samping); }
