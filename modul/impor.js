@@ -691,7 +691,10 @@
      Satu SP = satu Kontrak, kuncinya No. Surat Pesanan (impor ulang = diganti, tidak dobel).
      SP Adendum memperbarui kontrak yang sama (nilai baru; nilai awal dicatat).
      Penyedia dibuat/dicocokkan (NPWP atau nama) di menu Penyedia. */
-  App.imporSp = async (files) => {
+  // opsi.kegiatan = id sub-kegiatan tujuan (upload dari halaman satu sub-kegiatan: semua SP masuk ke sana)
+  // opsi.ingat    = { namaFile: { keg, paket } } pilihan yang sudah diubah, dipertahankan saat menambah file
+  App.imporSp = async (files, opsi) => {
+    opsi = opsi || {};
     const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
     const digit = (s) => String(s || "").replace(/\D/g, "");
     App.toast("Membaca " + files.length + " file…", 30000);
@@ -713,25 +716,49 @@
       const id = "sp_" + idAman(H.noSp);
       const tahun = Number(String(H.tanggal).slice(0, 4)) || App.K.tahun;
       const lama = kontrakLama.find((k) => k.id === id || (k.noSp && k.noSp === H.noSp));
-      const keg = kegiatan.find((k) => k.kode === H.kodeSub && k.tahun == tahun);
+      // sub-kegiatan: tujuan upload > kode di nama file > yang sudah tersimpan sebelumnya
+      const kegTujuan = opsi.kegiatan ? kegiatan.find((k) => k.id === opsi.kegiatan) : null;
+      const kegKode = H.kodeSub ? kegiatan.find((k) => k.kode === H.kodeSub && k.tahun == tahun) : null;
+      const kegLama = lama && lama.kegiatan ? kegiatan.find((k) => k.id === lama.kegiatan) : null;
+      const keg = kegTujuan || kegKode || kegLama || null;
+      const bedaKode = !!(kegTujuan && H.kodeSub && kegTujuan.kode !== H.kodeSub);
       const pny = H.penyedia.nama ? penyedia.find((p) => (H.penyedia.npwp && digit(p.npwp) && digit(p.npwp) === digit(H.penyedia.npwp)) || norm(p.nama) === norm(H.penyedia.nama)) : null;
       const ppk = H.ppk.nama ? pejabat.find((p) => norm(p.nama).startsWith(norm(H.ppk.nama))) : null;
       const adaDiBatch = H.adendum && ok.some((x) => !x.adendum && x.noSp === H.noSp);
-      return { H, id, tahun, lama, keg, pny, ppk, status: H.adendum ? (lama || adaDiBatch ? "Adendum → perbarui" : "Adendum (SP dasar belum ada)") : lama ? "Diperbarui" : "Baru" };
+      return { H, id, tahun, lama, keg, bedaKode, pny, ppk, status: H.adendum ? (lama || adaDiBatch ? "Adendum → perbarui" : "Adendum (SP dasar belum ada)") : lama ? "Diperbarui" : "Baru" };
     });
 
+    // SP yang sama terpilih dua kali (file berbeda nama) → tetap disimpan satu saja; beri tanda
+    baris.forEach((b, i) => {
+      if (baris.slice(0, i).some((x) => x.H.noSp === b.H.noSp && !!x.H.adendum === !!b.H.adendum && (x.H.noAdendum || "") === (b.H.noAdendum || "")))
+        b.status = "⚠ Dobel — SP ini sama dengan file lain di daftar (tersimpan satu saja)";
+    });
     const dlg = document.createElement("dialog");
     dlg.style.width = "min(1100px, calc(100vw - 24px))";
     const T = App.K.tahun;
-    dlg.innerHTML = `<div class="dialog-kepala">⤒ Impor Surat Pesanan e-Katalog → Kontrak</div>
+    const tujuan = opsi.kegiatan ? kegiatan.find((k) => k.id === opsi.kegiatan) : null;
+    const ingat = opsi.ingat || {};
+    // pilihan sub-kegiatan per baris (sesuai TA SP-nya, hanya bidang akun ini)
+    const urutKeg = kegiatan.filter((k) => App.kegBoleh(k)).sort((a, b) => String(a.kode || "~").localeCompare(String(b.kode || "~"), "id", { numeric: true }));
+    const pilihKeg = (b, i) => {
+      const sel = (ingat[b.H.namaFile] || {}).keg != null ? ingat[b.H.namaFile].keg : b.keg ? b.keg.id : "";
+      const daftar = urutKeg.filter((k) => k.tahun == null || k.tahun == b.tahun);
+      return `<select data-keg="${i}" style="width:100%;min-width:220px;max-width:340px"><option value="">— pilih sub-kegiatan —</option>` +
+        daftar.map((k) => `<option value="${App.esc(k.id)}"${k.id === sel ? " selected" : ""}>${App.esc(((k.kode ? k.kode + " " : "") + k.nama).trim())}</option>`).join("") + "</select>" +
+        (b.bedaKode ? `<div style="color:var(--bahaya)">Kode di nama file: ${App.esc(b.H.kodeSub)} (berbeda)</div>` :
+          !b.keg && b.H.kodeSub ? `<div style="color:var(--bahaya)">${App.esc(b.H.kodeSub)} belum ada di Sub-Kegiatan TA ${b.tahun}</div>` :
+          !b.keg ? '<div style="color:var(--bahaya)">Tidak ada kode di nama file — pilih di atas</div>' : "");
+    };
+    dlg.innerHTML = `<div class="dialog-kepala">⤒ Impor Surat Pesanan e-Katalog → Kontrak${tujuan ? `<div class="kecil">Untuk sub-kegiatan: <b>${App.esc(((tujuan.kode || "") + " " + tujuan.nama).trim())}</b></div>` : ""}</div>
       <div class="dialog-isi" style="max-height:70vh">
         ${hasil.filter((h) => h.gagal).map((h) => `<div class="pita">❌ ${App.esc(h.namaFile)}: ${App.esc(h.gagal)}</div>`).join("")}
-        ${baris.length ? `<p class="kecil">Periksa lalu klik <b>Impor</b>. Nama paket boleh diubah. Impor ulang SP yang sama <b>mengganti</b> data lama (tidak dobel). Sub-kegiatan dicocokkan dari kode di nama file.</p>
+        ${baris.length ? `<p class="kecil">Periksa lalu klik <b>Impor</b>. Nama paket dan sub-kegiatan boleh diubah per baris. Impor ulang SP yang sama <b>mengganti</b> data lama (tidak dobel).
+          ${tujuan ? "Semua SP dimasukkan ke sub-kegiatan di atas." : "Sub-kegiatan diambil dari kode di nama file."} Satu file = satu Surat Pesanan; boleh pilih banyak file sekaligus, atau tambah dengan <b>＋ Tambah file PDF</b>.</p>
         <div class="tabel-bungkus"><table><thead><tr><th>No. SP / Tanggal</th><th>Nama paket</th><th>Sub-kegiatan</th><th>Penyedia</th><th class="angka">Item</th><th class="angka">Nilai (Rp)</th><th>Status</th><th></th></tr></thead><tbody>
         ${baris.map((b, i) => `<tr data-baris="${i}">
           <td class="kecil"><b>${App.esc(b.H.noSp)}</b>${b.H.adendum ? "<br>Adendum: " + App.esc(b.H.noAdendum) : ""}<br>${App.esc(b.H.tanggal)}${b.tahun != T ? ` <span style="color:var(--bahaya)">(TA ${b.tahun})</span>` : ""}</td>
-          <td><input data-paket="${i}" value="${App.esc((b.lama && b.lama.paket) || b.H.paket || (b.H.item[0] || {}).nama || "")}" style="width:100%;min-width:200px"></td>
-          <td class="kecil">${b.keg ? App.esc(b.keg.kode + " " + b.keg.nama) : b.H.kodeSub ? `<span style="color:var(--bahaya)">${App.esc(b.H.kodeSub)} — belum ada di Sub-Kegiatan TA ${b.tahun}</span>` : '<span style="color:var(--bahaya)">tidak ada kode di nama file</span>'}</td>
+          <td><input data-paket="${i}" value="${App.esc((ingat[b.H.namaFile] || {}).paket || (b.lama && b.lama.paket) || b.H.paket || (b.H.item[0] || {}).nama || "")}" style="width:100%;min-width:200px"><div class="kecil">📄 ${App.esc(b.H.namaFile)}</div></td>
+          <td class="kecil">${pilihKeg(b, i)}</td>
           <td class="kecil">${b.H.penyedia.nama ? App.esc(b.H.penyedia.nama) + "<br>" + (b.pny ? "✅ sudah ada" : "➕ ditambahkan ke Penyedia") : b.lama ? "(tetap)" : "-"}</td>
           <td class="angka">${b.H.item.length}</td>
           <td class="angka">${b.H.adendum && b.H.totalLama != null ? `<s class="kecil">${App.rp(b.H.totalLama)}</s><br>` : ""}<b>${App.rp(b.H.total)}</b></td>
@@ -754,7 +781,7 @@
       const buang = dibuang.has(i);
       tr.classList.toggle("dibuang", buang);
       t.textContent = buang ? "↺ Batal" : "✕ Hapus";
-      tr.querySelectorAll("input").forEach((x) => (x.disabled = buang));
+      tr.querySelectorAll("input, select").forEach((x) => (x.disabled = buang));
       segarTombol();
     }));
     const fTambah = dlg.querySelector("[data-file-tambah]");
@@ -764,8 +791,11 @@
       if (!baru.length) return;
       const namaBuang = new Set([...dibuang].map((i) => baris[i].H.namaFile));
       const tetap = files.filter((f) => !namaBuang.has(f.name) && !baru.some((x) => x.name === f.name));
+      // pertahankan sub-kegiatan & nama paket yang sudah diubah
+      const ingatBaru = Object.assign({}, ingat);
+      baris.forEach((b, i) => { ingatBaru[b.H.namaFile] = { keg: dlg.querySelector('[data-keg="' + i + '"]').value, paket: dlg.querySelector('[data-paket="' + i + '"]').value }; });
       dlg.close();
-      App.imporSp(tetap.concat(baru));
+      App.imporSp(tetap.concat(baru), Object.assign({}, opsi, { ingat: ingatBaru }));
     };
     if (tOk) tOk.onclick = async () => {
       tOk.disabled = true;
@@ -792,7 +822,7 @@
           const d = Object.assign({}, lama || {}, {
             id: b.id, tahun: b.tahun,
             paket: dlg.querySelector('[data-paket="' + i + '"]').value.trim() || H.paket,
-            kegiatan: b.keg ? b.keg.id : (lama && lama.kegiatan) || "",
+            kegiatan: dlg.querySelector('[data-keg="' + i + '"]').value || "",
             noSp: H.noSp, metode: "e-Katalog",
             _sumber: (H.adendum ? "Adendum SP " : "SP ") + H.namaFile, _impor: kini, _oleh: oleh, _waktu: kini,
             _dibuatOleh: (lama && lama._dibuatOleh) || oleh, _dibuatWaktu: (lama && lama._dibuatWaktu) || kini,
