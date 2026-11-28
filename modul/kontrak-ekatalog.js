@@ -12,10 +12,12 @@ App.daftarModul({
     const [kegiatan, kontrakSemua, penyedia] = await Promise.all([
       App.db.semua("kegiatan").catch(() => []), App.db.semua("kontrak").catch(() => []), App.db.semua("penyedia").catch(() => []),
     ]);
-    const keg = kegiatan.filter((k) => k.tahun == null || k.tahun == T);
+    const keg = kegiatan.filter((k) => (k.tahun == null || k.tahun == T) && App.kegBoleh(k));   // hanya bidang akun ini
     const petaKeg = Object.fromEntries(keg.map((k) => [k.id, k]));
     const petaPny = Object.fromEntries(penyedia.map((p) => [p.id, p]));
-    const ekat = kontrakSemua.filter((k) => (k.tahun == null || k.tahun == T) && (k.metode === "e-Katalog" || /^EP-/i.test(k.noSp || "")));
+    const terbatas = !!App.bidangSaya();
+    const ekat = kontrakSemua.filter((k) => (k.tahun == null || k.tahun == T) && (k.metode === "e-Katalog" || /^EP-/i.test(k.noSp || "")) &&
+      (k.kegiatan ? !!petaKeg[k.kegiatan] || !kegiatan.some((x) => x.id === k.kegiatan) && !terbatas : !terbatas));
     const st = { pilih: "", semuaSub: false };
     try { Object.assign(st, JSON.parse(sessionStorage.getItem("kontrak_ekatalog") || "{}")); } catch (e) {}
     const n = (v) => (Number(v) ? App.rp(v) : "-");
@@ -129,6 +131,7 @@ App.daftarModul({
       <style>@page { size: 330mm 215mm; margin: 8mm 10mm; }</style>
       <h1>Kontrak e-Katalog</h1>
       <p class="ket">Surat Pesanan e-Katalog per sub-kegiatan, dibandingkan dengan pagu DPA / DPA Perubahan. Klik sub-kegiatan untuk daftar SP, klik SP untuk rincian barang/jasanya.</p>
+      <div class="tak-cetak">${App.pitaBidang()}</div>
       <div class="kartu tak-cetak"><div class="baris-alat">
         ${bisaImpor ? '<button class="tombol utama" data-impor>⤒ Impor SP e-Katalog (PDF)</button><input type="file" accept=".pdf" multiple hidden data-file>' : ""}
         <label class="centang-ringan"><input type="checkbox" class="s-semua"${st.semuaSub ? " checked" : ""}> Tampilkan semua sub-kegiatan</label>

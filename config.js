@@ -117,8 +117,15 @@ window.KONFIG = {
     "Alat/Bahan untuk Kegiatan Kantor Lainnya": "5.1.02.01.01.0036",
     "Suku Cadang Alat Angkutan": "",
   },
-  // Bidang (untuk pengelompokan sub-kegiatan di laporan persediaan)
-  bidang: ["Sekretariat", "P2EPD", "PSI", "PPM", "LITBANG", "Lainnya"],
+  // Bidang (pengelompokan sub-kegiatan di laporan & pembagian kerja akun per bidang)
+  bidang: [
+    "Sekretariat",
+    "Bidang Perencanaan, Pengendalian dan Evaluasi Pembangunan Daerah",
+    "Bidang Perekonomian, SDA dan Infrastruktur",
+    "Bidang Pemerintahan dan Pembangunan Manusia",
+    "Bidang Penelitian dan Pengembangan",
+    "Lainnya",
+  ],
 
   // Pilihan isian yang dipakai di banyak menu (boleh ditambah)
   pilihan: {

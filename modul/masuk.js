@@ -25,7 +25,9 @@
     perTahun: true,
     kolom: KOLOM,
     async tampil(el) {
+      const petaKeg = Object.fromEntries((await App.db.semua("kegiatan")).map((k) => [k.id, k]));
       await App.crud(el, {
+        saringBaris: (r) => !r.kegiatan || App.kegBoleh(petaKeg[r.kegiatan]),
         judul: "Barang Masuk",
         judulSatuan: "Barang Masuk",
         keterangan: "Pembelian persediaan (sumber: dokumen persediaan / SPJ per sub-kegiatan). Pilih bulan di atas tabel untuk melihat satu bulan saja.",

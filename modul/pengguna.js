@@ -37,6 +37,9 @@ App.daftarModul({
     // Bentuk penyimpanan peran: satu peran -> teks (cocok dengan aturan server versi lama),
     // beberapa peran -> daftar. Admin sudah mencakup semua, jadi cukup "Admin".
     const bentukPeran = (list) => (list.includes("Admin") ? "Admin" : list.length === 1 ? list[0] : list);
+    // Pembagian kerja per bidang: kosong = semua bidang
+    const pilihanBidang = (K.bidang || []).filter((b) => b !== "Lainnya");
+    const teksBidang = (b) => { const l = App.daftarPeranDari(b).map(App.namaBidang); return l.length ? l : null; };
 
     async function gambar() {
       let daftar = [];
@@ -45,9 +48,10 @@ App.daftarModul({
       const urutPeran = (a) => Math.min(...App.daftarPeranDari(a.peran).map((p) => { const i = peranList.indexOf(p); return i < 0 ? 99 : i; }), 99);
       daftar.sort((a, b) => (b.aktif === true) - (a.aktif === true) || urutPeran(a) - urutPeran(b) || String(a.nama).localeCompare(b.nama, "id"));
       el._daftar = daftar;
-      el.querySelector(".wadah").innerHTML = `<div class="tabel-bungkus"><table><thead><tr><th>No</th><th>NIP</th><th>Nama</th><th>Jabatan</th><th>Peran</th><th>Status</th><th class="aksi"></th></tr></thead><tbody>` +
+      el.querySelector(".wadah").innerHTML = `<div class="tabel-bungkus"><table><thead><tr><th>No</th><th>NIP</th><th>Nama</th><th>Jabatan</th><th>Peran</th><th>Bidang</th><th>Status</th><th class="aksi"></th></tr></thead><tbody>` +
         daftar.map((a, i) => `<tr class="${a.aktif === true ? "" : "redup"}"><td>${i + 1}</td><td>${App.esc(a.nip)}</td><td>${App.esc(a.nama)}${a.uid === saya.uid ? " <span class='kecil'>(Anda)</span>" : ""}</td>
-          <td>${App.esc(a.jabatan || "")}</td><td>${App.daftarPeranDari(a.peran).map((p) => `<span class="lencana">${App.esc(p)}</span>`).join(" ")}</td><td>${a.aktif === true ? "Aktif" : "Nonaktif"}</td>
+          <td>${App.esc(a.jabatan || "")}</td><td>${App.daftarPeranDari(a.peran).map((p) => `<span class="lencana">${App.esc(p)}</span>`).join(" ")}</td>
+          <td class="kecil">${teksBidang(a.bidang) && !App.adalahAdmin(App.daftarPeranDari(a.peran)) ? teksBidang(a.bidang).map(App.esc).join("<br>") : "Semua bidang"}</td><td>${a.aktif === true ? "Aktif" : "Nonaktif"}</td>
           <td class="aksi"><button class="tombol kecil-btn" data-ubah="${App.esc(a.uid)}">Ubah</button>
             ${a.uid === saya.uid ? "" : `<button class="tombol kecil-btn" data-sandi="${App.esc(a.uid)}">🔑 Kata sandi</button> <button class="tombol kecil-btn bahaya" data-hapus="${App.esc(a.uid)}">🗑 Hapus</button>`}</td></tr>`).join("") +
         `</tbody></table></div>`;
@@ -59,6 +63,7 @@ App.daftarModul({
         { id: "nama", label: "Nama lengkap & gelar" },
         { id: "jabatan", label: "Jabatan" },
         { id: "peran", label: "Peran (boleh centang lebih dari satu)", tipe: "centang", pilihan: pilihanPeran, nilai: [] },
+        { id: "bidang", label: "Bidang — kosongkan bila boleh mengerjakan semua bidang", tipe: "centang", pilihan: pilihanBidang, nilai: [] },
         { id: "sandi", label: "Kata sandi awal (minimal 6 karakter)", tipe: "password", petunjuk: "Beritahukan ke pengguna, lalu minta ia menggantinya setelah masuk." },
       ], "Buat akun");
       if (!h) return;
@@ -70,7 +75,7 @@ App.daftarModul({
       App.toast("Membuat akun…", 8000);
       try {
         const uid = await akun.buatAkun(h.nip, h.sandi);
-        await akun.simpanAnggota(uid, { nip: h.nip, nama: h.nama, jabatan: h.jabatan, peran: bentukPeran(h.peran), aktif: true, dibuat: new Date().toISOString(), dibuatOleh: saya.nama });
+        await akun.simpanAnggota(uid, { nip: h.nip, nama: h.nama, jabatan: h.jabatan, peran: bentukPeran(h.peran), bidang: h.bidang, aktif: true, dibuat: new Date().toISOString(), dibuatOleh: saya.nama });
         await gambar();
         tampilkanSandi("Akun dibuat", h.nama, h.nip, h.sandi);
       } catch (e) {
@@ -161,6 +166,7 @@ App.daftarModul({
         { id: "nama", label: "Nama lengkap & gelar", nilai: a.nama },
         { id: "jabatan", label: "Jabatan", nilai: a.jabatan },
         { id: "peran", label: "Peran (boleh centang lebih dari satu)", tipe: "centang", pilihan: pilihanPeran, nilai: App.daftarPeranDari(a.peran) },
+        { id: "bidang", label: "Bidang — kosongkan bila boleh mengerjakan semua bidang", tipe: "centang", pilihan: pilihanBidang, nilai: teksBidang(a.bidang) || [] },
         { id: "aktif", label: "Status", tipe: "pilih", pilihan: ["Aktif", "Nonaktif"], nilai: a.aktif === true ? "Aktif" : "Nonaktif" },
       ]);
       if (!h) return;
@@ -168,7 +174,7 @@ App.daftarModul({
       if (uid === saya.uid && (h.aktif !== "Aktif" || !App.adalahAdmin(h.peran)))
         return App.toast("Anda tidak bisa menonaktifkan atau melepas peran Admin dari akun Anda sendiri.", 6000);
       try {
-        await akun.simpanAnggota(uid, { nama: h.nama, jabatan: h.jabatan, peran: bentukPeran(h.peran), aktif: h.aktif === "Aktif", diubah: new Date().toISOString(), diubahOleh: saya.nama });
+        await akun.simpanAnggota(uid, { nama: h.nama, jabatan: h.jabatan, peran: bentukPeran(h.peran), bidang: h.bidang, aktif: h.aktif === "Aktif", diubah: new Date().toISOString(), diubahOleh: saya.nama });
         App.toast("Tersimpan.");
         gambar();
       } catch (e) { App.toast("Gagal menyimpan: " + App.pesanGalat(e), 6000); }

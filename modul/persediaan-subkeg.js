@@ -29,13 +29,19 @@ App.daftarModul({
       <table class="ctk-info"><tbody><tr><td>Nama Perangkat Daerah</td><td>: ${App.esc(kop.opd || K.instansi || "")}</td></tr></tbody></table>`;
 
     // ---------- matriks Bidang / Sub-Kegiatan × kelompok ----------
+    // hanya sub-kegiatan bidang akun ini (pembagian kerja per bidang)
+    const saringBidang = (Hs) => {
+      const H = {};
+      Object.keys(Hs).forEach((k) => { if (k === "_tanpa" ? !App.bidangSaya() : App.kegBoleh(Hs[k].kegiatan)) H[k] = Hs[k]; });
+      return H;
+    };
     function matriks() {
-      const H = P.perSubKegiatan(D, st.kumulatif ? 1 : st.bulan, st.bulan);
+      const H = saringBidang(P.perSubKegiatan(D, st.kumulatif ? 1 : st.bulan, st.bulan));
       const kelompokAda = P.urutKelompok().filter((k) => Object.values(H).some((h) => h.perKelompok[k]))
         .concat([...new Set(Object.values(H).flatMap((h) => Object.keys(h.perKelompok)))].filter((k) => !P.urutKelompok().includes(k)));
       const kolom = kelompokAda.length ? kelompokAda : P.urutKelompok().slice(0, 5);
       // sub-kegiatan yang ditampilkan: yang punya pembelian (atau semua bila dipilih), dikelompokkan per bidang
-      const daftar = (st.semuaSub ? D.kegiatan.map((k) => H[k.id] || { kegiatanId: k.id, kegiatan: k, perKelompok: {}, total: 0, rincian: [] }) : Object.values(H).filter((h) => h.kegiatanId !== "_tanpa"))
+      const daftar = (st.semuaSub ? D.kegiatan.filter(App.kegBoleh).map((k) => H[k.id] || { kegiatanId: k.id, kegiatan: k, perKelompok: {}, total: 0, rincian: [] }) : Object.values(H).filter((h) => h.kegiatanId !== "_tanpa"))
         .sort((a, b) => String((a.kegiatan || {}).kode || "").localeCompare(String((b.kegiatan || {}).kode || ""), "id", { numeric: true }));
       const perBidang = {};
       daftar.forEach((h) => { const bd = App.bidangSubKeg(h.kegiatan); (perBidang[bd] = perBidang[bd] || []).push(h); });
@@ -120,6 +126,7 @@ App.daftarModul({
       <style>@page { size: 330mm 215mm; margin: 8mm 10mm; }</style>
       <h1>Persediaan per Sub-Kegiatan</h1>
       <p class="ket">Barang persediaan yang dibeli tiap sub-kegiatan (dari Barang Masuk), per bidang dan per jenis belanja — untuk dicocokkan dengan LRA / SIPD Fungsional. Klik baris sub-kegiatan untuk rincian barangnya.</p>
+      <div class="tak-cetak">${App.pitaBidang()}</div>
       <div class="kartu tak-cetak"><div class="baris-alat">
         <label>Bulan <select class="s-bulan">${App.pilihanBulan().map((b) => `<option value="${b.nilai}"${b.nilai == st.bulan ? " selected" : ""}>${b.label}</option>`).join("")}</select></label>
         <label class="centang-ringan"><input type="checkbox" class="s-kum"${st.kumulatif ? " checked" : ""}> Januari s.d. bulan ini</label>

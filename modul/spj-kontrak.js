@@ -38,7 +38,9 @@
   App.daftarModul({
     id: "spj-kontrak", judul: "Kontrak & Pencairan", ikon: "📑", koleksi: ["kontrak"], kolom: KOLOM, perTahun: true,
     async tampil(el) {
+      const petaKeg = Object.fromEntries((await App.db.semua("kegiatan")).map((k) => [k.id, k]));
       await App.crud(el, {
+        saringBaris: (r) => !r.kegiatan || App.kegBoleh(petaKeg[r.kegiatan]),
         judul: "Kontrak & Pencairan", judulSatuan: "Kontrak", koleksi: "kontrak", kolom: KOLOM,
         tetap: { tahun: App.K.tahun },
         keterangan: "Satu baris = satu paket per termin. Isi Penyedia dan Penandatangan dulu supaya tinggal dipilih. Cetak dokumen SPJ (Kwitansi, BAST, dst.) menyusul di tahap berikutnya.",

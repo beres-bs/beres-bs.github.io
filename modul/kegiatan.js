@@ -21,6 +21,7 @@
     kolom: KOLOM,
     async tampil(el) {
       await App.crud(el, {
+        saringBaris: (r) => App.kegBoleh(r),
         judul: "Sub-Kegiatan & Pagu DPA",
         judulSatuan: "Sub-Kegiatan",
         keterangan: "Sub-kegiatan DPA. Dipakai di Barang Masuk dan di data Kontrak SPJ, serta untuk mencocokkan dengan LRA / SIPD Fungsional. " +

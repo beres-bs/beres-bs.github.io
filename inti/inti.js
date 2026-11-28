@@ -104,21 +104,41 @@
   };
 
   // Bidang dari kode sub-kegiatan Bappeda-Litbang (bisa diubah per sub-kegiatan di menu Anggaran)
+  const BIDANG = {
+    sek: "Sekretariat",
+    p2epd: "Bidang Perencanaan, Pengendalian dan Evaluasi Pembangunan Daerah",
+    psi: "Bidang Perekonomian, SDA dan Infrastruktur",
+    ppm: "Bidang Pemerintahan dan Pembangunan Manusia",
+    litbang: "Bidang Penelitian dan Pengembangan",
+  };
+  // singkatan lama yang mungkin sudah tersimpan → nama lengkap
+  const ALIAS_BIDANG = { P2EPD: BIDANG.p2epd, PSI: BIDANG.psi, PPM: BIDANG.ppm, LITBANG: BIDANG.litbang, Litbang: BIDANG.litbang, SEKRETARIAT: BIDANG.sek };
+  App.namaBidang = (b) => ALIAS_BIDANG[b] || b;
   App.bidangDariKode = (kode) => {
     const k = String(kode || "");
-    if (/^5\.05\./.test(k)) return "LITBANG";
-    if (/^5\.01\.01\./.test(k)) return "Sekretariat";
-    if (/^5\.01\.02\./.test(k)) return "P2EPD";
-    if (/^5\.01\.03\.2\.01\./.test(k)) return "PPM";
-    if (/^5\.01\.03\.2\.0[23]\./.test(k)) return "PSI";
+    if (/^5\.05\./.test(k)) return BIDANG.litbang;
+    if (/^5\.01\.01\./.test(k)) return BIDANG.sek;
+    if (/^5\.01\.02\./.test(k)) return BIDANG.p2epd;
+    if (/^5\.01\.03\.2\.01\./.test(k)) return BIDANG.ppm;
+    if (/^5\.01\.03\.2\.0[23]\./.test(k)) return BIDANG.psi;
     return "Lainnya";
   };
-  App.bidangSubKeg = (k) => (k && (k.bidang || App.bidangDariKode(k.kode))) || "Lainnya";
+  App.bidangSubKeg = (k) => App.namaBidang((k && (k.bidang || App.bidangDariKode(k.kode))) || "Lainnya");
+  // Pembagian kerja per bidang: akun yang diberi bidang hanya melihat/menginput sub-kegiatan bidangnya.
+  // null = semua bidang (Admin, atau akun tanpa pilihan bidang).
+  App.bidangSaya = () => {
+    if (App.adalahAdmin()) return null;
+    const b = App.daftarPeranDari((App.pengguna || {}).bidang).filter(Boolean).map(App.namaBidang);
+    return b.length ? b : null;
+  };
+  App.bidangBoleh = (bd) => { const s = App.bidangSaya(); return !s || s.includes(bd); };
+  App.kegBoleh = (k) => !k || App.bidangBoleh(App.bidangSubKeg(k));
+  App.pitaBidang = () => { const s = App.bidangSaya(); return s ? '<div class="pita pita-bidang">Menampilkan data bidang: <b>' + App.esc(s.join(", ")) + "</b></div>" : ""; };
 
   // Pilihan sub-kegiatan tahun berjalan: "kode rekening + nama" di form, nama singkat di tabel
   App.pilihSubKegiatan = async () =>
     (await App.db.semua("kegiatan"))
-      .filter((k) => k.tahun == null || k.tahun == K.tahun)
+      .filter((k) => (k.tahun == null || k.tahun == K.tahun) && App.kegBoleh(k))
       .sort((a, b) => String(a.kode || "~" + a.nama).localeCompare(String(b.kode || "~" + b.nama), "id", { numeric: true }))
       .map((k) => ({ nilai: k.id, label: ((k.kode ? k.kode + " " : "") + k.nama).trim(), pendek: k.singkatan || k.nama }));
 
@@ -637,6 +657,7 @@
     async function gambar() {
       let data = await App.db.semua(o.koleksi);
       if (o.tetap) data = data.filter((r) => Object.keys(o.tetap).every((x) => r[x] == null || r[x] == o.tetap[x]));
+      if (o.saringBaris) data = data.filter(o.saringBaris);          // mis. pembagian kerja per bidang
       if (o.saring && st.saring !== "") data = data.filter((r) => String(r[o.saring.key]) === String(st.saring));
       if (st.cari) {
         const q = st.cari.toLowerCase();
@@ -745,6 +766,7 @@
     el.innerHTML =
       "<h1>" + App.esc(o.judul) + "</h1>" + (o.keterangan ? '<p class="ket">' + o.keterangan + "</p>" : "") +
       (bisaTulis ? "" : '<div class="pita">Peran Anda hanya boleh <b>melihat dan mencetak</b> menu ini.</div>') +
+      (o.saringBaris ? App.pitaBidang() : "") +
       '<div class="kartu"><div class="baris-alat">' +
       (bisaTulis ? '<button class="tombol utama" data-tambah>+ Tambah</button>' : "") +
       (o.saring ? '<select class="saring"><option value="">Semua ' + App.esc(o.saring.label) + "</option>" +
@@ -905,12 +927,17 @@
     document.getElementById("info-simpan").textContent = "Data: " + (online ? "Online" : "mode coba (laptop ini)");
 
     const el = document.getElementById("akun");
-    let menu = '<div class="akun-info"><b>' + App.esc(p.nama) + "</b>" + App.esc(App.teksPeran(p.peran)) + (p.nip ? " · NIP " + App.esc(p.nip) : "") + "</div>";
+    const bd = App.bidangSaya();
+    let menu = '<div class="akun-info"><b>' + App.esc(p.nama) + "</b>" + App.esc(App.teksPeran(p.peran)) + (p.nip ? " · NIP " + App.esc(p.nip) : "") +
+      '<br><span class="kecil">Bidang: ' + App.esc(bd ? bd.join(", ") : "semua bidang") + "</span></div>";
     if (online) {
       menu += '<a href="#" data-aksi="sandi">🔑 Ganti kata sandi</a><a href="#" data-aksi="keluar" class="keluar">⎋ Keluar</a>';
     } else {
+      const bdCoba = App.daftarPeranDari(p.bidang)[0] || "";
       menu += '<label>Coba lihat sebagai:<select data-aksi="peran">' +
-        App.daftarPeran().map((x) => "<option" + (x === p.peran ? " selected" : "") + ">" + App.esc(x) + "</option>").join("") + "</select></label>";
+        App.daftarPeran().map((x) => "<option" + (x === p.peran ? " selected" : "") + ">" + App.esc(x) + "</option>").join("") + "</select></label>" +
+        '<label>Coba sebagai bidang:<select data-aksi="bidang"><option value="">Semua bidang</option>' +
+        (K.bidang || []).filter((x) => x !== "Lainnya").map((x) => '<option value="' + App.esc(x) + '"' + (x === bdCoba ? " selected" : "") + ">" + App.esc(x) + "</option>").join("") + "</select></label>";
     }
     el.innerHTML =
       '<button type="button" class="akun-tombol" aria-haspopup="true" aria-expanded="false">' +
@@ -939,6 +966,8 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") tutup(); });
     const sel = el.querySelector('select[data-aksi="peran"]');
     if (sel) sel.onchange = () => { try { sessionStorage.setItem(awalan + "coba_peran", sel.value); } catch (x) {} location.reload(); };
+    const selB = el.querySelector('select[data-aksi="bidang"]');
+    if (selB) selB.onchange = () => { try { sessionStorage.setItem(awalan + "coba_bidang", selB.value); } catch (x) {} location.reload(); };
   }
 
   /* ------------------------------------------------------------------
@@ -967,7 +996,9 @@
       let peran = "Admin";
       try { peran = sessionStorage.getItem(awalan + "coba_peran") || "Admin"; } catch (x) {}
       if (!(K.peran || {})[peran]) peran = App.daftarPeran()[0] || "Admin";
-      App.pengguna = { nama: "Mode coba", nip: "", peran: peran };
+      let bidangCoba = "";
+      try { bidangCoba = sessionStorage.getItem(awalan + "coba_bidang") || ""; } catch (x) {}
+      App.pengguna = { nama: "Mode coba", nip: "", peran: peran, bidang: bidangCoba ? [bidangCoba] : [] };
     }
     if (!App.peranSaya().length) {
       document.getElementById("layar-login").hidden = false;
