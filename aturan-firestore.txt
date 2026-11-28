@@ -36,6 +36,14 @@ service cloud.firestore {
       allow write: if admin();
     }
 
+    // Peta NIP → alamat login (setelah Admin mengganti kata sandi pegawai).
+    // Boleh dibaca per NIP (diperlukan sebelum login), tidak boleh didaftar seluruhnya.
+    match /loginNip/{nip} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if admin();
+    }
+
     // Daftar pengguna & perannya
     match /anggota/{uid} {
       allow read: if masuk() && (request.auth.uid == uid || admin());

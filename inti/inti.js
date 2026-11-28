@@ -282,8 +282,14 @@
       return true;
     },
     // NIP diubah menjadi alamat login, misalnya 198501012010011001@beres-bappeda.id
-    emailDari(nip) { return String(nip).trim().toLowerCase() + "@" + (K.domainLogin || "beres.app"); },
-    async login(nip, sandi) { await this.auth.signInWithEmailAndPassword(this.emailDari(nip), sandi); location.reload(); },
+    // Bila kata sandi pernah di-reset Admin, akun login dibuat ulang dengan alamat berversi (NIP.v2@…);
+    // peta NIP → alamat login disimpan di loginNip/{nip} (bisa dibaca per NIP saja, tidak bisa didaftar).
+    emailDari(nip, versi) { const d = String(nip).trim().toLowerCase(); return (versi > 1 ? d + ".v" + versi : d) + "@" + (K.domainLogin || "beres.app"); },
+    async emailLogin(nip) {
+      try { const d = await this.fs.collection("loginNip").doc(String(nip).trim()).get(); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
+      return this.emailDari(nip);
+    },
+    async login(nip, sandi) { await this.auth.signInWithEmailAndPassword(await this.emailLogin(nip), sandi); location.reload(); },
     async keluar() { await this.auth.signOut(); location.reload(); },
     async gantiSandi(lama, baru) {
       const cred = firebase.auth.EmailAuthProvider.credential(this.user.email, lama);
@@ -305,13 +311,29 @@
       return s.docs.map((d) => Object.assign({}, d.data(), { uid: d.id }));
     },
     async simpanAnggota(uid, data) { await this.fs.collection("anggota").doc(uid).set(data, { merge: true }); },
-    // membuat akun baru tanpa mengeluarkan Admin yang sedang masuk
+    async hapusAnggota(uid) { await this.fs.collection("anggota").doc(uid).delete(); },
+    async hapusPetaLogin(nip) { try { await this.fs.collection("loginNip").doc(String(nip).trim()).delete(); } catch (e) {} },
+    // Membuat akun login baru tanpa mengeluarkan Admin yang sedang masuk.
+    // Bila alamat NIP@… sudah dipakai (akun lama / reset kata sandi), dipakai NIP.v2@…, NIP.v3@…, dst.
     async buatAkun(nip, sandi) {
       const app2 = firebase.apps.find((a) => a.name === "pembuat") || firebase.initializeApp(K.firebase, "pembuat");
       const auth2 = app2.auth();
       try { await auth2.setPersistence(firebase.auth.Auth.Persistence.NONE); } catch (e) {}
-      try { const cr = await auth2.createUserWithEmailAndPassword(this.emailDari(nip), sandi); return cr.user.uid; }
-      finally { try { await auth2.signOut(); } catch (e) {} }
+      try {
+        for (let v = 1; v <= 30; v++) {
+          const email = this.emailDari(nip, v);
+          try {
+            const cr = await auth2.createUserWithEmailAndPassword(email, sandi);
+            const peta = this.fs.collection("loginNip").doc(String(nip).trim());
+            if (v > 1) {
+              try { await peta.set({ email: email, diubah: new Date().toISOString() }); }
+              catch (e) { const x = new Error("Akun dibuat, tetapi aturan Firebase belum diperbarui sehingga NIP ini belum bisa dipakai masuk. Tempel ulang isi aturan-firestore.txt di Firebase → Firestore → Rules, lalu ulangi."); x.code = "aturan-lama"; throw x; }
+            } else { try { await peta.delete(); } catch (e) {} }
+            return cr.user.uid;
+          } catch (e) { if (e.code !== "auth/email-already-in-use") throw e; }
+        }
+        throw new Error("Terlalu banyak akun lama untuk NIP ini. Hapus akun lama di Firebase Console → Authentication.");
+      } finally { try { await auth2.signOut(); } catch (e) {} }
     },
     async sinkronPeran(peta) { await this.fs.collection("sistem").doc("peran").set(peta); },
     // Data aplikasi bersama: data/{koleksi}/baris/{id}

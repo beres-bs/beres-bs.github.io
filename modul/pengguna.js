@@ -48,7 +48,8 @@ App.daftarModul({
       el.querySelector(".wadah").innerHTML = `<div class="tabel-bungkus"><table><thead><tr><th>No</th><th>NIP</th><th>Nama</th><th>Jabatan</th><th>Peran</th><th>Status</th><th class="aksi"></th></tr></thead><tbody>` +
         daftar.map((a, i) => `<tr class="${a.aktif === true ? "" : "redup"}"><td>${i + 1}</td><td>${App.esc(a.nip)}</td><td>${App.esc(a.nama)}${a.uid === saya.uid ? " <span class='kecil'>(Anda)</span>" : ""}</td>
           <td>${App.esc(a.jabatan || "")}</td><td>${App.daftarPeranDari(a.peran).map((p) => `<span class="lencana">${App.esc(p)}</span>`).join(" ")}</td><td>${a.aktif === true ? "Aktif" : "Nonaktif"}</td>
-          <td class="aksi"><button class="tombol kecil-btn" data-ubah="${App.esc(a.uid)}">Ubah</button></td></tr>`).join("") +
+          <td class="aksi"><button class="tombol kecil-btn" data-ubah="${App.esc(a.uid)}">Ubah</button>
+            ${a.uid === saya.uid ? "" : `<button class="tombol kecil-btn" data-sandi="${App.esc(a.uid)}">🔑 Kata sandi</button> <button class="tombol kecil-btn bahaya" data-hapus="${App.esc(a.uid)}">🗑 Hapus</button>`}</td></tr>`).join("") +
         `</tbody></table></div>`;
     }
 
@@ -70,13 +71,86 @@ App.daftarModul({
       try {
         const uid = await akun.buatAkun(h.nip, h.sandi);
         await akun.simpanAnggota(uid, { nip: h.nip, nama: h.nama, jabatan: h.jabatan, peran: bentukPeran(h.peran), aktif: true, dibuat: new Date().toISOString(), dibuatOleh: saya.nama });
-        App.toast("Akun " + h.nama + " dibuat. Login: NIP " + h.nip, 6000);
-        gambar();
+        await gambar();
+        tampilkanSandi("Akun dibuat", h.nama, h.nip, h.sandi);
       } catch (e) {
         App.toast(e.code === "auth/email-already-in-use"
           ? "NIP ini sudah punya akun login. Bila akunnya pernah dihapus dari daftar, hapus juga di Firebase Console → Authentication, lalu buat ulang."
           : "Gagal membuat akun: " + App.pesanGalat(e), 9000);
       }
+    }
+
+    // Kata sandi tersimpan terenkripsi di Google — tidak bisa dilihat lagi oleh siapa pun.
+    // Karena itu kata sandi ditampilkan SEKALI setelah dibuat/diganti, untuk dicatat & diberikan ke pegawai.
+    function tampilkanSandi(judul, nama, nip, sandi) {
+      const dlg = document.createElement("dialog");
+      dlg.innerHTML = `<div class="dialog-kepala">✅ ${App.esc(judul)}</div>
+        <div class="dialog-isi">
+          <p>Berikan data masuk ini kepada <b>${App.esc(nama)}</b>:</p>
+          <div class="kotak-sandi"><div>NIP</div><b>${App.esc(nip)}</b><div>Kata sandi</div><b class="sandi-tampil">${App.esc(sandi)}</b></div>
+          <div class="pita">⚠ <b>Catat atau salin sekarang.</b> Demi keamanan, kata sandi disimpan terenkripsi oleh Google sehingga <b>tidak bisa dilihat lagi</b> oleh siapa pun, termasuk Admin.
+            Bila lupa, cukup ganti lagi dengan tombol 🔑. Minta pegawai mengganti kata sandinya sendiri setelah masuk (menu nama di kanan atas → Ganti kata sandi).</div>
+        </div>
+        <div class="dialog-kaki"><button class="tombol" type="button" data-salin>📋 Salin NIP &amp; kata sandi</button><button class="tombol utama" type="button" data-tutup>Selesai</button></div>`;
+      document.body.appendChild(dlg);
+      dlg.addEventListener("close", () => dlg.remove());
+      dlg.querySelector("[data-tutup]").onclick = () => dlg.close();
+      dlg.querySelector("[data-salin]").onclick = async () => {
+        const teks = "Aplikasi " + K.namaAplikasi + "\nAlamat: " + location.origin + location.pathname + "\nNIP: " + nip + "\nKata sandi: " + sandi;
+        try { await navigator.clipboard.writeText(teks); App.toast("Tersalin. Tempel di WhatsApp/catatan."); } catch (e) { App.toast("Tidak bisa menyalin otomatis — catat manual."); }
+      };
+      dlg.showModal();
+    }
+    const sandiAcak = () => {
+      const h = "abcdefghjkmnpqrstuvwxyz", a = "23456789";
+      let s = "";
+      for (let i = 0; i < 5; i++) s += h[Math.floor(Math.random() * h.length)];
+      for (let i = 0; i < 3; i++) s += a[Math.floor(Math.random() * a.length)];
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    };
+
+    // Admin mengganti kata sandi pegawai: login pegawai dibuat ulang dengan kata sandi baru,
+    // NIP, nama, jabatan, peran & status tetap (Firebase gratis tidak mengizinkan ubah sandi orang lain secara langsung).
+    async function gantiSandiPegawai(uid) {
+      const a = (el._daftar || []).find((x) => x.uid === uid);
+      if (!a) return;
+      if (uid === saya.uid) return App.toast("Untuk akun Anda sendiri, gunakan menu nama di kanan atas → Ganti kata sandi.", 6000);
+      const usul = sandiAcak();
+      const h = await App.formDialog("Ganti kata sandi — " + a.nama, [
+        { id: "info", label: "", tipe: "info", nilai: "NIP <b>" + App.esc(a.nip) + "</b>. Kata sandi lama tidak berlaku lagi setelah diganti. Usulan kata sandi sudah diisi — boleh diubah (klik 👁 untuk melihat)." },
+        { id: "baru", label: "Kata sandi baru (minimal 6 karakter)", tipe: "password", nilai: usul },
+        { id: "ulang", label: "Ulangi kata sandi baru", tipe: "password", nilai: usul },
+      ], "Ganti kata sandi");
+      if (!h) return;
+      if (h.baru.length < 6) return App.toast("Kata sandi minimal 6 karakter.");
+      if (h.baru !== h.ulang) return App.toast("Ulangi kata sandi tidak sama.");
+      App.toast("Mengganti kata sandi…", 10000);
+      try {
+        const uidBaru = await akun.buatAkun(a.nip, h.baru);
+        const data = Object.assign({}, a);
+        delete data.uid;
+        await akun.simpanAnggota(uidBaru, Object.assign(data, { aktif: a.aktif === true, sandiDiganti: new Date().toISOString(), sandiDigantiOleh: saya.nama }));
+        await akun.hapusAnggota(uid);
+        await gambar();
+        tampilkanSandi("Kata sandi diganti", a.nama, a.nip, h.baru);
+      } catch (e) {
+        App.toast("Gagal mengganti kata sandi: " + App.pesanGalat(e), 10000);
+      }
+    }
+
+    async function hapusAkun(uid) {
+      const a = (el._daftar || []).find((x) => x.uid === uid);
+      if (!a) return;
+      if (uid === saya.uid) return App.toast("Anda tidak bisa menghapus akun Anda sendiri.", 5000);
+      const adminLain = (el._daftar || []).filter((x) => x.uid !== uid && x.aktif === true && App.adalahAdmin(App.daftarPeranDari(x.peran)));
+      if (App.adalahAdmin(App.daftarPeranDari(a.peran)) && !adminLain.length) return App.toast("Tidak bisa menghapus Admin terakhir.", 5000);
+      if (!confirm("Hapus akun " + a.nama + " (NIP " + a.nip + ")?\n\nAkun ini tidak bisa masuk lagi. Data yang pernah ia isi tetap tersimpan.\n(Bila hanya sementara, lebih baik Ubah → Status: Nonaktif.)")) return;
+      try {
+        await akun.hapusAnggota(uid);
+        await akun.hapusPetaLogin(a.nip);
+        App.toast("Akun " + a.nama + " dihapus.");
+        gambar();
+      } catch (e) { App.toast("Gagal menghapus: " + App.pesanGalat(e), 6000); }
     }
 
     async function ubah(uid) {
@@ -104,14 +178,20 @@ App.daftarModul({
       <p class="ket">Akun yang boleh masuk ke ${App.esc(K.namaAplikasi)}. Pengguna masuk dengan NIP dan kata sandi.</p>
       <div class="kartu"><div class="baris-alat"><button class="tombol utama" data-tambah>+ Tambah pengguna</button></div><div class="wadah"><p class="kecil">Memuat…</p></div></div>
       <div class="kartu"><h2>Peran yang tersedia</h2>${tabelPeran}</div>
-      <div class="kartu"><h2>Pengguna lupa kata sandi?</h2>
-        <ol class="kecil" style="line-height:1.7;margin:0;padding-left:18px">
-          <li>Buka <b>console.firebase.google.com</b> → proyek ini → <b>Authentication → Users</b>.</li>
-          <li>Cari <b>NIP@${App.esc(K.domainLogin || "")}</b>, klik ⋮ → <b>Delete account</b>.</li>
-          <li>Di menu ini, <b>Ubah</b> pengguna lama menjadi Nonaktif, lalu <b>Tambah pengguna</b> lagi dengan NIP yang sama dan kata sandi baru.</li>
-        </ol></div>`;
+      <div class="kartu"><h2>Kata sandi pegawai</h2>
+        <ul class="kecil" style="line-height:1.7;margin:0;padding-left:18px">
+          <li><b>Pegawai lupa kata sandi:</b> klik <b>🔑 Kata sandi</b> pada barisnya, isi kata sandi baru (sudah ada usulan otomatis), lalu berikan ke pegawai. NIP, peran, dan datanya tetap.</li>
+          <li><b>Melihat kata sandi:</b> kata sandi disimpan terenkripsi oleh Google, jadi tidak bisa dilihat lagi oleh siapa pun. Kata sandi hanya ditampilkan <b>sekali</b> saat dibuat/diganti — catat atau salin saat itu.</li>
+          <li><b>Pegawai pindah / berhenti:</b> klik <b>🗑 Hapus</b> (tidak bisa masuk lagi), atau <b>Ubah → Status: Nonaktif</b> bila hanya sementara. Data yang pernah diisinya tetap tersimpan.</li>
+          <li>Kata sandi Anda sendiri: menu nama di kanan atas → <b>Ganti kata sandi</b>.</li>
+        </ul></div>`;
     el.querySelector("[data-tambah]").onclick = tambah;
-    el.querySelector(".wadah").onclick = (e) => { const u = e.target.getAttribute("data-ubah"); if (u) ubah(u); };
+    el.querySelector(".wadah").onclick = (e) => {
+      const a = (n) => e.target.getAttribute(n);
+      if (a("data-ubah")) ubah(a("data-ubah"));
+      if (a("data-sandi")) gantiSandiPegawai(a("data-sandi"));
+      if (a("data-hapus")) hapusAkun(a("data-hapus"));
+    };
     gambar();
   },
 });
