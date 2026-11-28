@@ -727,31 +727,56 @@
       <div class="dialog-isi" style="max-height:70vh">
         ${hasil.filter((h) => h.gagal).map((h) => `<div class="pita">❌ ${App.esc(h.namaFile)}: ${App.esc(h.gagal)}</div>`).join("")}
         ${baris.length ? `<p class="kecil">Periksa lalu klik <b>Impor</b>. Nama paket boleh diubah. Impor ulang SP yang sama <b>mengganti</b> data lama (tidak dobel). Sub-kegiatan dicocokkan dari kode di nama file.</p>
-        <div class="tabel-bungkus"><table><thead><tr><th>No. SP / Tanggal</th><th>Nama paket</th><th>Sub-kegiatan</th><th>Penyedia</th><th class="angka">Item</th><th class="angka">Nilai (Rp)</th><th>Status</th></tr></thead><tbody>
-        ${baris.map((b, i) => `<tr>
+        <div class="tabel-bungkus"><table><thead><tr><th>No. SP / Tanggal</th><th>Nama paket</th><th>Sub-kegiatan</th><th>Penyedia</th><th class="angka">Item</th><th class="angka">Nilai (Rp)</th><th>Status</th><th></th></tr></thead><tbody>
+        ${baris.map((b, i) => `<tr data-baris="${i}">
           <td class="kecil"><b>${App.esc(b.H.noSp)}</b>${b.H.adendum ? "<br>Adendum: " + App.esc(b.H.noAdendum) : ""}<br>${App.esc(b.H.tanggal)}${b.tahun != T ? ` <span style="color:var(--bahaya)">(TA ${b.tahun})</span>` : ""}</td>
           <td><input data-paket="${i}" value="${App.esc((b.lama && b.lama.paket) || b.H.paket || (b.H.item[0] || {}).nama || "")}" style="width:100%;min-width:200px"></td>
           <td class="kecil">${b.keg ? App.esc(b.keg.kode + " " + b.keg.nama) : b.H.kodeSub ? `<span style="color:var(--bahaya)">${App.esc(b.H.kodeSub)} — belum ada di Sub-Kegiatan TA ${b.tahun}</span>` : '<span style="color:var(--bahaya)">tidak ada kode di nama file</span>'}</td>
           <td class="kecil">${b.H.penyedia.nama ? App.esc(b.H.penyedia.nama) + "<br>" + (b.pny ? "✅ sudah ada" : "➕ ditambahkan ke Penyedia") : b.lama ? "(tetap)" : "-"}</td>
           <td class="angka">${b.H.item.length}</td>
           <td class="angka">${b.H.adendum && b.H.totalLama != null ? `<s class="kecil">${App.rp(b.H.totalLama)}</s><br>` : ""}<b>${App.rp(b.H.total)}</b></td>
-          <td class="kecil">${App.esc(b.status)}${b.H.peringatan.length ? '<br><span style="color:var(--bahaya)">' + b.H.peringatan.map(App.esc).join("<br>") + "</span>" : ""}</td></tr>`).join("")}
+          <td class="kecil">${App.esc(b.status)}${b.H.peringatan.length ? '<br><span style="color:var(--bahaya)">' + b.H.peringatan.map(App.esc).join("<br>") + "</span>" : ""}</td>
+          <td><button class="tombol kecil-btn" type="button" data-buang="${i}" title="Jangan ikut diimpor">✕ Hapus</button></td></tr>`).join("")}
         </tbody></table></div>` : ""}
       </div>
-      <div class="dialog-kaki"><button class="tombol" type="button" data-batal>Tutup</button>${baris.length ? `<button class="tombol utama" type="button" data-ok>⤒ Impor ${baris.length} SP</button>` : ""}</div>`;
+      <div class="dialog-kaki"><button class="tombol" type="button" data-tambah-file>＋ Tambah file PDF</button><input type="file" accept=".pdf" multiple hidden data-file-tambah>
+        <span style="flex:1"></span><button class="tombol" type="button" data-batal>Tutup</button>${baris.length ? `<button class="tombol utama" type="button" data-ok>⤒ Impor ${baris.length} SP</button>` : ""}</div>`;
     document.body.appendChild(dlg);
     dlg.addEventListener("close", () => dlg.remove());
     dlg.querySelector("[data-batal]").onclick = () => dlg.close();
+    // ✕ Hapus = baris tidak ikut diimpor (klik lagi untuk membatalkan); ＋ Tambah file = baca ulang bersama file baru
+    const dibuang = new Set();
     const tOk = dlg.querySelector("[data-ok]");
+    const segarTombol = () => { if (!tOk) return; const n = baris.length - dibuang.size; tOk.textContent = "⤒ Impor " + n + " SP"; tOk.disabled = !n; };
+    dlg.querySelectorAll("[data-buang]").forEach((t) => (t.onclick = () => {
+      const i = Number(t.dataset.buang), tr = t.closest("tr");
+      if (dibuang.has(i)) dibuang.delete(i); else dibuang.add(i);
+      const buang = dibuang.has(i);
+      tr.classList.toggle("dibuang", buang);
+      t.textContent = buang ? "↺ Batal" : "✕ Hapus";
+      tr.querySelectorAll("input").forEach((x) => (x.disabled = buang));
+      segarTombol();
+    }));
+    const fTambah = dlg.querySelector("[data-file-tambah]");
+    dlg.querySelector("[data-tambah-file]").onclick = () => fTambah.click();
+    fTambah.onchange = () => {
+      const baru = [...fTambah.files];
+      if (!baru.length) return;
+      const namaBuang = new Set([...dibuang].map((i) => baris[i].H.namaFile));
+      const tetap = files.filter((f) => !namaBuang.has(f.name) && !baru.some((x) => x.name === f.name));
+      dlg.close();
+      App.imporSp(tetap.concat(baru));
+    };
     if (tOk) tOk.onclick = async () => {
       tOk.disabled = true;
+      const pakai = baris.filter((b, i) => !dibuang.has(i));   // baris yang di-✕ tidak diimpor
       try {
         const p = App.pengguna || {};
         const oleh = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : "");
         const kini = new Date().toISOString();
         // 1) penyedia baru
         const penyediaBaru = {};
-        baris.forEach((b) => {
+        pakai.forEach((b) => {
           if (b.pny || !b.H.penyedia.nama) return;
           const kunci = digit(b.H.penyedia.npwp) || norm(b.H.penyedia.nama);
           if (!penyediaBaru[kunci]) penyediaBaru[kunci] = { id: "pny_" + kunci, nama: b.H.penyedia.nama, direktur: b.H.penyedia.pj, jabatan: b.H.penyedia.jabatan,
@@ -761,8 +786,8 @@
         if (Object.keys(penyediaBaru).length && App.bolehTulis("spj-penyedia")) { await App.db.simpanBanyak("penyedia", Object.values(penyediaBaru)); App.db.lupakan("penyedia"); }
         // 2) kontrak (adendum diproses setelah SP dasarnya)
         const jadi = {};
-        baris.forEach((b, i) => {
-          const H = b.H;
+        pakai.forEach((b) => {
+          const H = b.H, i = baris.indexOf(b);
           const lama = jadi[b.id] || b.lama || null;
           const d = Object.assign({}, lama || {}, {
             id: b.id, tahun: b.tahun,

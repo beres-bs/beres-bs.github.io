@@ -23,7 +23,8 @@ App.daftarModul({
     const n = (v) => (Number(v) ? App.rp(v) : "-");
     const labelKeg = (k) => (k ? (k.kode ? k.kode + " " : "") + k.nama : "(Tanpa sub-kegiatan)");
     const pagu = (k) => (k ? (Number(k.paguPerubahan) || Number(k.paguMurni) || 0) : 0);
-    const bisaImpor = App.adalahAdmin() && App.imporSp;   // menu Anggaran: hanya Admin yang mengubah
+    const bisaUbah = App.adalahAdmin();                   // menu Anggaran: hanya Admin yang menambah / mengubah / menghapus
+    const bisaImpor = bisaUbah && App.imporSp;
 
     // kelompokkan SP per sub-kegiatan
     const perKeg = {};
@@ -74,8 +75,9 @@ App.daftarModul({
       const tb = sp.map((c, i) => `<tr class="baris-klik" data-sp="${App.esc(c.id)}" title="Klik untuk rincian item"><td class="tengah">${i + 1}</td>
           <td class="kecil">${App.esc(c.noSp || "-")}${c.noAdendum ? "<br>Adendum: " + App.esc(c.noAdendum) : ""}</td><td>${App.esc(c.tglSp || "")}</td>
           <td>${App.esc(c.paket || "")}</td><td>${App.esc((petaPny[c.penyedia] || {}).nama || "")}</td><td class="angka">${(c.rincian || []).length || "-"}</td>
-          <td class="angka">${c.noAdendum ? n(c.nilaiAwal) : ""}</td><td class="angka"><b>${n(c.nilai)}</b></td><td>${App.esc(c.status || "")}</td></tr>`).join("") ||
-        `<tr><td colspan="9" class="kosong">Belum ada SP e-Katalog untuk sub-kegiatan ini.</td></tr>`;
+          <td class="angka">${c.noAdendum ? n(c.nilaiAwal) : ""}</td><td class="angka"><b>${n(c.nilai)}</b></td><td>${App.esc(c.status || "")}</td>
+          ${bisaUbah ? `<td class="tak-cetak aksi" style="white-space:nowrap"><button class="tombol kecil-btn" data-ubah-sp="${App.esc(c.id)}">Ubah</button> <button class="tombol kecil-btn bahaya" data-hapus-sp="${App.esc(c.id)}">Hapus</button></td>` : ""}</tr>`).join("") ||
+        `<tr><td colspan="${bisaUbah ? 10 : 9}" class="kosong">Belum ada SP e-Katalog untuk sub-kegiatan ini.${bisaUbah ? " Klik “＋ Tambah SP” atau impor PDF-nya." : ""}</td></tr>`;
       return `<section class="lembar-cetak" data-nama="SP per Sub-Kegiatan">
         <div class="ctk-judul">DAFTAR SURAT PESANAN E-KATALOG<br>TAHUN ANGGARAN ${T}</div>
         <table class="ctk-info"><tbody>
@@ -83,8 +85,8 @@ App.daftarModul({
           ${k ? `<tr><td>Pagu DPA / Perubahan</td><td>: Rp ${App.rp(k.paguMurni || 0)} / Rp ${App.rp(k.paguPerubahan || 0)}</td></tr>` : ""}
           ${pg ? `<tr><td>Nilai kontrak / Sisa pagu</td><td>: Rp ${App.rp(total)} / <b>Rp ${App.rp(pg - total)}</b> (${(total / pg * 100).toFixed(1).replace(".", ",")}%)</td></tr>` : ""}
         </tbody></table>
-        <table class="ctk-tabel"><thead><tr><th>No</th><th>No. Surat Pesanan</th><th>Tanggal</th><th>Paket</th><th>Penyedia</th><th>Item</th><th>Nilai Awal (sebelum adendum)</th><th>Nilai (Rp)</th><th>Status</th></tr></thead>
-          <tbody>${tb}<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="6">JUMLAH</td><td class="angka">${n(total)}</td><td></td></tr></tbody></table></section>`;
+        <table class="ctk-tabel"><thead><tr><th>No</th><th>No. Surat Pesanan</th><th>Tanggal</th><th>Paket</th><th>Penyedia</th><th>Item</th><th>Nilai Awal (sebelum adendum)</th><th>Nilai (Rp)</th><th>Status</th>${bisaUbah ? '<th class="tak-cetak aksi"></th>' : ""}</tr></thead>
+          <tbody>${tb}<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="6">JUMLAH</td><td class="angka">${n(total)}</td><td></td>${bisaUbah ? '<td class="tak-cetak aksi"></td>' : ""}</tr></tbody></table></section>`;
     }
 
     function rincianSp(id) {
@@ -100,12 +102,123 @@ App.daftarModul({
           <tr class="total"><td></td><td colspan="4">Jumlah harga barang/jasa</td><td class="angka">${App.rp(items.reduce((s, x) => s + x.jumlah * x.harga, 0))}</td><td></td></tr>
           <tr class="total"><td></td><td colspan="4">Nilai SP (termasuk PPN/ongkir bila ada)</td><td class="angka">${App.rp(c.nilai || 0)}</td><td></td></tr>
         </tbody></table></div></div>
-        <div class="dialog-kaki"><a class="tombol" href="#/spj-kontrak" style="text-decoration:none">Buka di menu Kontrak</a><button class="tombol utama" type="button" data-tutup>Tutup</button></div>`;
+        <div class="dialog-kaki">${bisaUbah ? '<button class="tombol bahaya" type="button" data-hapus-ini>🗑 Hapus SP</button><button class="tombol" type="button" data-ubah-ini>✎ Ubah</button>' : ""}
+          <a class="tombol" href="#/spj-kontrak" style="text-decoration:none">Buka di menu Kontrak</a><button class="tombol utama" type="button" data-tutup>Tutup</button></div>`;
       document.body.appendChild(dlg);
       dlg.addEventListener("close", () => dlg.remove());
       dlg.querySelector("[data-tutup]").onclick = () => dlg.close();
       dlg.querySelector("a").onclick = () => dlg.close();
+      if (bisaUbah) {
+        dlg.querySelector("[data-ubah-ini]").onclick = () => { dlg.close(); formSp(c); };
+        dlg.querySelector("[data-hapus-ini]").onclick = async () => { if (await hapusSp(c)) dlg.close(); };
+      }
       dlg.showModal();
+    }
+
+    /* ---------- Tambah / Ubah / Hapus SP (Admin) ---------- */
+    async function hapusSp(c) {
+      if (!confirm("Hapus Surat Pesanan ini?\n\n" + (c.noSp || "(tanpa nomor)") + " — " + (c.paket || "") + "\nNilai Rp " + App.rp(c.nilai || 0) +
+        "\n\nData kontrak ini juga hilang dari menu Kontrak & Pencairan.")) return false;
+      try { await App.db.hapus("kontrak", c.id); App.toast("SP dihapus."); App.segarkan(); return true; }
+      catch (x) { App.toast(/permission|insufficient/i.test(x.message || "") ? "Akun Anda tidak punya izin menghapus." : "Gagal menghapus: " + x.message, 6000); return false; }
+    }
+
+    async function formSp(c) {
+      const baru = !c;
+      c = c || { kegiatan: st.pilih && st.pilih !== "_tanpa" ? st.pilih : "", status: "Draf", rincian: [] };
+      const pilKeg = await App.pilihSubKegiatan();
+      const daftarPny = penyedia.slice().sort((a, b) => String(a.nama).localeCompare(String(b.nama), "id"));
+      const STATUS = ["Draf", "Berkas lengkap", "Diajukan", "Sudah cair"];
+      const labelK = (pilKeg.find((x) => x.nilai === c.kegiatan) || {}).label || "";
+      const dlg = document.createElement("dialog");
+      dlg.style.width = "min(960px, calc(100vw - 24px))";
+      const barisItem = (x) => `<tr><td><input data-f="nama" value="${App.esc(x.nama || "")}" placeholder="Nama barang / jasa"></td>
+        <td><input data-f="jumlah" inputmode="decimal" value="${x.jumlah != null && x.jumlah !== "" ? App.rp(x.jumlah) : ""}" style="text-align:right"></td>
+        <td><input data-f="satuan" value="${App.esc(x.satuan || "")}"></td>
+        <td><input data-f="harga" inputmode="decimal" value="${x.harga != null && x.harga !== "" ? App.rp(x.harga) : ""}" style="text-align:right"></td>
+        <td class="angka sub">-</td><td><button class="tombol kecil-btn bahaya" type="button" data-hapus-item title="Hapus item">✕</button></td></tr>`;
+      dlg.innerHTML = `<div class="dialog-kepala">${baru ? "＋ Tambah" : "✎ Ubah"} Surat Pesanan e-Katalog · TA ${App.esc(c.tahun || T)}</div>
+        <div class="dialog-isi" style="max-height:72vh">
+          <div class="isian"><label class="wajib" for="sp_paket">Nama paket</label><input id="sp_paket" value="${App.esc(c.paket || "")}" placeholder="Contoh: Belanja ATK Sekretariat"></div>
+          <div class="isian"><label for="sp_keg">Sub-kegiatan</label><div class="pilih-cari"><input id="sp_keg" value="${App.esc(labelK)}" placeholder="🔍 Ketik kode atau nama untuk mencari…" autocomplete="off" spellcheck="false"><div class="pilih-cari-daftar" hidden></div></div></div>
+          <div class="isian"><label for="sp_pny">Penyedia</label><input id="sp_pny" list="sp_pny_daftar" value="${App.esc((petaPny[c.penyedia] || {}).nama || "")}" placeholder="Pilih atau ketik nama penyedia baru">
+            <datalist id="sp_pny_daftar">${daftarPny.map((p) => `<option value="${App.esc(p.nama)}">`).join("")}</datalist><div class="kecil">Nama yang belum ada otomatis ditambahkan ke menu Penyedia.</div></div>
+          <div class="isian"><label for="sp_no">Nomor Surat Pesanan</label><input id="sp_no" value="${App.esc(c.noSp || "")}" placeholder="Contoh: EP-01KH…"></div>
+          <div class="isian"><label for="sp_tgl">Tanggal SP</label><input id="sp_tgl" type="date" value="${App.esc(c.tglSp || "")}"></div>
+          <div class="isian"><label for="sp_status">Status</label><select id="sp_status">${STATUS.map((s) => `<option${s === (c.status || "Draf") ? " selected" : ""}>${s}</option>`).join("")}</select></div>
+          <div class="isian"><label>Rincian barang / jasa</label>
+            <div class="tabel-bungkus"><table class="edit-item"><thead><tr><th>Barang / jasa</th><th style="width:90px">Jumlah</th><th style="width:90px">Satuan</th><th style="width:130px">Harga (Rp)</th><th class="angka" style="width:130px">Jumlah (Rp)</th><th></th></tr></thead>
+              <tbody>${(c.rincian || []).map(barisItem).join("")}</tbody>
+              <tfoot><tr class="total"><td colspan="4">Jumlah harga barang / jasa</td><td class="angka tot">0</td><td></td></tr></tfoot></table></div>
+            <button class="tombol" type="button" data-tambah-item>＋ Tambah item</button></div>
+          <div class="isian"><label class="wajib" for="sp_nilai">Nilai SP (Rp)</label><input id="sp_nilai" inputmode="decimal" value="${c.nilai ? App.rp(c.nilai) : ""}">
+            <div class="kecil">Termasuk PPN / ongkos kirim bila ada. Dikosongkan = jumlah rincian. <a href="#" data-samakan>Samakan dengan jumlah rincian</a></div></div>
+          <div class="isian"><label for="sp_ket">Keterangan</label><textarea id="sp_ket" rows="2">${App.esc(c.ket || "")}</textarea></div>
+        </div>
+        <div class="dialog-kaki"><button class="tombol" type="button" data-batal>Batal</button><button class="tombol utama" type="button" data-simpan>Simpan</button></div>`;
+      document.body.appendChild(dlg);
+      dlg.addEventListener("close", () => dlg.remove());
+      App.pasangCari(dlg.querySelector(".pilih-cari"), pilKeg);
+      const tbody = dlg.querySelector(".edit-item tbody");
+      const bacaItem = () => [...tbody.rows].map((tr) => {
+        const g = (f) => tr.querySelector(`[data-f="${f}"]`).value.trim();
+        return { nama: g("nama"), jumlah: App.angka(g("jumlah")) || 0, satuan: g("satuan"), harga: App.angka(g("harga")) || 0 };
+      });
+      const hitung = () => {
+        let tot = 0;
+        [...tbody.rows].forEach((tr, i) => { const x = bacaItem()[i]; const s = x.jumlah * x.harga; tot += s; tr.querySelector(".sub").textContent = s ? App.rp(s) : "-"; });
+        dlg.querySelector(".tot").textContent = App.rp(tot);
+        return tot;
+      };
+      tbody.oninput = hitung;
+      tbody.onclick = (e) => { if (e.target.closest("[data-hapus-item]")) { e.target.closest("tr").remove(); hitung(); } };
+      dlg.querySelector("[data-tambah-item]").onclick = () => { tbody.insertAdjacentHTML("beforeend", barisItem({})); tbody.lastElementChild.querySelector("input").focus(); };
+      dlg.querySelector("[data-samakan]").onclick = (e) => { e.preventDefault(); dlg.querySelector("#sp_nilai").value = App.rp(hitung()); };
+      dlg.querySelector("[data-batal]").onclick = () => dlg.close();
+      hitung();
+      dlg.querySelector("[data-simpan]").onclick = async (e) => {
+        const v = (id) => dlg.querySelector("#" + id).value.trim();
+        const paket = v("sp_paket");
+        if (!paket) return App.toast("“Nama paket” wajib diisi.");
+        const lk = v("sp_keg"), kg = pilKeg.find((x) => x.label === lk);
+        if (lk && !kg) return App.toast("“Sub-kegiatan”: pilih dari daftar yang ada.");
+        const items = bacaItem().filter((x) => x.nama || x.jumlah || x.harga);
+        if (items.some((x) => !x.nama)) return App.toast("Ada item rincian tanpa nama barang / jasa.");
+        const nilai = v("sp_nilai") ? App.angka(v("sp_nilai")) : items.reduce((s, x) => s + x.jumlah * x.harga, 0);
+        if (!nilai) return App.toast("“Nilai SP” wajib diisi (atau isi rincian barangnya).");
+        const noSp = v("sp_no");
+        if (noSp && kontrakSemua.some((k) => k.id !== c.id && String(k.noSp || "").trim().toLowerCase() === noSp.toLowerCase()) &&
+          !confirm("Nomor SP " + noSp + " sudah dipakai kontrak lain. Tetap simpan?")) return;
+        e.target.disabled = true;
+        try {
+          let idPny = c.penyedia || "";
+          const nmPny = v("sp_pny");
+          if (!nmPny) idPny = "";
+          else {
+            const ada = penyedia.find((p) => String(p.nama).trim().toLowerCase() === nmPny.toLowerCase());
+            if (ada) idPny = ada.id;
+            else { idPny = "pny_m" + Date.now().toString(36); await App.db.simpan("penyedia", { id: idPny, nama: nmPny, _sumber: "Tambah SP e-Katalog" }); }
+          }
+          const d = Object.assign({}, baru ? {} : c, {
+            id: c.id || "spm_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+            tahun: c.tahun || T, metode: "e-Katalog",
+            paket, kegiatan: kg ? kg.nilai : "", penyedia: idPny, noSp, tglSp: v("sp_tgl"),
+            status: v("sp_status"), nilai, rincian: items, ket: v("sp_ket"),
+          });
+          if (baru) d.termin = "Tahap I";
+          await App.db.simpan("kontrak", d);
+          dlg.close();
+          App.toast(baru ? "✅ SP ditambahkan." : "✅ SP diperbarui.");
+          if (kg && st.pilih) st.pilih = kg.nilai;
+          try { sessionStorage.setItem("kontrak_ekatalog", JSON.stringify(st)); } catch (x) {}
+          App.segarkan();
+        } catch (x) {
+          e.target.disabled = false;
+          App.toast(/permission|insufficient/i.test(x.message || "") ? "Akun Anda tidak punya izin mengubah Kontrak." : "Gagal menyimpan: " + x.message, 6000);
+        }
+      };
+      dlg.showModal();
+      dlg.querySelector("#sp_paket").focus();
     }
 
     function gambar() {
@@ -120,7 +233,9 @@ App.daftarModul({
       const s = el.querySelector(".lembar-cetak");
       const ws = XLSX.utils.aoa_to_sheet(s.querySelector(".ctk-judul").innerText.split("\n").map((x) => [x]).concat([[]],
         [...s.querySelectorAll(".ctk-info tr")].map((tr) => [...tr.children].map((td) => td.innerText)), [[]]));
-      XLSX.utils.sheet_add_dom(ws, s.querySelector(".ctk-tabel"), { origin: -1, raw: true });
+      const tabel = s.querySelector(".ctk-tabel").cloneNode(true);
+      tabel.querySelectorAll(".aksi").forEach((x) => x.remove());   // kolom tombol Ubah/Hapus tidak ikut ke Excel
+      XLSX.utils.sheet_add_dom(ws, tabel, { origin: -1, raw: true });
       ws["!cols"] = [{ wch: 5 }, { wch: 55 }].concat(Array(8).fill({ wch: 18 }));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, s.dataset.nama.slice(0, 31));
@@ -134,6 +249,7 @@ App.daftarModul({
       <div class="tak-cetak">${App.pitaBidang()}</div>
       <div class="kartu tak-cetak"><div class="baris-alat">
         ${bisaImpor ? '<button class="tombol utama" data-impor>⤒ Impor SP e-Katalog (PDF)</button><input type="file" accept=".pdf" multiple hidden data-file>' : ""}
+        ${bisaUbah ? '<button class="tombol" data-tambah-sp>＋ Tambah SP</button>' : ""}
         <label class="centang-ringan"><input type="checkbox" class="s-semua"${st.semuaSub ? " checked" : ""}> Tampilkan semua sub-kegiatan</label>
         <button class="tombol" data-kembali hidden>← Kembali ke rekap</button>
         <button class="tombol" data-cetak>🖨 Cetak</button>
@@ -146,11 +262,15 @@ App.daftarModul({
       el.querySelector("[data-impor]").onclick = () => f.click();
       f.onchange = async () => { const fs = [...f.files]; f.value = ""; if (fs.length) await App.imporSp(fs); };
     }
+    if (bisaUbah) el.querySelector("[data-tambah-sp]").onclick = () => formSp(null);
     el.querySelector(".s-semua").onchange = (e) => { st.semuaSub = e.target.checked; gambar(); };
     el.querySelector("[data-kembali]").onclick = () => { st.pilih = ""; gambar(); };
     el.querySelector("[data-cetak]").onclick = () => window.print();
     el.querySelector("[data-excel]").onclick = () => keExcel().catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
     el.querySelector(".wadah-cetak").onclick = (e) => {
+      const ub = e.target.closest("[data-ubah-sp]"), hp = e.target.closest("[data-hapus-sp]");
+      if (ub) return formSp(ekat.find((x) => x.id === ub.dataset.ubahSp));
+      if (hp) { const c = ekat.find((x) => x.id === hp.dataset.hapusSp); return c && hapusSp(c); }
       const sp = e.target.closest("[data-sp]");
       if (sp) return rincianSp(sp.dataset.sp);
       const tr = e.target.closest("[data-keg]");

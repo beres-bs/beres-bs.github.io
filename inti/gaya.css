@@ -261,6 +261,10 @@ td.tengah, th.tengah { text-align: center; }
 .baris-klik { cursor: pointer; }
 td.merah { color: var(--bahaya); font-weight: bold; }
 tr.terbuka td { background: var(--utama-lembut); font-weight: bold; }
+tr.dibuang td { opacity: .45; text-decoration: line-through; }
+tr.dibuang td:last-child { opacity: 1; text-decoration: none; }
+.edit-item input { width: 100%; min-width: 60px; }
+.edit-item td { padding: 3px 4px; }
 .rincian-kontrak { padding: 6px 0 10px; }
 .rincian-kontrak .ctk-info td { font-size: 12px; }
 .baris-klik:hover td { background: var(--utama-lembut); }
