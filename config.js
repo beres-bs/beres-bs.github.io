@@ -37,6 +37,7 @@ window.KONFIG = {
 
     { judul: "Anggaran", ikon: "💰", modul: [
         "kegiatan",            // Sub-Kegiatan & Pagu DPA / DPA Perubahan
+        "kontrak-ekatalog",    // Surat Pesanan e-Katalog per sub-kegiatan vs pagu
     ]},
 
     { judul: "Barang", ikon: "📦", sub: [
