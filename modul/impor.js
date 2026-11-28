@@ -515,7 +515,44 @@
     return H;
   }
 
-  App.imporBMD = { bacaFile: bacaFile, bacaPdf: bacaPdf, bacaDpa: bacaDpa, jenisPdf: jenisPdf };   // juga dipakai untuk pengujian
+  // Cocokkan isi DPA dengan Sub-Kegiatan yang sudah ada (kode, atau nama bila belum berkode)
+  async function rencanakanDpa(H) {
+    const tahun = H.tahun || App.K.tahun;
+    const lama = (await App.db.semua("kegiatan").catch(() => [])).filter((k) => k.tahun == null || k.tahun == tahun);
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const baris = H.sub.map((s) => {
+      const cocokKode = lama.find((k) => k.kode && String(k.kode).trim() === s.kode);
+      const cocokNama = !cocokKode && lama.find((k) => !k.kode && norm(k.nama) === norm(s.nama));
+      return Object.assign({}, s, { _lama: cocokKode || cocokNama || null, _status: cocokKode ? "Diperbarui" : cocokNama ? "Diperbarui (cocok nama)" : "Baru" });
+    });
+    return { baris: baris, tahun: tahun };
+  }
+  // Simpan ke Sub-Kegiatan: pagu murni (DPA / kolom "Sebelum"), pagu perubahan (kolom "Setelah"); nama singkat dipertahankan
+  async function terapkanDpa(H, rencana) {
+    const P = H.jenis === "DPA Perubahan";
+    const p = App.pengguna || {};
+    const oleh = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : "");
+    const kini = new Date().toISOString();
+    const data = rencana.baris.map((b) => {
+      const lama = b._lama || {};
+      const d = Object.assign({}, lama, {
+        id: lama.id || "dpa_" + idAman(b.kode) + "_" + rencana.tahun,
+        tahun: rencana.tahun, kode: b.kode, nama: b.nama, kegiatan: b.kegiatan, program: b.program,
+        paguMurni: b.paguMurni,
+        _sumber: H.jenis + ": " + H.namaFile + (H.nomor ? " (" + H.nomor + ")" : ""),
+        _impor: kini, _oleh: oleh, _waktu: kini,
+        _dibuatOleh: lama._dibuatOleh || oleh, _dibuatWaktu: lama._dibuatWaktu || kini,
+      });
+      if (b.sumberDana) d.sumberDana = b.sumberDana;
+      if (P) d.paguPerubahan = b.paguPerubahan;
+      return d;
+    });
+    await App.db.simpanBanyak("kegiatan", data);
+    App.db.lupakan("kegiatan");
+    return data;
+  }
+
+  App.imporBMD = { bacaFile: bacaFile, bacaPdf: bacaPdf, bacaDpa: bacaDpa, jenisPdf: jenisPdf, rencanakanDpa: rencanakanDpa, terapkanDpa: terapkanDpa };   // juga dipakai untuk pengujian
 
   // ---------- halaman ----------
   App.daftarModul({
@@ -570,16 +607,8 @@
         const wadah = el.querySelector(".hasil-periksa");
         const H = hasilDpa;
         const P = H.jenis === "DPA Perubahan";
-        const tahun = H.tahun || App.K.tahun;
-        const lama = (await App.db.semua("kegiatan").catch(() => [])).filter((k) => k.tahun == null || k.tahun == tahun);
-        const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-        const baris = H.sub.map((s) => {
-          const cocokKode = lama.find((k) => k.kode && String(k.kode).trim() === s.kode);
-          const cocokNama = !cocokKode && lama.find((k) => !k.kode && norm(k.nama) === norm(s.nama));
-          const ada = cocokKode || cocokNama;
-          return Object.assign({}, s, { _lama: ada || null, _status: cocokKode ? "Diperbarui" : cocokNama ? "Diperbarui (cocok nama)" : "Baru" });
-        });
-        rencanaDpa = { baris: baris, tahun: tahun };
+        rencanaDpa = await rencanakanDpa(H);
+        const tahun = rencanaDpa.tahun, baris = rencanaDpa.baris;
         const sM = H.sub.reduce((t, s) => t + (s.paguMurni || 0), 0);
         const sP = H.sub.reduce((t, s) => t + (s.paguPerubahan || 0), 0);
         const tp = H.totalProgram || [];
@@ -621,29 +650,11 @@
 
       async function imporDpa(tombol) {
         if (!rencanaDpa || !rencanaDpa.baris.length) return;
-        const H = hasilDpa, P = H.jenis === "DPA Perubahan";
+        const H = hasilDpa;
         if (!confirm("Impor " + rencanaDpa.baris.length + " sub-kegiatan dari " + H.jenis + " ke menu Sub-Kegiatan?")) return;
         tombol.disabled = true;
-        const p = App.pengguna || {};
-        const oleh = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : "");
-        const kini = new Date().toISOString();
         try {
-          const data = rencanaDpa.baris.map((b) => {
-            const lama = b._lama || {};
-            const d = Object.assign({}, lama, {
-              id: lama.id || "dpa_" + idAman(b.kode) + "_" + rencanaDpa.tahun,
-              tahun: rencanaDpa.tahun, kode: b.kode, nama: b.nama, kegiatan: b.kegiatan, program: b.program,
-              paguMurni: b.paguMurni,
-              _sumber: H.jenis + ": " + H.namaFile + (H.nomor ? " (" + H.nomor + ")" : ""),
-              _impor: kini, _oleh: oleh, _waktu: kini,
-              _dibuatOleh: lama._dibuatOleh || oleh, _dibuatWaktu: lama._dibuatWaktu || kini,
-            });
-            if (b.sumberDana) d.sumberDana = b.sumberDana;
-            if (P) d.paguPerubahan = b.paguPerubahan;
-            return d;
-          });
-          await App.db.simpanBanyak("kegiatan", data);
-          App.db.lupakan("kegiatan");
+          const data = await terapkanDpa(H, rencanaDpa);
           el.querySelector(".hasil-periksa").insertAdjacentHTML("afterbegin",
             `<div class="pita" style="background:var(--utama-lembut);border-color:var(--utama)">✅ <b>Impor selesai.</b> ${App.rp(data.length)} sub-kegiatan dari ${App.esc(H.jenis)} masuk ke
              <a href="#/kegiatan">Sub-Kegiatan</a> (tahun ${App.esc(rencanaDpa.tahun)}). Tip: isi <b>Nama singkat</b> (mis. “Logistik”) supaya pilihan di Barang Masuk &amp; Kontrak lebih ringkas.</div>`);

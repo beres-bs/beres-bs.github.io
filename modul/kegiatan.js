@@ -32,7 +32,8 @@
         alatTambahan: async (bilah, ctx) => {
           const T = App.K.tahun;
           const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-          let html = App.bolehLihat("impor") ? '<a class="tombol" href="#/impor" style="text-decoration:none">⤒ Impor dari DPA / DPA Perubahan</a> ' : "";
+          let html = "";
+          if (ctx.bisaTulis && App.imporBMD) html += '<button class="tombol utama" type="button" data-pagu-pdf>⤒ Ambil pagu dari PDF DPA</button><input type="file" accept=".pdf" data-pagu-file hidden> ';
           let kurang = [], lalu = [];
           if (ctx.bisaTulis) {
             // 1) katalog sub-kegiatan DPA yang ditanam di aplikasi (kode & nama, tanpa pagu)
@@ -51,6 +52,47 @@
           }
           bilah.innerHTML = html;
           const selesai = async (pesan) => { App.db.lupakan("kegiatan"); App.toast(pesan, 5000); App.segarkan(); };
+
+          // Ambil pagu langsung dari PDF Rekap Belanja DPA / DPA Perubahan (SIPD)
+          const tPdf = bilah.querySelector("[data-pagu-pdf]"), fPdf = bilah.querySelector("[data-pagu-file]");
+          if (tPdf) {
+            tPdf.onclick = () => fPdf.click();
+            fPdf.onchange = async () => {
+              const f = fPdf.files[0];
+              fPdf.value = "";
+              if (!f) return;
+              const I = App.imporBMD;
+              tPdf.disabled = true;
+              App.toast("Membaca " + f.name + "…", 15000);
+              try {
+                const buf = await f.arrayBuffer();
+                if ((await I.jenisPdf(buf)) !== "dpa") {
+                  App.toast("File ini bukan PDF Rekap Belanja DPA / DPA Perubahan dari SIPD. Pilih file “rekap belanja” (bukan hasil scan).", 8000);
+                  return;
+                }
+                const H = await I.bacaDpa(buf, f.name);
+                const R = await I.rencanakanDpa(H);
+                const P = H.jenis === "DPA Perubahan";
+                const sM = H.sub.reduce((t, s) => t + (s.paguMurni || 0), 0), sP = H.sub.reduce((t, s) => t + (s.paguPerubahan || 0), 0);
+                const tp = H.totalProgram || [];
+                const cek = (a, b) => (b == null ? "" : Math.abs(a - b) < 1 ? " ✓ cocok dengan total program" : " ⚠ BEDA dengan total program (" + App.rp(b) + ")");
+                const baru = R.baris.filter((b) => b._status === "Baru").length;
+                const pesan = H.jenis + (H.nomor ? " (" + H.nomor + ")" : "") + " — Tahun " + R.tahun +
+                  (R.tahun != T ? "\n⚠ Tahun dokumen berbeda dengan tahun yang sedang dibuka (" + T + "); data masuk ke TA " + R.tahun + "." : "") +
+                  "\n\n" + H.sub.length + " sub-kegiatan (" + (R.baris.length - baru) + " diperbarui, " + baru + " baru)" +
+                  "\n" + (P ? "Pagu sebelum perubahan: Rp " : "Pagu DPA: Rp ") + App.rp(sM) + cek(sM, tp[0]) +
+                  (P ? "\nPagu setelah perubahan: Rp " + App.rp(sP) + cek(sP, tp[1]) : "") +
+                  (H.peringatan.length ? "\n\nPerlu dicek: " + H.peringatan.join("; ") : "") +
+                  "\n\nTerapkan pagu ini ke Sub-Kegiatan?";
+                if (!confirm(pesan)) { App.toast("Dibatalkan."); return; }
+                const data = await I.terapkanDpa(H, R);
+                await selesai("✅ Pagu " + H.jenis + " diterapkan ke " + data.length + " sub-kegiatan.");
+              } catch (e) {
+                console.error(e);
+                App.toast("Gagal membaca/menyimpan: " + (/permission|insufficient/i.test(e.message || "") ? "akun Anda tidak punya izin." : e.message), 8000);
+              } finally { tPdf.disabled = false; }
+            };
+          }
           const tIsi = bilah.querySelector("[data-isi-katalog]");
           if (tIsi) tIsi.onclick = async () => {
             if (!confirm("Isi " + kurang.length + " sub-kegiatan DPA " + T + " (kode rekening & nama)?\nPagu bisa diisi kemudian lewat Impor DPA.")) return;
