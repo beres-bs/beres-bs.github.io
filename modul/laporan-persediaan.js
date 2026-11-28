@@ -1,0 +1,326 @@
+/* Modul: Laporan Persediaan (format baru)
+   Periode : bulanan, triwulan, semester, akhir tahun, atau "s.d." (Januari s.d. bulan tertentu)
+   Cakupan : per sub-kegiatan (satu / semua), rincian semua (OPD), rekap (per rekening & per sub-kegiatan),
+             lembar stock opname (saldo buku + kolom hasil hitung fisik & selisih untuk diisi).
+   Kolom   : No | Kode | Nama | Satuan | Harga (+PPN) | Saldo Awal | Masuk | Keluar | Saldo Akhir | Ket
+             + Pengendalian Kontrak/DPA: volume kontrak/DPA, dibeli s.d. periode, sisa, nilai sisa.
+   Subtotal per rekening hanya untuk NILAI (volume beda satuan tidak dijumlah). */
+App.daftarModul({
+  id: "laporan-persediaan",
+  judul: "Laporan Persediaan",
+  ikon: "📊",
+  async tampil(el) {
+    await App.muatSkrip("inti/persediaan.js");
+    const P = App.Persediaan, K = App.K, kop = K.kop || {};
+    const D = await P.muat();
+    const pj = await P.pejabat();
+    const ttdSemua = await App.db.semua("penandatangan").catch(() => []);
+    const petaTtd = Object.fromEntries(ttdSemua.map((p) => [p.id, p]));
+    const T = D.tahun, BLN = App.BULAN, n = P.n, rek = K.rekeningKelompok || {};
+    const adaKeluar = D.keluar.length > 0;
+    const st = { jenis: "tw", bulan: App.bulanIni(), tw: Math.ceil(App.bulanIni() / 3), smt: App.bulanIni() > 6 ? 2 : 1,
+      cakupan: "sub", sub: "_semua", kendali: "kontrak", habisPakai: !adaKeluar, kosong: false };
+    try { Object.assign(st, JSON.parse(sessionStorage.getItem("laporan_persediaan") || "{}")); } catch (e) {}
+
+    const subList = D.kegiatan.filter((k) => App.kegBoleh(k))
+      .sort((a, b) => String(a.kode || "~").localeCompare(String(b.kode || "~"), "id", { numeric: true }));
+    const labelSub = (id) => id === "_tanpa" ? "Tanpa sub-kegiatan (saldo awal / belum dipilih)" : ((D.petaKeg[id] || {}).kode ? D.petaKeg[id].kode + " " : "") + ((D.petaKeg[id] || {}).nama || "");
+
+    function periode() {
+      let dari, sampai, judul;
+      if (st.jenis === "bulan") { dari = sampai = Number(st.bulan); judul = "BULAN " + BLN[dari - 1].toUpperCase() + " " + T; }
+      else if (st.jenis === "tw") { const t = Number(st.tw); dari = 3 * t - 2; sampai = 3 * t; judul = "TRIWULAN " + ["I", "II", "III", "IV"][t - 1] + " TAHUN " + T; }
+      else if (st.jenis === "smt") { const s = Number(st.smt); dari = s === 1 ? 1 : 7; sampai = s === 1 ? 6 : 12; judul = "SEMESTER " + (s === 1 ? "I" : "II") + " TAHUN " + T; }
+      else if (st.jenis === "tahun") { dari = 1; sampai = 12; judul = "AKHIR TAHUN ANGGARAN " + T; }
+      else { dari = 1; sampai = Number(st.bulan); judul = "S.D. BULAN " + BLN[sampai - 1].toUpperCase() + " " + T; }
+      const akhir = P.akhirBulan(T, sampai);
+      const rentang = dari === sampai ? `1 s.d. ${akhir} ${BLN[dari - 1]} ${T}` : `1 ${BLN[dari - 1]} s.d. ${akhir} ${BLN[sampai - 1]} ${T}`;
+      return { dari, sampai, judul, rentang, tglAkhir: `${akhir} ${BLN[sampai - 1]} ${T}` };
+    }
+
+    // PPTK sub-kegiatan: isian di Sub-Kegiatan, bila kosong PPTK yang paling sering di Kontrak sub-kegiatan itu
+    function pptkSub(id) {
+      const k = D.petaKeg[id];
+      if (k && k.pptk && petaTtd[k.pptk]) return petaTtd[k.pptk];
+      const hit = {};
+      (D.kontrak || []).filter((c) => c.kegiatan === id && c.pptk).forEach((c) => (hit[c.pptk] = (hit[c.pptk] || 0) + 1));
+      const top = Object.keys(hit).sort((a, b) => hit[b] - hit[a])[0];
+      return (top && petaTtd[top]) || { nama: "", nip: "" };
+    }
+
+    /* baris tabel untuk sekumpulan lot (satu sub-kegiatan, atau semua bila subId = null) */
+    function susun(lots, subId, kendali) {
+      const peta = {};
+      lots.forEach((l) => {
+        const k = l.barangId + "|" + l.harga;
+        const x = peta[k] || (peta[k] = { barangId: l.barangId, barang: l.barang, harga: l.harga, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [] });
+        ["awal", "beli", "pakai", "sisa", "beliKum"].forEach((f) => (x[f] += l[f]));
+        l.ket.forEach((t) => { if (!x.ket.includes(t)) x.ket.push(t); });
+      });
+      let rows = Object.values(peta);
+      if (kendali) {
+        const target = {};
+        D.barang.forEach((b) => { const t = P.targetBarang(D, b, subId, kendali); if (t && t.v) target[b.id] = t; });
+        Object.keys(target).forEach((bid) => {
+          const milik = rows.filter((r) => r.barangId === bid).sort((a, b) => a.harga - b.harga);
+          const t = target[bid];
+          if (!milik.length) { const r = { barangId: bid, barang: P.barangDari(D, bid), harga: Math.round(t.h * 100) / 100, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [] }; rows.push(r); milik.push(r); }
+          const dibeli = milik.reduce((s, r) => s + r.beliKum, 0);
+          milik[0].kendali = { v: t.v, dibeli, sisa: t.v - dibeli, h: t.h };
+        });
+      }
+      if (!st.kosong) rows = rows.filter((r) => r.awal || r.beli || r.pakai || r.sisa || r.kendali);
+      const urut = P.urutKelompok();
+      const grup = {};
+      rows.forEach((r) => (grup[r.barang.kelompok || "-"] = grup[r.barang.kelompok || "-"] || []).push(r));
+      return urut.concat(Object.keys(grup).filter((k) => !urut.includes(k))).filter((k) => grup[k])
+        .map((k) => ({ kelompok: k, rows: grup[k].sort((a, b) => String(a.barang.nama).localeCompare(b.barang.nama, "id") || a.harga - b.harga) }));
+    }
+    const jml = (rows, f) => rows.reduce((s, r) => s + r[f] * r.harga, 0);
+    const jmlSisaK = (rows) => rows.reduce((s, r) => s + (r.kendali ? r.kendali.sisa * (r.kendali.h || r.harga) : 0), 0);
+
+    const kepala = (judulUtama, p, info) => `
+      <div class="ctk-judul">${App.esc(judulUtama)}<br>${App.esc(p.judul)}<br><span class="ctk-dasar">(Periode ${App.esc(p.rentang)})</span></div>
+      <table class="ctk-info"><tbody>${info.map(([a, b]) => `<tr><td>${App.esc(a)}</td><td>: ${App.esc(b || "-")}</td></tr>`).join("")}</tbody></table>`;
+    const kolTtd = (atas, jabatan, o) => `<div class="ttd-kol"><div>${atas}</div><div>${App.esc(jabatan)}</div><div class="ttd-ruang"></div>
+      <div class="ttd-nama">${App.esc(o.nama || "(..................................)")}</div><div>${App.esc(P.nipCetak(o.nip))}</div></div>`;
+    // tanda tangan: per sub-kegiatan = Pengguna Barang | Pengurus Barang | PPTK; lainnya = Pengguna Barang | (kosong) | Pengurus Barang
+    const kaki = (p, pptk) => {
+      const tgl = App.esc(kop.kota || "") + ", " + App.esc(p.tglAkhir);
+      return `<div class="ttd ctk-ttd">${kolTtd("Mengetahui,", "Pengguna Barang / Kuasa Pengguna Barang", pj.pengguna)}` +
+        (pptk ? kolTtd("&nbsp;", "Pengurus Barang Pengguna", pj.pengurus) + kolTtd(tgl, "PPTK", pptk)
+              : '<div class="ttd-kol"></div>' + kolTtd(tgl, "Pengurus Barang Pengguna", pj.pengurus)) + "</div>";
+    };
+
+    /* ---------- LEMBAR 1: laporan persediaan (per sub-kegiatan / rincian semua) ---------- */
+    function lembar(p, lots, subId, judulUtama, info, pptk) {
+      const kendali = st.kendali || "";
+      const grup = susun(lots, subId, kendali);
+      const nk = kendali ? 4 : 0;
+      const nKol = 14 + nk;
+      let tb = "", no = 0;
+      const semua = [];
+      grup.forEach((g) => {
+        tb += `<tr class="ctk-tebal"><td></td><td colspan="${nKol - 1}">${App.esc(rek[g.kelompok] ? rek[g.kelompok] + "  " : "")}${App.esc(g.kelompok)}</td></tr>`;
+        g.rows.forEach((r) => {
+          semua.push(r);
+          const kd = r.kendali;
+          tb += `<tr><td class="tengah">${++no}</td><td class="kecil">${App.esc(r.barang.kode || "")}</td><td>${App.esc(r.barang.nama)}</td><td>${App.esc(r.barang.satuan || "")}</td>
+            <td class="angka">${n(r.harga)}</td>
+            <td class="angka">${n(r.awal)}</td><td class="angka">${n(r.awal * r.harga)}</td>
+            <td class="angka">${n(r.beli)}</td><td class="angka">${n(r.beli * r.harga)}</td>
+            <td class="angka">${n(r.pakai)}</td><td class="angka">${n(r.pakai * r.harga)}</td>
+            <td class="angka">${n(r.sisa)}</td><td class="angka">${n(r.sisa * r.harga)}</td>
+            <td class="kecil">${App.esc(r.ket.slice(0, 2).join("; "))}</td>
+            ${kendali ? (kd ? `<td class="angka">${n(kd.v)}</td><td class="angka">${n(kd.dibeli)}</td><td class="angka${kd.sisa < 0 ? " merah" : ""}">${n(kd.sisa)}</td><td class="angka">${n(kd.sisa * (kd.h || r.harga))}</td>` : "<td></td><td></td><td></td><td></td>") : ""}</tr>`;
+        });
+        tb += `<tr class="ctk-tebal"><td></td><td colspan="4">Jumlah ${App.esc(g.kelompok)}</td><td></td><td class="angka">${n(jml(g.rows, "awal"))}</td><td></td><td class="angka">${n(jml(g.rows, "beli"))}</td>
+          <td></td><td class="angka">${n(jml(g.rows, "pakai"))}</td><td></td><td class="angka">${n(jml(g.rows, "sisa"))}</td><td></td>${kendali ? `<td></td><td></td><td></td><td class="angka">${n(jmlSisaK(g.rows))}</td>` : ""}</tr>`;
+      });
+      if (!grup.length) tb = `<tr><td colspan="${nKol}" class="kosong">Tidak ada persediaan pada periode ini.</td></tr>`;
+      tb += `<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="4" class="tengah">JUMLAH</td><td></td><td class="angka">${n(jml(semua, "awal"))}</td><td></td><td class="angka">${n(jml(semua, "beli"))}</td>
+        <td></td><td class="angka">${n(jml(semua, "pakai"))}</td><td></td><td class="angka">${n(jml(semua, "sisa"))}</td><td></td>${kendali ? `<td></td><td></td><td></td><td class="angka">${n(jmlSisaK(semua))}</td>` : ""}</tr>`;
+      const kN = kendali === "dpa" ? "DPA" : "Kontrak";
+      return `<section class="lembar-cetak" data-nama="${App.esc((subId ? (D.petaKeg[subId] || {}).kode || "Sub" : "Rincian").slice(-14))}">
+        ${kepala(judulUtama, p, info)}
+        <table class="ctk-tabel"><thead>
+          <tr><th rowspan="2">No</th><th rowspan="2">Kode Barang</th><th rowspan="2">Nama Barang</th><th rowspan="2">Satuan</th><th rowspan="2">Harga Satuan (Rp)<br><span style="font-weight:normal;font-size:9px">termasuk PPN</span></th>
+            <th colspan="2">Saldo Awal</th><th colspan="2">Masuk (Pembelian)</th><th colspan="2">Keluar (Pemakaian)</th><th colspan="2">Saldo Akhir</th><th rowspan="2">Keterangan<br><span style="font-weight:normal;font-size:9px">(No. BAST / SP)</span></th>
+            ${kendali ? `<th colspan="4">Pengendalian ${kN}</th>` : ""}</tr>
+          <tr><th>Vol</th><th>Nilai</th><th>Vol</th><th>Nilai</th><th>Vol</th><th>Nilai</th><th>Vol</th><th>Nilai</th>
+            ${kendali ? `<th>Volume ${kN}</th><th>Dibeli s.d. periode</th><th>Sisa Vol</th><th>Nilai Sisa</th>` : ""}</tr>
+          <tr class="ctk-nomor"><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7=5×6</th><th>8</th><th>9=5×8</th><th>10</th><th>11=5×10</th><th>12=6+8−10</th><th>13=5×12</th><th>14</th>
+            ${kendali ? "<th>15</th><th>16</th><th>17=15−16</th><th>18=5×17</th>" : ""}</tr>
+        </thead><tbody>${tb}</tbody></table>
+        <div class="ctk-catatan">Harga satuan = harga perolehan termasuk PPN. Masuk dicatat menurut tanggal barang diterima (BAST). ${kendali ? `Kolom 15–18 adalah pengendalian ${kN} (bukan bagian laporan persediaan); "dibeli s.d. periode" = pembelian Januari s.d. akhir periode.` : ""}</div>
+        ${kaki(p, pptk)}</section>`;
+    }
+
+    /* ---------- REKAP: per rekening & per sub-kegiatan (nilai) ---------- */
+    function rekap(p, lots) {
+      const kendali = st.kendali || "";
+      const kN = kendali === "dpa" ? "DPA" : "Kontrak";
+      const nilai = (ls) => ({ awal: ls.reduce((s, l) => s + l.awal * l.harga, 0), beli: ls.reduce((s, l) => s + l.beli * l.harga, 0), pakai: ls.reduce((s, l) => s + l.pakai * l.harga, 0), sisa: ls.reduce((s, l) => s + l.sisa * l.harga, 0) });
+      const nilaiTarget = (subId, kel) => kendali ? D.barang.filter((b) => !kel || b.kelompok === kel).reduce((s, b) => { const t = P.targetBarang(D, b, subId, kendali); return s + (t ? t.v * t.h : 0); }, 0) : 0;
+      // sisa kontrak/DPA dihitung per sub-kegiatan (sama dengan lembar per sub), lalu dijumlah per kelompok / per sub
+      const sisaK = {};   // sisaK[sub][kelompok] = nilai sisa
+      if (kendali) subList.forEach((k) => {
+        susun(lots.filter((l) => l.sub === k.id), k.id, kendali).forEach((g) => {
+          const v = jmlSisaK(g.rows);
+          if (v) ((sisaK[k.id] = sisaK[k.id] || {})[g.kelompok] = v);
+        });
+      });
+      const sisaDari = (subId, kel) => Object.entries(sisaK).filter(([s]) => !subId || s === subId)
+        .reduce((t, [, per]) => t + Object.entries(per).filter(([k]) => !kel || k === kel).reduce((a, [, v]) => a + v, 0), 0);
+      const kol = (x, tgt, sisa) => `<td class="angka">${n(x.awal)}</td><td class="angka">${n(x.beli)}</td><td class="angka">${n(x.pakai)}</td><td class="angka">${n(x.sisa)}</td>${kendali ? `<td class="angka">${n(tgt)}</td><td class="angka">${n(sisa)}</td>` : ""}`;
+      const kelompok = P.urutKelompok().concat([...new Set(lots.map((l) => l.barang.kelompok || "-"))].filter((k) => !P.urutKelompok().includes(k)));
+      let tA = "", no = 0;
+      const all = nilai(lots);
+      kelompok.forEach((k) => {
+        const ls = lots.filter((l) => (l.barang.kelompok || "-") === k);
+        const tgt = nilaiTarget(null, k);
+        if (!ls.length && !tgt) return;
+        tA += `<tr><td class="tengah">${++no}</td><td>${App.esc(rek[k] || "")}</td><td>${App.esc(k)}</td>${kol(nilai(ls), tgt, sisaDari(null, k))}</tr>`;
+      });
+      tA += `<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="2" class="tengah">JUMLAH</td>${kol(all, nilaiTarget(null, null), sisaDari(null, null))}</tr>`;
+      // per sub-kegiatan, dikelompokkan per bidang
+      const perSub = {};
+      lots.forEach((l) => (perSub[l.sub] = perSub[l.sub] || []).push(l));
+      const ids = subList.map((k) => k.id).filter((id) => perSub[id] || nilaiTarget(id, null)).concat(perSub._tanpa ? ["_tanpa"] : []);
+      const perBidang = {};
+      ids.forEach((id) => { const b = id === "_tanpa" ? "Lainnya" : App.bidangSubKeg(D.petaKeg[id]); (perBidang[b] = perBidang[b] || []).push(id); });
+      const ROM = ["I", "II", "III", "IV", "V", "VI", "VII"];
+      let tB = "";
+      (K.bidang || []).concat(Object.keys(perBidang).filter((b) => !(K.bidang || []).includes(b))).filter((b) => perBidang[b]).forEach((b, i) => {
+        tB += `<tr class="ctk-tebal"><td class="tengah">${ROM[i] || i + 1}</td><td colspan="${kendali ? 7 : 5}">${App.esc(b)}</td></tr>`;
+        perBidang[b].forEach((id, j) => { const ls = perSub[id] || []; tB += `<tr><td class="tengah">${j + 1}</td><td>${App.esc(labelSub(id))}</td>${kol(nilai(ls), id === "_tanpa" ? 0 : nilaiTarget(id, null), id === "_tanpa" ? 0 : sisaDari(id, null))}</tr>`; });
+      });
+      tB += `<tr class="ctk-tebal ctk-jumlah"><td></td><td class="tengah">JUMLAH</td>${kol(all, nilaiTarget(null, null), sisaDari(null, null))}</tr>`;
+      const kepKol = `<th>Saldo Awal (Rp)</th><th>Masuk (Rp)</th><th>Keluar (Rp)</th><th>Saldo Akhir (Rp)</th>${kendali ? `<th>Nilai ${kN} (Rp)</th><th>Sisa ${kN} belum dibeli (Rp)</th>` : ""}`;
+      return `<section class="lembar-cetak" data-nama="Rekap">
+        ${kepala("REKAPITULASI LAPORAN PERSEDIAAN BARANG PAKAI HABIS", p, [["Nama Perangkat Daerah", kop.opd || K.instansi], ["Pengguna Barang", pj.pengguna.nama], ["Kuasa Pengguna Barang *)", kop.kuasaPenggunaBarang || "-"]])}
+        <p class="kecil"><b>A. Per Rekening / Kelompok Barang</b></p>
+        <table class="ctk-tabel"><thead><tr><th>No</th><th>Kode Rekening</th><th>Kelompok Barang</th>${kepKol}</tr></thead><tbody>${tA}</tbody></table>
+        <p class="kecil" style="margin-top:12px"><b>B. Per Bidang / Sub-Kegiatan</b></p>
+        <table class="ctk-tabel"><thead><tr><th>No</th><th>Bidang / Sub Kegiatan</th>${kepKol}</tr></thead><tbody>${tB}</tbody></table>
+        <div class="ctk-catatan">*) Bagi OPD yang memiliki UPTD. Nilai = volume × harga satuan perolehan (termasuk PPN); volume antar-barang tidak dijumlahkan karena satuannya berbeda.</div>
+        ${kaki(p, null)}</section>`;
+    }
+
+    /* ---------- LEMBAR 2: hasil stock opname (saldo buku; fisik & selisih diisi tangan) ---------- */
+    function opname(p, lots, subId, info) {
+      const grup = susun(lots, subId, "");
+      let tb = "", no = 0, tot = 0;
+      grup.forEach((g) => {
+        tb += `<tr class="ctk-tebal"><td></td><td colspan="12">${App.esc(rek[g.kelompok] ? rek[g.kelompok] + "  " : "")}${App.esc(g.kelompok)}</td></tr>`;
+        g.rows.filter((r) => r.sisa || st.kosong).forEach((r) => {
+          tot += r.sisa * r.harga;
+          tb += `<tr><td class="tengah">${++no}</td><td class="kecil">${App.esc(r.barang.kode || "")}</td><td>${App.esc(r.barang.nama)}</td><td>${App.esc(r.barang.satuan || "")}</td><td class="angka">${n(r.harga)}</td>
+            <td class="angka">${n(r.sisa)}</td><td class="angka">${n(r.sisa * r.harga)}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+        });
+      });
+      if (!no) tb += `<tr><td colspan="13" class="kosong">Saldo persediaan menurut buku per ${App.esc(p.tglAkhir)} nihil.</td></tr>`;
+      tb += `<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="5" class="tengah">JUMLAH</td><td class="angka">${n(tot)}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+      return `<section class="lembar-cetak" data-nama="Stock Opname">
+        <div class="ctk-judul">LAPORAN HASIL STOCK OPNAME BARANG PERSEDIAAN<br>PER ${App.esc(p.tglAkhir.toUpperCase())}</div>
+        <table class="ctk-info"><tbody>${info.map(([a, b]) => `<tr><td>${App.esc(a)}</td><td>: ${App.esc(b || "-")}</td></tr>`).join("")}</tbody></table>
+        <table class="ctk-tabel"><thead>
+          <tr><th rowspan="2">No</th><th rowspan="2">Kode Barang</th><th rowspan="2">Nama Barang</th><th rowspan="2">Satuan</th><th rowspan="2">Harga Satuan (Rp)</th>
+            <th colspan="2">Saldo Menurut Buku</th><th colspan="2">Hasil Hitung Fisik</th><th colspan="2">Selisih (Fisik − Buku)</th><th rowspan="2" colspan="2">Keterangan<br><span style="font-weight:normal;font-size:9px">(rusak / hilang / kedaluwarsa)</span></th></tr>
+          <tr><th>Vol</th><th>Nilai</th><th>Vol</th><th>Nilai</th><th>Vol</th><th>Nilai</th></tr>
+          <tr class="ctk-nomor"><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7=5×6</th><th>8</th><th>9=5×8</th><th>10=8−6</th><th>11=9−7</th><th colspan="2">12</th></tr>
+        </thead><tbody>${tb}</tbody></table>
+        <div class="ctk-catatan">Kolom 8–12 diisi tim saat penghitungan fisik dan dituangkan dalam Berita Acara Stock Opname. Hasil hitung fisik menjadi saldo awal periode berikutnya.</div>
+        <div class="ttd ctk-ttd">
+          ${kolTtd("Mengetahui,", "Pengguna Barang / Kuasa Pengguna Barang", pj.pengguna)}
+          ${kolTtd("&nbsp;", "Saksi / Anggota Tim", { nama: "", nip: "" })}
+          ${kolTtd(App.esc(kop.kota || "") + ", " + App.esc(p.tglAkhir), "Pengurus Barang Pengguna", pj.pengurus)}
+        </div></section>`;
+    }
+
+    function infoSub(id) {
+      const k = D.petaKeg[id] || {};
+      return [["Nama Perangkat Daerah", kop.opd || K.instansi], ["Bidang", id === "_tanpa" ? "-" : App.bidangSubKeg(k)], ["Pengguna Barang", pj.pengguna.nama],
+        ["Kuasa Pengguna Barang *)", kop.kuasaPenggunaBarang || "-"], ["Sub Kegiatan", labelSub(id)], ["PPTK / Penanggung Jawab", id === "_tanpa" ? "-" : pptkSub(id).nama]];
+    }
+    const infoOpd = () => [["Nama Perangkat Daerah", kop.opd || K.instansi], ["Pengguna Barang", pj.pengguna.nama], ["Kuasa Pengguna Barang *)", kop.kuasaPenggunaBarang || "-"]];
+
+    function gambar() {
+      try { sessionStorage.setItem("laporan_persediaan", JSON.stringify(st)); } catch (e) {}
+      const p = periode();
+      const lots = P.hitungPeriode(D, p.dari, p.sampai, { habisPakai: st.habisPakai })
+        .filter((l) => l.sub === "_tanpa" || App.kegBoleh(D.petaKeg[l.sub]));
+      let html = "";
+      const subIds = () => {
+        if (st.sub !== "_semua") return [st.sub];
+        const ada = new Set(lots.filter((l) => l.awal || l.beli || l.pakai || l.sisa).map((l) => l.sub));
+        const ids = subList.map((k) => k.id).filter((id) => ada.has(id) || (st.kendali && D.barang.some((b) => P.targetBarang(D, b, id, st.kendali))));
+        return ids.concat(ada.has("_tanpa") ? ["_tanpa"] : []);
+      };
+      if (st.cakupan === "sub") {
+        const ids = subIds();
+        html = ids.map((id) => lembar(p, lots.filter((l) => l.sub === id), id, "LAPORAN PERSEDIAAN BARANG PAKAI HABIS PER SUB KEGIATAN", infoSub(id), id === "_tanpa" ? null : pptkSub(id))).join("")
+          || '<div class="pita">Belum ada persediaan / target pada periode ini.</div>';
+      } else if (st.cakupan === "rincian") {
+        html = lembar(p, lots, null, "LAPORAN PERSEDIAAN BARANG PAKAI HABIS (RINCIAN)", infoOpd(), null);
+      } else if (st.cakupan === "rekap") {
+        html = rekap(p, lots);
+      } else {
+        html = st.sub === "_semua" ? opname(p, lots, null, infoOpd()) : opname(p, lots.filter((l) => l.sub === st.sub), st.sub, infoSub(st.sub));
+      }
+      el.querySelector(".wadah-cetak").innerHTML = html;
+      document.getElementById("kop-cetak").innerHTML = "";
+      el.querySelector(".p-bulan").hidden = !(st.jenis === "bulan" || st.jenis === "sd");
+      el.querySelector(".p-tw").hidden = st.jenis !== "tw";
+      el.querySelector(".p-smt").hidden = st.jenis !== "smt";
+      el.querySelector(".p-sub").hidden = !(st.cakupan === "sub" || st.cakupan === "opname");
+      el.querySelector(".p-kendali").hidden = st.cakupan === "opname";
+    }
+
+    async function keExcel() {
+      await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+      const wb = XLSX.utils.book_new(), dipakai = {};
+      el.querySelectorAll(".lembar-cetak").forEach((s) => {
+        const aoa = s.querySelector(".ctk-judul").innerText.split("\n").map((x) => [x]);
+        const info = [...s.querySelectorAll(".ctk-info tr")].map((tr) => [...tr.children].map((td) => td.innerText));
+        const ws = XLSX.utils.aoa_to_sheet(aoa.concat([[]], info, [[]]));
+        // isi lembar berurutan: judul bagian (A./B.) lalu tabelnya
+        [...s.children].forEach((c) => {
+          if (c.tagName === "P") XLSX.utils.sheet_add_aoa(ws, [[], [c.innerText]], { origin: -1 });
+          else if (c.classList.contains("ctk-tabel")) XLSX.utils.sheet_add_dom(ws, c, { origin: -1, raw: true });
+        });
+        const ttd = [...s.querySelectorAll(".ttd-kol")].map((k) => k.innerText.split("\n").filter(Boolean));
+        XLSX.utils.sheet_add_aoa(ws, [[], [(s.querySelector(".ctk-catatan") || {}).innerText || ""], [], ...[0, 1, 2, 3, 4].map((i) => ["", (ttd[0] || [])[i] || "", "", "", "", "", (ttd[1] || [])[i] || "", "", "", "", "", (ttd[2] || [])[i] || ""])], { origin: -1 });
+        ws["!cols"] = [{ wch: 5 }, { wch: 14 }, { wch: 44 }, { wch: 9 }].concat(Array(14).fill({ wch: 13 }));
+        let nama = s.dataset.nama.replace(/[\\/?*[\]:]/g, "").slice(0, 28) || "Lembar";
+        dipakai[nama] = (dipakai[nama] || 0) + 1; if (dipakai[nama] > 1) nama += " " + dipakai[nama];
+        XLSX.utils.book_append_sheet(wb, ws, nama);
+      });
+      const p = periode();
+      XLSX.writeFile(wb, "Laporan Persediaan " + p.judul.replace(/[^\w .-]/g, "") + ".xlsx");
+    }
+
+    const opsi = (arr, v) => arr.map(([a, b]) => `<option value="${a}"${String(a) === String(v) ? " selected" : ""}>${b}</option>`).join("");
+    el.innerHTML = `
+      <style>@page { size: 330mm 215mm; margin: 8mm 8mm; }</style>
+      <h1>Laporan Persediaan</h1>
+      <p class="ket">Laporan persediaan barang pakai habis per sub-kegiatan, rincian dan rekap OPD, untuk bulan, triwulan, semester, akhir tahun, atau s.d. bulan tertentu; plus lembar stock opname. Dicetak F4 mendatar.</p>
+      <div class="kartu tak-cetak">
+        <div class="baris-alat">
+          <label>Periode <select class="c-jenis">${opsi([["bulan", "Bulanan"], ["tw", "Triwulan"], ["smt", "Semester"], ["tahun", "Akhir tahun (Jan–Des)"], ["sd", "s.d. bulan (Jan s.d. …)"]], st.jenis)}</select></label>
+          <label class="p-bulan">Bulan <select class="c-bulan">${opsi(App.pilihanBulan().map((b) => [b.nilai, b.label]), st.bulan)}</select></label>
+          <label class="p-tw">Triwulan <select class="c-tw">${opsi([[1, "I (Jan–Mar)"], [2, "II (Apr–Jun)"], [3, "III (Jul–Sep)"], [4, "IV (Okt–Des)"]], st.tw)}</select></label>
+          <label class="p-smt">Semester <select class="c-smt">${opsi([[1, "I (Jan–Jun)"], [2, "II (Jul–Des)"]], st.smt)}</select></label>
+        </div>
+        <div class="baris-alat">
+          <label>Cetak <select class="c-cakupan">${opsi([["sub", "Per sub-kegiatan"], ["rincian", "Rincian semua barang (OPD)"], ["rekap", "Rekap (per rekening & per sub-kegiatan)"], ["opname", "Lembar stock opname"]], st.cakupan)}</select></label>
+          <label class="p-sub">Sub-kegiatan <select class="c-sub" style="max-width:420px">${opsi([["_semua", "— Semua sub-kegiatan (satu halaman per sub) —"]].concat(subList.map((k) => [k.id, labelSub(k.id)]), [["_tanpa", labelSub("_tanpa")]]), st.sub)}</select></label>
+          <label class="p-kendali">Pengendalian <select class="c-kendali">${opsi([["kontrak", "Kontrak (harga + PPN)"], ["dpa", "DPA (harga satuan DPA)"], ["", "Tidak ditampilkan"]], st.kendali)}</select></label>
+        </div>
+        <div class="baris-alat">
+          <label class="centang-ringan"><input type="checkbox" class="c-habis"${st.habisPakai ? " checked" : ""}> Pemakaian = saldo + pembelian (habis pakai, tanpa Barang Keluar)</label>
+          <label class="centang-ringan"><input type="checkbox" class="c-kosong"${st.kosong ? " checked" : ""}> Tampilkan juga barang tanpa mutasi</label>
+        </div>
+        <div class="baris-alat">
+          <button class="tombol utama" data-cetak>🖨 Cetak</button>
+          <button class="tombol" data-excel>⤓ Ekspor Excel</button>
+          <span class="kecil">${adaKeluar ? "Pemakaian diambil dari Barang Keluar." : "Barang Keluar belum diisi — sementara pemakaian dianggap sama dengan saldo + pembelian (sisa 0). Isi Barang Keluar agar saldo terbawa ke bulan berikutnya."}</span>
+        </div>
+      </div>
+      <div class="wadah-cetak"></div>`;
+    const ikat = (sel, kunci, ambil) => (el.querySelector(sel).onchange = (e) => { st[kunci] = ambil(e.target); gambar(); });
+    ikat(".c-jenis", "jenis", (x) => x.value);
+    ikat(".c-bulan", "bulan", (x) => Number(x.value));
+    ikat(".c-tw", "tw", (x) => Number(x.value));
+    ikat(".c-smt", "smt", (x) => Number(x.value));
+    ikat(".c-cakupan", "cakupan", (x) => x.value);
+    ikat(".c-sub", "sub", (x) => x.value);
+    ikat(".c-kendali", "kendali", (x) => x.value);
+    ikat(".c-habis", "habisPakai", (x) => x.checked);
+    ikat(".c-kosong", "kosong", (x) => x.checked);
+    el.querySelector("[data-cetak]").onclick = () => window.print();
+    el.querySelector("[data-excel]").onclick = () => keExcel().catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
+    if (st.sub !== "_semua" && st.sub !== "_tanpa" && !D.petaKeg[st.sub]) st.sub = "_semua";
+    gambar();
+  },
+});

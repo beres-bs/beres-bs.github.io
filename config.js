@@ -47,7 +47,8 @@ window.KONFIG = {
             "keluar",
             "persediaan-subkeg",   // barang persediaan per sub-kegiatan
             "rekap",
-            "cetak-persediaan",    // cetak Rincian & Rekap per bulan (format Permendagri 108/2016)
+            "laporan-persediaan",  // laporan per sub-kegiatan / rincian / rekap: bulanan, triwulan, semester, akhir tahun, s.d.; stock opname
+            "cetak-persediaan",    // cetak Rincian & Rekap per bulan (format lama: file REKAP PERSEDIAAN)
         ]},
         { judul: "KIR", ikon: "🚪", modul: [
             "kir",

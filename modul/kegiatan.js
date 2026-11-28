@@ -10,6 +10,8 @@
     { key: "nama", label: "Nama sub-kegiatan", tipe: "teks", wajib: true },
     { key: "singkatan", label: "Nama singkat", tipe: "teks", petunjuk: "Contoh: Logistik, Litbang, Dok PD (dipakai di pilihan & rekap)" },
     { key: "bidang", label: "Bidang", tipe: "pilih", pilihan: () => App.K.bidang || [], petunjuk: "Untuk pengelompokan laporan persediaan per sub-kegiatan" },
+    { key: "pptk", label: "PPTK", tipe: "pilih", sembunyiDiTabel: true, petunjuk: "Dicetak di Laporan Persediaan per sub-kegiatan (isi dulu di menu Penandatangan)",
+      pilihan: async () => (await App.db.semua("penandatangan").catch(() => [])).filter((p) => p.peran === "PPTK" && p.aktif !== "Tidak aktif").map((p) => ({ nilai: p.id, label: p.nama })) },
     { key: "kegiatan", label: "Kegiatan", tipe: "teks", sembunyiDiTabel: true },
     { key: "program", label: "Program", tipe: "teks", sembunyiDiTabel: true },
     { key: "sumberDana", label: "Sumber dana", tipe: "teks", sembunyiDiTabel: true },

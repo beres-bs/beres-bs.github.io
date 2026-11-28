@@ -17,12 +17,13 @@
   // Muat data tahun berjalan
   P.muat = async () => {
     const T = App.K.tahun;
-    const [barang, masuk, keluar, kegiatan] = await Promise.all([
-      App.db.semua("barang"), App.db.semua("masuk"), App.db.semua("keluar"), App.db.semua("kegiatan").catch(() => []),
+    const [barang, masuk, keluar, kegiatan, kontrak] = await Promise.all([
+      App.db.semua("barang"), App.db.semua("masuk"), App.db.semua("keluar"), App.db.semua("kegiatan").catch(() => []), App.db.semua("kontrak").catch(() => []),
     ]);
     const D = {
       tahun: T,
       barang: barang,
+      kontrak: kontrak,
       masuk: masuk.filter((r) => r.tahun == null || r.tahun == T),
       keluar: keluar.filter((r) => r.tahun == null || r.tahun == T),
       kegiatan: kegiatan.filter((k) => k.tahun == null || k.tahun == T),
@@ -100,6 +101,68 @@
       h.rincian.push({ bulan: Number(r.bulan), barang: b, jumlah: Number(r.jumlah) || 0, harga: Number(r.harga) || 0, nilai: nilai, sumber: r.sumber || "" });
     });
     return hasil;
+  };
+
+  /* Mutasi per lot (barang + harga + sub-kegiatan) untuk periode bulan [dari..sampai]
+     (bulanan, triwulan, semester, tahunan, s.d.). Saldo awal periode = semua mutasi sebelum bulan "dari".
+     Barang Keluar tanpa sub-kegiatan diambil dari stok sub-kegiatan yang masuk paling awal (FIFO).
+     beliKum = pembelian Januari s.d. akhir periode (untuk pengendalian kontrak/DPA). */
+  P.hitungPeriode = (D, dari, sampai, opsi) => {
+    const habis = !!(opsi && opsi.habisPakai);
+    const lot = {};
+    const ambil = (barangId, harga, sub) => {
+      const k = barangId + "|" + (Number(harga) || 0) + "|" + sub;
+      return lot[k] || (lot[k] = { kunci: k, barangId, barang: P.barangDari(D, barangId), harga: Number(harga) || 0, sub,
+        saldo: 0, awal: 0, beli: 0, pakai: 0, beliKum: 0, pertama: 99, ket: [] });
+    };
+    const subAda = (r) => !!(r.kegiatan && D.petaKeg[r.kegiatan]);
+    for (let m = 1; m <= sampai; m++) {
+      const dlm = m >= dari;
+      if (m === dari) Object.values(lot).forEach((l) => (l.awal = l.saldo));
+      D.masuk.forEach((r) => {
+        if ((Number(r.bulan) || 1) !== m) return;
+        const l = ambil(r.barang, r.harga, subAda(r) ? r.kegiatan : "_tanpa"), j = Number(r.jumlah) || 0;
+        l.pertama = Math.min(l.pertama, m);
+        l.saldo += j;
+        if (saldoAwalTahun(r)) { if (dlm) l.awal += j; }
+        else { l.beliKum += j; if (dlm) { l.beli += j; if (r.sumber && !l.ket.includes(r.sumber)) l.ket.push(r.sumber); } }
+      });
+      if (habis) {
+        Object.values(lot).forEach((l) => { if (dlm) l.pakai += l.saldo; l.saldo = 0; });
+        continue;
+      }
+      D.keluar.forEach((r) => {
+        if ((Number(r.bulan) || 1) !== m) return;
+        let j = Number(r.jumlah) || 0;
+        if (subAda(r)) { const l = ambil(r.barang, r.harga, r.kegiatan); l.saldo -= j; if (dlm) l.pakai += j; return; }
+        const awalan = r.barang + "|" + (Number(r.harga) || 0) + "|";
+        const calon = Object.values(lot).filter((l) => l.kunci.startsWith(awalan) && l.saldo > 0)
+          .sort((a, b) => a.pertama - b.pertama || (a.sub === "_tanpa" ? -1 : b.sub === "_tanpa" ? 1 : String(a.sub).localeCompare(String(b.sub))));
+        for (const l of calon) {
+          if (j <= 0) break;
+          const x = Math.min(j, l.saldo);
+          l.saldo -= x; if (dlm) l.pakai += x; j -= x;
+        }
+        if (j > 0) { const l = calon[0] || ambil(r.barang, r.harga, "_tanpa"); l.saldo -= j; if (dlm) l.pakai += j; }   // melebihi stok: tetap dicatat (sisa minus)
+      });
+    }
+    return Object.values(lot).map((l) => Object.assign(l, { sisa: l.awal + l.beli - l.pakai }));
+  };
+
+  // Target volume & harga barang dari DPA atau Kontrak (Master Barang) untuk satu sub-kegiatan (subId) atau semua (null)
+  P.targetBarang = (D, b, subId, sumber) => {
+    const T = String(D.tahun);
+    let e = [];
+    if (sumber === "dpa") {
+      const kode = subId ? (D.petaKeg[subId] || {}).kode : null;
+      e = Object.entries(b.dpa || {}).filter(([k]) => { const [t, s] = k.split("|"); return t === T && (!subId || s === kode); }).map(([, v]) => v);
+    } else if (sumber === "kontrak") {
+      const petaK = D._petaKontrak || (D._petaKontrak = Object.fromEntries((D.kontrak || []).map((k) => [k.id, k])));
+      e = Object.entries(b.kontrak || {}).filter(([k]) => { const [t, id] = k.split("|"); return t === T && (!subId || (petaK[id] || {}).kegiatan === subId); }).map(([, v]) => v);
+    }
+    if (!e.length) return null;
+    const v = e.reduce((s, x) => s + (Number(x.v) || 0), 0);
+    return { v, h: v ? e.reduce((s, x) => s + (Number(x.h) || 0) * (Number(x.v) || 0), 0) / v : Number(e[0].h) || 0 };
   };
 
   // Format angka untuk cetak: 0 → "-"
