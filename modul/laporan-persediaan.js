@@ -66,6 +66,15 @@ App.daftarModul({
         if ((l.awal || l.beli || l.pakai || l.sisa) && !x.subs.includes(l.sub)) x.subs.push(l.sub);
       });
       let rows = Object.values(peta);
+      // per sub-kegiatan: barang dari DPA / kontrak sub-kegiatan itu SELALU tampil (nilai 0 bila belum ada Barang Masuk),
+      // supaya laporan tetap bisa dicetak walau pengendalian tidak ditampilkan
+      if (subId) {
+        D.barang.forEach((b) => {
+          if (rows.some((r) => r.barangId === b.id)) return;
+          const t = P.targetBarang(D, b, subId, "kontrak", BATAS) || P.targetBarang(D, b, subId, "dpa", BATAS);
+          if (t && t.v) rows.push({ barangId: b.id, barang: b, harga: Math.round(t.h * 100) / 100, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [], subs: [], target: true });
+        });
+      }
       if (kendali) {
         const target = {};
         D.barang.forEach((b) => { const t = subId ? P.targetBarang(D, b, subId, kendali, BATAS) : targetCakupan(b, kendali); if (t && t.v) target[b.id] = t; });
@@ -77,7 +86,7 @@ App.daftarModul({
           milik[0].kendali = { v: t.v, dibeli, sisa: t.v - dibeli, h: t.h };
         });
       }
-      if (!st.kosong) rows = rows.filter((r) => r.awal || r.beli || r.pakai || r.sisa || r.kendali);
+      if (!st.kosong) rows = rows.filter((r) => r.awal || r.beli || r.pakai || r.sisa || r.kendali || r.target);
       const urut = P.urutKelompok();
       const grup = {};
       rows.forEach((r) => (grup[r.barang.kelompok || "-"] = grup[r.barang.kelompok || "-"] || []).push(r));
@@ -141,6 +150,7 @@ App.daftarModul({
           <tr class="ctk-nomor"><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7=5×6</th><th>8</th><th>9=5×8</th><th>10</th><th>11=5×10</th><th>12=6+8−10</th><th>13=5×12</th><th>14</th>
             ${kendali ? "<th>15</th><th>16</th><th>17=15−16</th><th>18=5×17</th>" : ""}</tr>
         </thead><tbody>${tb}</tbody></table>
+        ${subId && semua.length && !semua.some((r) => r.awal || r.beli || r.pakai || r.sisa) && !nihilBln.length ? `<div class="pita tak-cetak">⚠ Barang Masuk / Keluar sub-kegiatan ini belum diinput untuk periode ini — barang dari DPA / kontrak ditampilkan dengan nilai 0. Input di <a href="#/input-persediaan">Persediaan → Input per Sub-Kegiatan</a> (tombol “Barang kontrak → Barang Masuk”), atau nyatakan Nihil.</div>` : ""}
         ${nihilBln.length ? `<div class="ctk-catatan"><b>Keterangan NIHIL:</b> tidak ada barang masuk dan barang keluar pada bulan ${nihilBln.map((x) => BLN[x - 1]).join(", ")} ${T}.</div>` : ""}
         <div class="ctk-catatan">Harga satuan = harga perolehan termasuk PPN. Masuk dicatat menurut tanggal barang diterima (BAST). ${kendali ? `Kolom 15–18 adalah pengendalian ${kN} (bukan bagian laporan persediaan): volume ${kN} yang berlaku per ${p.tglAkhir}${kendali === "kontrak" ? " (kontrak/adendum bertanggal sesudahnya belum dihitung)" : " (DPA Perubahan dipakai setelah tanggal pengesahannya)"}; "dibeli s.d. periode" = pembelian Januari s.d. akhir periode.` : ""}</div>
         ${kaki(p, pptk)}</section>`;
@@ -247,7 +257,8 @@ App.daftarModul({
       const subIds = () => {
         if (st.sub !== "_semua") return [st.sub];
         const ada = new Set(lots.filter((l) => l.awal || l.beli || l.pakai || l.sisa).map((l) => l.sub));
-        const ids = subCakupan().map((k) => k.id).filter((id) => ada.has(id) || (st.kendali && D.barang.some((b) => P.targetBarang(D, b, id, st.kendali, BATAS))));
+        // sub-kegiatan dengan mutasi persediaan, ATAU yang sudah punya barang DPA / kontrak (walau Barang Masuk belum diinput)
+        const ids = subCakupan().map((k) => k.id).filter((id) => ada.has(id) || D.barang.some((b) => P.targetBarang(D, b, id, "kontrak", BATAS) || P.targetBarang(D, b, id, "dpa", BATAS)));
         return ids.concat(ada.has("_tanpa") ? ["_tanpa"] : []);
       };
       if (st.cakupan === "sub") {
