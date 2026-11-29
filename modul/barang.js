@@ -112,12 +112,12 @@
     const buangEntri = (b) => {
       const d = Object.assign({}, b);
       if (opsi.jenis === "dpa") d.dpa = Object.fromEntries(Object.entries(b.dpa || {}).filter(([k, e]) => !kunciUsang(k, e)));
-      if (opsi.jenis === "kontrak") d.kontrak = Object.fromEntries(Object.entries(b.kontrak || {}).filter(([k]) => k.split("|")[0] !== T()));
+      if (opsi.jenis === "kontrak") d.kontrak = Object.fromEntries(Object.entries(b.kontrak || {}).filter(([k]) => k.split("|")[0] !== T() || /^man:/.test(k.split("|")[1] || "")));
       return d;
     };
     const usang = ada.filter((b) => !namaCalon.has(norm(b.nama)) && (opsi.jenis === "dpa"
       ? Object.entries(b.dpa || {}).some(([k, e]) => kunciUsang(k, e))
-      : opsi.jenis === "kontrak" && Object.keys(b.kontrak || {}).some((k) => k.split("|")[0] === T())));
+      : opsi.jenis === "kontrak" && Object.keys(b.kontrak || {}).some((k) => k.split("|")[0] === T() && !/^man:/.test(k.split("|")[1] || ""))));
     const kosongSemua = (d) => !Object.keys(d.dpa || {}).length && !Object.keys(d.kontrak || {}).length;
     const bisaDihapus = usang.filter((b) => b._sumber && !terpakai.has(b.id) && kosongSemua(buangEntri(b)));
     const ringkasEntri = (e) => { if (!e.length) return null; const v = e.reduce((s, x) => s + (Number(x.v) || 0), 0); return { v, h: v ? e.reduce((s, x) => s + (x.h || 0) * (Number(x.v) || 0), 0) / v : e[0].h }; };
@@ -170,7 +170,7 @@
           Object.entries(c.dpa).forEach(([k, e]) => gabungEntri(doc.dpa, k, Object.assign({}, e, { f: "_" + e.f })));   // file baru menimpa simpanan lama
           if (opsi.jenis === "kontrak") {
             // kontrak TA ini dibangun ulang dari data Kontrak saat ini
-            doc.kontrak = Object.fromEntries(Object.entries(doc.kontrak || {}).filter(([k]) => k.split("|")[0] !== T()));
+            doc.kontrak = Object.fromEntries(Object.entries(doc.kontrak || {}).filter(([k]) => k.split("|")[0] !== T() || /^man:/.test(k.split("|")[1] || "")));   // isian manual dipertahankan
             Object.assign(doc.kontrak, c.kontrak);
           }
         };

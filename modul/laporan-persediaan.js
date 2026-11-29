@@ -15,6 +15,7 @@ App.daftarModul({
     const D = await P.muat();
     const pj = await P.pejabat();
     const ttdSemua = await App.db.semua("penandatangan").catch(() => []);
+    const NIHIL = await App.db.semua("nihil").catch(() => []);   // bulan yang dinyatakan nihil per sub-kegiatan (menu Input per Sub-Kegiatan)
     const petaTtd = Object.fromEntries(ttdSemua.map((p) => [p.id, p]));
     const T = D.tahun, BLN = App.BULAN, n = P.n, rek = K.rekeningKelompok || {};
     const adaKeluar = D.keluar.length > 0;
@@ -128,7 +129,8 @@ App.daftarModul({
         tb += `<tr class="ctk-tebal"><td></td><td colspan="4">Jumlah ${App.esc(g.kelompok)}</td><td></td><td class="angka">${n(jml(g.rows, "awal"))}</td><td></td><td class="angka">${n(jml(g.rows, "beli"))}</td>
           <td></td><td class="angka">${n(jml(g.rows, "pakai"))}</td><td></td><td class="angka">${n(jml(g.rows, "sisa"))}</td><td></td>${kendali ? `<td></td><td></td><td></td><td class="angka">${n(jmlSisaK(g.rows))}</td>` : ""}</tr>`;
       });
-      if (!grup.length) tb = `<tr><td colspan="${nKol}" class="kosong">Tidak ada persediaan pada periode ini.</td></tr>`;
+      const nihilBln = subId ? [...new Set(NIHIL.filter((x) => x.kegiatan === subId && (x.tahun == null || x.tahun == T) && Number(x.bulan) >= p.dari && Number(x.bulan) <= p.sampai).map((x) => Number(x.bulan)))].sort((a, b) => a - b) : [];
+      if (!grup.length) tb = `<tr><td colspan="${nKol}" class="kosong">${nihilBln.length ? "<b>NIHIL</b> — tidak ada saldo, barang masuk maupun barang keluar pada periode ini." : "Tidak ada persediaan pada periode ini."}</td></tr>`;
       tb += `<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="4" class="tengah">JUMLAH</td><td></td><td class="angka">${n(jml(semua, "awal"))}</td><td></td><td class="angka">${n(jml(semua, "beli"))}</td>
         <td></td><td class="angka">${n(jml(semua, "pakai"))}</td><td></td><td class="angka">${n(jml(semua, "sisa"))}</td><td></td>${kendali ? `<td></td><td></td><td></td><td class="angka">${n(jmlSisaK(semua))}</td>` : ""}</tr>`;
       const kN = kendali === "dpa" ? "DPA" : "Kontrak";
@@ -143,6 +145,7 @@ App.daftarModul({
           <tr class="ctk-nomor"><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7=5×6</th><th>8</th><th>9=5×8</th><th>10</th><th>11=5×10</th><th>12=6+8−10</th><th>13=5×12</th><th>14</th>
             ${kendali ? "<th>15</th><th>16</th><th>17=15−16</th><th>18=5×17</th>" : ""}</tr>
         </thead><tbody>${tb}</tbody></table>
+        ${nihilBln.length ? `<div class="ctk-catatan"><b>Keterangan NIHIL:</b> tidak ada barang masuk dan barang keluar pada bulan ${nihilBln.map((x) => BLN[x - 1]).join(", ")} ${T}.</div>` : ""}
         <div class="ctk-catatan">Harga satuan = harga perolehan termasuk PPN. Masuk dicatat menurut tanggal barang diterima (BAST). ${kendali ? `Kolom 15–18 adalah pengendalian ${kN} (bukan bagian laporan persediaan): volume ${kN} yang berlaku per ${p.tglAkhir}${kendali === "kontrak" ? " (kontrak/adendum bertanggal sesudahnya belum dihitung)" : " (DPA Perubahan dipakai setelah tanggal pengesahannya)"}; "dibeli s.d. periode" = pembelian Januari s.d. akhir periode.` : ""}</div>
         ${kaki(p, pptk)}</section>`;
     }

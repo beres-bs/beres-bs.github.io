@@ -142,7 +142,8 @@
     Object.entries(peta || {}).forEach(([k, e]) => {
       const [t, id] = k.split("|");
       if (t !== String(tahun) || !e) return;
-      const c = (petaKontrak || {})[id];
+      // "man:<idSubKegiatan>" = volume kontrak yang diisi manual di menu Input per Sub-Kegiatan
+      const c = /^man:/.test(id) ? { kegiatan: id.slice(4) } : (petaKontrak || {})[id];
       if (batas && c && c.tglSp && c.tglSp > batas) return;   // kontrak belum ada pada periode ini
       const sblmAdendum = batas && c && c.tglAdendum && c.tglAdendum > batas && e.va != null;
       hasil.push(Object.assign({}, e, { id, kegiatan: c ? c.kegiatan : "", v: sblmAdendum ? e.va : e.v }));

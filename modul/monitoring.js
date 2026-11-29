@@ -14,6 +14,7 @@ App.daftarModul({
     await App.muatSkrip("inti/persediaan.js");
     const P = App.Persediaan, K = App.K;
     const D = await P.muat();
+    const NIHIL = (await App.db.semua("nihil").catch(() => [])).filter((x) => x.tahun == null || x.tahun == D.tahun);
     const T = D.tahun, BLN = App.BULAN, n = P.n;
     const kini = new Date();
     const st = { bulan: T == kini.getFullYear() ? kini.getMonth() + 1 : T < kini.getFullYear() ? 12 : 1, semua: false, masalah: false };
@@ -48,7 +49,10 @@ App.daftarModul({
         });
         const target = tgtKontrak || tgtDpa;
         const persen = target ? Math.min(999, (beliN / target) * 100) : null;
-        const akhir = waktuTerakhir(kontrak.concat(D.masuk.filter((r) => r.kegiatan === k.id), D.keluar.filter((r) => r.kegiatan === k.id)));
+        const akhir = waktuTerakhir(kontrak.concat(D.masuk.filter((r) => r.kegiatan === k.id), D.keluar.filter((r) => r.kegiatan === k.id), NIHIL.filter((x) => x.kegiatan === k.id)));
+        // laporan bulan m: ada transaksi / dinyatakan nihil / belum
+        const transBln = D.masuk.some((r) => r.kegiatan === k.id && r.jenis !== "Saldo awal" && Number(r.bulan) === m) || D.keluar.some((r) => r.kegiatan === k.id && Number(r.bulan) === m);
+        const lapor = transBln ? "ada" : NIHIL.some((x) => x.kegiatan === k.id && Number(x.bulan) === m) ? "nihil" : "belum";
         let s, ket = "";
         if (!kontrak.length && !nDpa && !nMasuk) s = "abu";
         else if (kontrak.length && !nMasuk) s = "merah";
@@ -58,7 +62,7 @@ App.daftarModul({
         else if (!kontrak.length && !nMasuk) s = "kuning";
         else s = "hijau";
         return { k, bidang: App.bidangSubKeg(k), kontrak, nilaiKontrak: kontrak.reduce((t, c) => t + (Number(c.nilai) || 0), 0), tanpaRincian,
-          nMasuk, beliN, nKeluar, pakaiN, target, tgtKontrak, tgtDpa, persen, akhir, s, ket: ket || STATUS[s].teks };
+          nMasuk, beliN, nKeluar, pakaiN, target, tgtKontrak, tgtDpa, persen, akhir, s, lapor, ket: ket || STATUS[s].teks };
       });
     }
 
@@ -76,7 +80,8 @@ App.daftarModul({
         const c = (x) => ds.filter((d) => d.s === x).length;
         const akhir = waktuTerakhir(ds.map((d) => d.akhir).filter(Boolean));
         const belum = c("merah") > 0, kurang = c("oranye") > 0;
-        rB += `<tr class="${belum ? "baris-merah" : ""}"><td>${App.esc(b)}</td><td class="angka">${ds.length}</td><td class="angka">${c("merah") || "-"}</td><td class="angka">${c("oranye") || "-"}</td>
+        const belumLapor = ds.filter((d) => d.lapor === "belum").length;
+        rB += `<tr class="${belum ? "baris-merah" : ""}"><td>${App.esc(b)}</td><td class="angka">${ds.length}</td><td class="angka">${belumLapor ? `<b>${belumLapor}</b>` : "-"}</td><td class="angka">${c("merah") || "-"}</td><td class="angka">${c("oranye") || "-"}</td>
           <td class="angka">${c("kuning") || "-"}</td><td class="angka">${c("hijau") || "-"}</td><td class="angka">${n(ds.reduce((s, d) => s + d.beliN, 0))}</td>
           <td class="kecil">${akhir ? App.esc(App.waktu(akhir._waktu) + " · " + (akhir._oleh || "")) : "<i>belum pernah</i>"}</td>
           <td><b>${belum ? "🔴 Belum mengerjakan" : kurang ? "🟠 Belum lengkap" : c("hijau") ? "🟢 Sudah" : "🟡 Belum ada pembelian"}</b></td></tr>`;
@@ -86,7 +91,7 @@ App.daftarModul({
       urutB.forEach((b) => {
         const ds = tampil.filter((d) => d.bidang === b).sort((x, y) => STATUS[x.s].urut - STATUS[y.s].urut || String(x.k.kode).localeCompare(String(y.k.kode), "id", { numeric: true }));
         if (!ds.length) return;
-        rS += `<tr class="ctk-tebal"><td colspan="9">${App.esc(b)}</td></tr>`;
+        rS += `<tr class="ctk-tebal"><td colspan="10">${App.esc(b)}</td></tr>`;
         ds.forEach((d) => {
           rS += `<tr><td class="kecil">${App.esc(d.k.kode || "")}<br>${App.esc(d.k.nama || "")}</td>
             <td class="angka">${d.kontrak.length || "-"}${d.kontrak.length ? `<div class="kecil">Rp ${App.rp(d.nilaiKontrak)}</div>` : ""}</td>
@@ -95,6 +100,7 @@ App.daftarModul({
             <td class="angka">${d.nKeluar || (d.pakaiN ? "FIFO" : "-")}${d.pakaiN ? `<div class="kecil">Rp ${App.rp(d.pakaiN)}</div>` : ""}</td>
             <td class="angka">${d.persen == null ? "-" : Math.round(d.persen) + "%"}<div class="kecil">${d.tgtKontrak ? "dari kontrak" : d.tgtDpa ? "dari DPA" : ""}</div></td>
             <td class="kecil">${d.akhir ? App.esc(App.waktu(d.akhir._waktu)) + "<br>" + App.esc(d.akhir._oleh || "") : "<i>belum pernah</i>"}</td>
+            <td class="kecil">${d.lapor === "ada" ? "✅ ada transaksi" : d.lapor === "nihil" ? "∅ nihil" : "⏳ belum"}</td>
             <td>${STATUS[d.s].ikon}</td><td class="kecil">${App.esc(d.ket)}</td></tr>`;
         });
       });
@@ -105,12 +111,12 @@ App.daftarModul({
         <section class="lembar-cetak" data-nama="Monitoring">
           <div class="ctk-judul">MONITORING INPUT PERSEDIAAN PER BIDANG<br>S.D. ${App.esc(BLN[m - 1].toUpperCase())} ${T}</div>
           <p class="kecil"><b>A. Ringkasan per bidang</b> (sub-kegiatan yang punya barang persediaan di DPA, kontrak, atau pembelian)</p>
-          <table class="ctk-tabel"><thead><tr><th>Bidang</th><th>Sub-kegiatan</th><th>🔴 Belum</th><th>🟠 Kurang</th><th>🟡 Belum beli</th><th>🟢 Sudah</th><th>Barang Masuk s.d. ${App.esc(BLN[m - 1])} (Rp)</th><th>Terakhir diinput</th><th>Status bidang</th></tr></thead>
-            <tbody>${rB || '<tr><td colspan="9" class="kosong">Belum ada sub-kegiatan dengan barang persediaan. Isi Master Barang dari DPA terlebih dahulu.</td></tr>'}</tbody></table>
+          <table class="ctk-tabel"><thead><tr><th>Bidang</th><th>Sub-kegiatan</th><th>⏳ Belum lapor ${App.esc(BLN[m - 1])}</th><th>🔴 Belum</th><th>🟠 Kurang</th><th>🟡 Belum beli</th><th>🟢 Sudah</th><th>Barang Masuk s.d. ${App.esc(BLN[m - 1])} (Rp)</th><th>Terakhir diinput</th><th>Status bidang</th></tr></thead>
+            <tbody>${rB || '<tr><td colspan="10" class="kosong">Belum ada sub-kegiatan dengan barang persediaan. Isi Master Barang dari DPA terlebih dahulu.</td></tr>'}</tbody></table>
           <p class="kecil" style="margin-top:12px"><b>B. Rincian per sub-kegiatan</b>${st.masalah ? " — hanya yang 🔴 / 🟠" : ""}</p>
-          <table class="ctk-tabel"><thead><tr><th>Sub-kegiatan</th><th>Kontrak</th><th>Rincian kontrak</th><th>Barang Masuk</th><th>Pemakaian</th><th>Realisasi</th><th>Terakhir diinput</th><th></th><th>Keterangan</th></tr></thead>
-            <tbody>${rS || '<tr><td colspan="9" class="kosong">Tidak ada data sesuai saringan.</td></tr>'}</tbody></table>
-          <div class="ctk-catatan">🔴 kontrak (bertanggal s.d. akhir bulan) sudah ada tetapi Barang Masuk belum diinput · 🟠 rincian kontrak kosong / Barang Masuk belum sesuai nilai kontrak${adaKeluar ? " / pemakaian belum diinput" : ""} · 🟡 ada barang persediaan di DPA tetapi belum ada kontrak/pembelian · 🟢 sudah diinput. Realisasi = nilai Barang Masuk Jan s.d. bulan ini dibanding nilai kontrak (atau DPA bila belum ada kontrak).</div>
+          <table class="ctk-tabel"><thead><tr><th>Sub-kegiatan</th><th>Kontrak</th><th>Rincian kontrak</th><th>Barang Masuk</th><th>Pemakaian</th><th>Realisasi</th><th>Terakhir diinput</th><th>Lapor ${App.esc(BLN[m - 1])}</th><th></th><th>Keterangan</th></tr></thead>
+            <tbody>${rS || '<tr><td colspan="10" class="kosong">Tidak ada data sesuai saringan.</td></tr>'}</tbody></table>
+          <div class="ctk-catatan">🔴 kontrak (bertanggal s.d. akhir bulan) sudah ada tetapi Barang Masuk belum diinput · 🟠 rincian kontrak kosong / Barang Masuk belum sesuai nilai kontrak${adaKeluar ? " / pemakaian belum diinput" : ""} · 🟡 ada barang persediaan di DPA tetapi belum ada kontrak/pembelian · 🟢 sudah diinput. Lapor bulan: ✅ ada barang masuk/keluar · ∅ dinyatakan nihil (menu Input per Sub-Kegiatan) · ⏳ belum ada transaksi maupun pernyataan nihil. Realisasi = nilai Barang Masuk Jan s.d. bulan ini dibanding nilai kontrak (atau DPA bila belum ada kontrak).</div>
         </section>`;
       document.getElementById("kop-cetak").innerHTML = "";
     }

@@ -45,6 +45,7 @@ window.KONFIG = {
             "barang",
             "masuk",
             "keluar",
+            "input-persediaan",    // satu layar per sub-kegiatan: target DPA/kontrak, saldo awal, masuk & keluar
             "persediaan-subkeg",   // barang persediaan per sub-kegiatan
             "rekap",
             "laporan-persediaan",  // laporan per sub-kegiatan / rincian / rekap: bulanan, triwulan, semester, akhir tahun, s.d.; stock opname
