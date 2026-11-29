@@ -287,8 +287,12 @@ App.daftarModul({
       const s = st.sub;
       const ks = D.kontrak.filter((c) => c.kegiatan === s && (c.rincian || []).length);
       if (!ks.length) return App.toast("Belum ada kontrak dengan rincian barang untuk sub-kegiatan ini.", 6000);
-      const petaNama = new Map();   // nama barang + nama lain (alias) di SP/DPA
-      D.barang.forEach((b) => { petaNama.set(norm(b.nama), b); (b.alias || []).forEach((a) => { if (!petaNama.has(norm(a))) petaNama.set(norm(a), b); }); });
+      // nama barang + nama lain (alias) → daftar barang; bila nama sama ada di beberapa kelompok, pilih yang ada di DPA sub-kegiatan ini
+      const varian = new Map();
+      const tambahVar = (k, b) => { const a = varian.get(k) || []; if (!a.includes(b)) a.push(b); varian.set(k, a); };
+      D.barang.forEach((b) => { tambahVar(norm(b.nama), b); (b.alias || []).forEach((a) => tambahVar(norm(a), b)); });
+      const kodeSub = (D.petaKeg[s] || {}).kode || "";
+      const petaNama = { get: (k) => { const vs = varian.get(k) || []; return vs.find((b) => Object.keys(b.dpa || {}).some((x) => x.split("|")[1] === kodeSub)) || vs[0] || null; } };
       const bulanDari = (c) => Number(String(c.tglBast || c.tglSp || "").slice(5, 7)) || Number(st.bulan);
       const baris = [];
       ks.forEach((c) => (c.rincian || []).forEach((x, i) => {
@@ -308,7 +312,7 @@ App.daftarModul({
           <div class="tabel-bungkus"><table class="edit-item"><thead><tr><th></th><th>Kontrak</th><th>Barang di SP</th><th>Barang (Master)</th><th class="angka">Jumlah</th><th class="angka">Harga + PPN</th><th>Bulan diterima</th><th>Status</th></tr></thead><tbody>
           ${baris.map((r, i) => `<tr data-i="${i}"><td class="tengah"><input type="checkbox" data-pakai${r.b ? (r.ada ? "" : " checked") : " disabled"}></td>
             <td class="kecil">${App.esc(r.c.noSp || r.c.paket || "")}<br>${App.esc(r.c.tglBast || r.c.tglSp || "")}</td><td class="kecil">${App.esc(r.x.nama)}</td>
-            <td class="kecil">${r.b ? App.esc(r.b.nama) : '<span style="color:var(--bahaya)">belum ada di Master Barang</span>'}</td>
+            <td class="kecil">${r.b ? App.esc(r.b.nama) + "<br><i>" + App.esc(r.b.kelompok || "") + "</i>" : '<span style="color:var(--bahaya)">belum ada di Master Barang</span>'}</td>
             <td class="angka">${App.rp(r.x.jumlah || 0)}</td><td class="angka">${App.rp(r.h)}</td>
             <td><select data-bulan${r.b ? "" : " disabled"}>${opsiBulan(r.ada ? r.ada.bulan : r.bulan)}</select></td>
             <td class="kecil">${r.ada ? "✅ sudah dimasukkan (" + App.esc(BLN[(r.ada.bulan || 1) - 1]) + ") — centang untuk memperbarui" : r.b ? "baru" : ""}</td></tr>`).join("")}

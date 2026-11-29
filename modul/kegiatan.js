@@ -101,7 +101,7 @@
           const T = App.K.tahun;
           const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
           let html = "";
-          if (ctx.bisaTulis && App.imporBMD) html += '<button class="tombol utama" type="button" data-pagu-pdf>⤒ Ambil pagu dari PDF DPA</button><input type="file" accept=".pdf" data-pagu-file hidden> ';
+          if (ctx.bisaTulis && App.imporBMD) html += '<button class="tombol utama" type="button" data-pagu-pdf title="PDF Rekap Belanja DPA / DPA Perubahan, atau PDF / Excel Rincian Belanja per sub-kegiatan — boleh banyak file; unggah ulang = memperbarui">⤒ Ambil pagu dari DPA (PDF / Excel)</button><input type="file" accept=".pdf,.xlsx,.xls" multiple data-pagu-file hidden> ';
           let kurang = [], lalu = [];
           if (ctx.bisaTulis) {
             // 1) katalog sub-kegiatan DPA yang ditanam di aplikasi (kode & nama, tanpa pagu)
@@ -121,42 +121,76 @@
           bilah.innerHTML = html;
           const selesai = async (pesan) => { App.db.lupakan("kegiatan"); App.toast(pesan, 5000); App.segarkan(); };
 
-          // Ambil pagu langsung dari PDF Rekap Belanja DPA / DPA Perubahan (SIPD)
+          // Ambil pagu dari DPA / DPA Perubahan (SIPD): PDF Rekap Belanja, atau PDF / Excel Rincian Belanja per sub-kegiatan — boleh banyak file
           const tPdf = bilah.querySelector("[data-pagu-pdf]"), fPdf = bilah.querySelector("[data-pagu-file]");
           if (tPdf) {
             tPdf.onclick = () => fPdf.click();
-            fPdf.onchange = async () => {
-              const f = fPdf.files[0];
-              fPdf.value = "";
-              if (!f) return;
+            const prosesRekap = async (f, buf) => {
               const I = App.imporBMD;
+              const H = await I.bacaDpa(buf, f.name);
+              const R = await I.rencanakanDpa(H);
+              const P = H.jenis === "DPA Perubahan";
+              const sM = H.sub.reduce((t, s) => t + (s.paguMurni || 0), 0), sP = H.sub.reduce((t, s) => t + (s.paguPerubahan || 0), 0);
+              const tp = H.totalProgram || [];
+              const cek = (a, b) => (b == null ? "" : Math.abs(a - b) < 1 ? " ✓ cocok dengan total program" : " ⚠ BEDA dengan total program (" + App.rp(b) + ")");
+              const baru = R.baris.filter((b) => b._status === "Baru").length;
+              const pesan = f.name + "\n" + H.jenis + (H.nomor ? " (" + H.nomor + ")" : "") + " — Tahun " + R.tahun +
+                (R.tahun != T ? "\n⚠ Tahun dokumen berbeda dengan tahun yang sedang dibuka (" + T + "); data masuk ke TA " + R.tahun + "." : "") +
+                "\n\n" + H.sub.length + " sub-kegiatan (" + (R.baris.length - baru) + " diperbarui, " + baru + " baru)" +
+                "\n" + (P ? "Pagu sebelum perubahan: Rp " : "Pagu DPA: Rp ") + App.rp(sM) + cek(sM, tp[0]) +
+                (P ? "\nPagu setelah perubahan: Rp " + App.rp(sP) + cek(sP, tp[1]) : "") +
+                (H.peringatan.length ? "\n\nPerlu dicek: " + H.peringatan.join("; ") : "") +
+                (R.hapus.length ? "\n\n🗑 " + R.hapus.length + " sub-kegiatan impor lama yang tidak ada di dokumen ini akan dihapus." : "") +
+                (R.tertahan.length ? "\n⚠ " + R.tertahan.length + " sub-kegiatan lama tidak ada di dokumen ini tetapi tetap disimpan (sudah dipakai di Barang Masuk/Kontrak)." : "") +
+                "\n\nTerapkan pagu ini ke Sub-Kegiatan?";
+              if (!confirm(pesan)) return "Dibatalkan: " + f.name;
+              const data = await I.terapkanDpa(H, R);
+              return "✅ Pagu " + H.jenis + " diterapkan ke " + data.length + " sub-kegiatan.";
+            };
+            fPdf.onchange = async () => {
+              const files = [...fPdf.files].filter((f) => /\.(pdf|xlsx?)$/i.test(f.name) && !/^~\$/.test(f.name));
+              fPdf.value = "";
+              if (!files.length) return;
               tPdf.disabled = true;
-              App.toast("Membaca " + f.name + "…", 15000);
+              const hasil = [], rinci = [], gagal = [];
               try {
-                const buf = await f.arrayBuffer();
-                if ((await I.jenisPdf(buf)) !== "dpa") {
-                  App.toast("File ini bukan PDF Rekap Belanja DPA / DPA Perubahan dari SIPD. Pilih file “rekap belanja” (bukan hasil scan).", 8000);
-                  return;
+                let ke = 0;
+                for (const f of files) {
+                  App.toast(`Membaca ${++ke}/${files.length}: ${f.name}…`, 60000);
+                  try {
+                    if (/\.pdf$/i.test(f.name)) {
+                      const buf = await f.arrayBuffer();
+                      if ((await App.imporBMD.jenisPdf(buf)) === "dpa") { hasil.push(await prosesRekap(f, buf)); continue; }
+                    }
+                    if (App.bacaDpaRincian) {
+                      const H = await App.bacaDpaRincian(f);
+                      if (H.subKode && H.alokasi != null) { rinci.push(H); continue; }
+                    }
+                    gagal.push(f.name);
+                  } catch (x) { gagal.push(f.name + (/^Bukan/.test(x.message) ? "" : " (" + x.message + ")")); }
                 }
-                const H = await I.bacaDpa(buf, f.name);
-                const R = await I.rencanakanDpa(H);
-                const P = H.jenis === "DPA Perubahan";
-                const sM = H.sub.reduce((t, s) => t + (s.paguMurni || 0), 0), sP = H.sub.reduce((t, s) => t + (s.paguPerubahan || 0), 0);
-                const tp = H.totalProgram || [];
-                const cek = (a, b) => (b == null ? "" : Math.abs(a - b) < 1 ? " ✓ cocok dengan total program" : " ⚠ BEDA dengan total program (" + App.rp(b) + ")");
-                const baru = R.baris.filter((b) => b._status === "Baru").length;
-                const pesan = H.jenis + (H.nomor ? " (" + H.nomor + ")" : "") + " — Tahun " + R.tahun +
-                  (R.tahun != T ? "\n⚠ Tahun dokumen berbeda dengan tahun yang sedang dibuka (" + T + "); data masuk ke TA " + R.tahun + "." : "") +
-                  "\n\n" + H.sub.length + " sub-kegiatan (" + (R.baris.length - baru) + " diperbarui, " + baru + " baru)" +
-                  "\n" + (P ? "Pagu sebelum perubahan: Rp " : "Pagu DPA: Rp ") + App.rp(sM) + cek(sM, tp[0]) +
-                  (P ? "\nPagu setelah perubahan: Rp " + App.rp(sP) + cek(sP, tp[1]) : "") +
-                  (H.peringatan.length ? "\n\nPerlu dicek: " + H.peringatan.join("; ") : "") +
-                  (R.hapus.length ? "\n\n🗑 " + R.hapus.length + " sub-kegiatan impor lama yang tidak ada di dokumen ini akan dihapus." : "") +
-                  (R.tertahan.length ? "\n⚠ " + R.tertahan.length + " sub-kegiatan lama tidak ada di dokumen ini tetapi tetap disimpan (sudah dipakai di Barang Masuk/Kontrak)." : "") +
-                  "\n\nTerapkan pagu ini ke Sub-Kegiatan?";
-                if (!confirm(pesan)) { App.toast("Dibatalkan."); return; }
-                const data = await I.terapkanDpa(H, R);
-                await selesai("✅ Pagu " + H.jenis + " diterapkan ke " + data.length + " sub-kegiatan.");
+                // DPA Rincian per sub-kegiatan: pagu dari "Alokasi Tahun" (murni → Pagu DPA, Perubahan → Pagu Perubahan)
+                if (rinci.length) {
+                  const per = {};
+                  rinci.forEach((H) => { const x = (per[H.subKode] = per[H.subKode] || { kode: H.subKode, nama: H.subNama }); if (H.perubahan) x.paguPerubahan = H.alokasi; else x.paguMurni = H.alokasi; });
+                  const daftar = Object.values(per).sort((a, b) => a.kode.localeCompare(b.kode, "id", { numeric: true }));
+                  const ada = await App.db.semua("kegiatan");
+                  const baris = daftar.map((s) => Object.assign(s, { lama: ada.find((k) => k.kode === s.kode) || null }));
+                  const teks = baris.slice(0, 15).map((s) => `${s.lama ? "↻" : "＋"} ${s.kode} ${s.nama}: ${s.paguMurni != null ? "DPA Rp " + App.rp(s.paguMurni) : ""}${s.paguPerubahan != null ? " Perubahan Rp " + App.rp(s.paguPerubahan) : ""}`).join("\n");
+                  if (confirm(`Pagu dari ${rinci.length} file DPA Rincian Belanja — ${baris.length} sub-kegiatan (${baris.filter((s) => s.lama).length} diperbarui, ${baris.filter((s) => !s.lama).length} baru):\n\n${teks}${baris.length > 15 ? "\n…" : ""}\n\nTerapkan ke Sub-Kegiatan?`)) {
+                    const p = App.pengguna || {}, o = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : ""), kini = new Date().toISOString();
+                    const data = baris.map((s) => {
+                      const d = Object.assign({}, s.lama || { id: "dpa_" + s.kode.replace(/\D/g, "") + "_" + T, tahun: T, kode: s.kode, nama: s.nama, _dibuatOleh: o, _dibuatWaktu: kini, _sumber: "DPA Rincian Belanja" });
+                      if (s.paguMurni != null) d.paguMurni = s.paguMurni;
+                      if (s.paguPerubahan != null) d.paguPerubahan = s.paguPerubahan;
+                      return Object.assign(d, { _oleh: o, _waktu: kini });
+                    });
+                    await App.db.simpanBanyak("kegiatan", data);
+                    hasil.push("✅ Pagu " + data.length + " sub-kegiatan diperbarui dari DPA Rincian.");
+                  } else hasil.push("Dibatalkan: pagu dari DPA Rincian.");
+                }
+                if (gagal.length) hasil.push("⏭ Bukan DPA (dilewati): " + gagal.slice(0, 6).join(", ") + (gagal.length > 6 ? " …" : ""));
+                await selesai(hasil.join("  ") || "Tidak ada file DPA yang terbaca.");
               } catch (e) {
                 console.error(e);
                 App.toast("Gagal membaca/menyimpan: " + (/permission|insufficient/i.test(e.message || "") ? "akun Anda tidak punya izin." : e.message), 8000);

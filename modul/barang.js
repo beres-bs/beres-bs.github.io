@@ -88,17 +88,31 @@
     opsi = opsi || {};
     const ada = await App.db.semua("barang");
     // nama barang + nama lain (alias) → barang; nama lain tercatat saat barang SP/DPA disamakan dengan barang yang sudah ada
-    const sudah = new Map();
-    ada.forEach((b) => { sudah.set(norm(b.nama), b); (b.alias || []).forEach((a) => { if (!sudah.has(norm(a))) sudah.set(norm(a), b); }); });
+    // Satu nama bisa ada di beberapa kelompok (mis. Amplop di ATK pada satu sub-kegiatan, di Kertas & Cover pada sub lain):
+    // kelompok MENGIKUTI REKENING DPA, jadi tiap kelompok = barang tersendiri ("varian").
+    const varian = new Map();
+    const tambahVar = (k, b) => { const a = varian.get(k) || []; if (!a.includes(b)) a.push(b); varian.set(k, a); };
+    ada.forEach((b) => { tambahVar(norm(b.nama), b); (b.alias || []).forEach((a) => tambahVar(norm(a), b)); });
+    const sudah = new Map([...varian.entries()].map(([k, a]) => [k, a[0]]));
+    const pilihVarian = (c) => {
+      const vs = varian.get(norm(c.nama)) || [];
+      if (!vs.length) return null;
+      if (opsi.jenis === "dpa") return vs.find((b) => b.kelompok === c.kelompok) || null;   // rekening DPA menentukan kelompok
+      if (c.subKode) { const v = vs.find((b) => Object.keys(b.dpa || {}).some((k) => k.split("|")[1] === c.subKode)); if (v) return v; }   // ikut DPA sub-kegiatan kontraknya
+      return vs.find((b) => b.kelompok === c.kelompok) || vs[0];
+    };
     // kemiripan nama (kata yang sama) untuk saran "Samakan dengan barang yang ada"
     const kata = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length >= 2 && !/^(dan|untuk|isi|ukuran|warna|with|the)$/.test(w));
     const skor = (a, b) => { const A = new Set(kata(a)), B = new Set(kata(b)); if (!A.size || !B.size) return 0; let s = 0; A.forEach((w) => { if (B.has(w)) s++; }); return s / Math.max(A.size, B.size); };
+    // angka di nama harus sama untuk dipilih otomatis (No. 90 ≠ No. 104, 70 Gsm ≠ 80 Gsm)
+    const angkaNama = (s) => kata(s).filter((w) => /\d/.test(w)).sort().join(" ");
     const peta = new Map();
     calon.forEach((c) => {
-      const k = norm(c.nama);
-      if (!k) return;
+      if (!norm(c.nama)) return;
+      const v = pilihVarian(c);
+      const k = norm(c.nama) + "|" + (v ? v.id : c.kelompok || "");
       let x = peta.get(k);
-      if (!x) peta.set(k, (x = Object.assign({}, c, { sumber: [], dpa: {}, kontrak: {} })));
+      if (!x) peta.set(k, (x = Object.assign({}, c, { sumber: [], dpa: {}, kontrak: {}, lama: v })));
       if (c.sumber && !x.sumber.includes(c.sumber)) x.sumber.push(c.sumber);
       if (!x.kelompok && c.kelompok) x.kelompok = c.kelompok;
       if (!x.satuan && c.satuan) x.satuan = c.satuan;
@@ -106,18 +120,25 @@
       if (c.dpa) gabungEntri(x.dpa, c.dpa.kunci, c.dpa.e);
       if (c.kontrak) gabungEntri(x.kontrak, c.kontrak.kunci, c.kontrak.e);
     });
-    const semua = [...peta.values()].map((c) => Object.assign(c, { lama: sudah.get(norm(c.nama)) || null }))
+    const semua = [...peta.values()].map((c) => {
+      if (!c.lama && opsi.jenis === "dpa") {
+        const lain = (varian.get(norm(c.nama)) || []).filter((b) => b.kelompok !== c.kelompok);
+        if (lain.length) c.catatan = "nama sama ada di kelompok " + lain.map((b) => b.kelompok).join(", ") + " — dibuat terpisah sesuai rekening DPA";
+      }
+      return c;
+    })
       .sort((a, b) => !!a.lama - !!b.lama || (urutKel.indexOf(a.kelompok) + 1 || 99) - (urutKel.indexOf(b.kelompok) + 1 || 99) || a.nama.localeCompare(b.nama, "id"));
     const nBaru = semua.filter((c) => !c.lama).length, nLama = semua.length - nBaru;
     semua.forEach((c) => {
       if (c.lama) return;
-      c.mirip = ada.map((b) => ({ b, s: skor(c.nama, b.nama) + (b.kelompok && b.kelompok === c.kelompok ? 0.05 : 0) }))
-        .filter((x) => x.s >= 0.4).sort((x, y) => y.s - x.s).slice(0, 4);
+      c.mirip = ada.filter((b) => opsi.jenis !== "dpa" || b.kelompok === c.kelompok)   // DPA: hanya kelompok (rekening) yang sama
+        .map((b) => ({ b, s: skor(c.nama, b.nama) + (b.kelompok && b.kelompok === c.kelompok ? 0.05 : 0), angkaSama: angkaNama(c.nama) === angkaNama(b.nama) }))
+        .filter((x) => x.s >= 0.4).sort((x, y) => y.s - x.s || y.angkaSama - x.angkaSama).slice(0, 4);
     });
     // UPLOAD ULANG = MENGGANTI: barang lama yang punya data dari DPA/kontrak yang diunggah ulang tetapi tidak ada lagi di file baru
     const [masukSemua, keluarSemua] = await Promise.all([App.db.semuaLengkap("masuk").catch(() => []), App.db.semuaLengkap("keluar").catch(() => [])]);
     const terpakai = new Set(masukSemua.concat(keluarSemua).map((r) => r.barang));
-    const namaCalon = new Set(semua.map((c) => norm(c.nama)));
+    const idCalon = new Set(semua.filter((c) => c.lama).map((c) => c.lama.id));   // barang lama yang masih ada di file ini
     const kunciUlang = opsi.kunciDpa || [];
     const kunciUsang = (k, e) => kunciUlang.includes(k) || (kunciUlang.includes(k + "|P") && (e || {}).j === "DPPA");
     const buangEntri = (b) => {
@@ -126,7 +147,7 @@
       if (opsi.jenis === "kontrak") d.kontrak = Object.fromEntries(Object.entries(b.kontrak || {}).filter(([k]) => k.split("|")[0] !== T() || /^man:/.test(k.split("|")[1] || "")));
       return d;
     };
-    const usang = ada.filter((b) => !namaCalon.has(norm(b.nama)) && !(b.alias || []).some((a) => namaCalon.has(norm(a))) && (opsi.jenis === "dpa"
+    const usang = ada.filter((b) => !idCalon.has(b.id) && (opsi.jenis === "dpa"
       ? Object.entries(b.dpa || {}).some(([k, e]) => kunciUsang(k, e))
       : opsi.jenis === "kontrak" && Object.keys(b.kontrak || {}).some((k) => k.split("|")[0] === T() && !/^man:/.test(k.split("|")[1] || ""))));
     const kosongSemua = (d) => !Object.keys(d.dpa || {}).length && !Object.keys(d.kontrak || {}).length;
@@ -151,7 +172,7 @@
             <td><select data-f="kelompok"${kunci}>${opsiKel(c.lama ? c.lama.kelompok : c.kelompok)}</select></td>
             <td><input data-f="satuan" value="${App.esc(c.lama ? c.lama.satuan || "" : c.satuan || "")}" placeholder="Buah"${kunci}></td>
             <td class="angka">${r.h ? App.rp(Math.round(r.h * 100) / 100) : "-"}</td><td class="angka">${r.v ? App.rp(r.v) : "-"}</td>
-            <td>${c.lama ? '<span class="kecil">—</span>' : `<select data-gabung style="width:100%"><option value="">➕ Jadikan barang baru</option>${(c.mirip || []).map((x, j) => `<option value="${App.esc(x.b.id)}"${j === 0 && x.s >= 0.75 ? " selected" : ""}>↪ ${App.esc(x.b.nama)} (${Math.round(Math.min(1, x.s) * 100)}% mirip)</option>`).join("")}<option value="_pilih">🔍 Pilih barang lain…</option></select>`}</td>
+            <td>${c.lama ? '<span class="kecil">—</span>' : `<select data-gabung style="width:100%"><option value="">➕ Jadikan barang baru</option>${(c.mirip || []).map((x, j) => `<option value="${App.esc(x.b.id)}"${j === 0 && x.s >= 0.75 && x.angkaSama ? " selected" : ""}>↪ ${App.esc(x.b.nama)} (${Math.round(Math.min(1, x.s) * 100)}% mirip)</option>`).join("")}<option value="_pilih">🔍 Pilih barang lain…</option></select>`}</td>
             <td class="kecil">${App.esc(c.sumber.slice(0, 3).join("; ") + (c.sumber.length > 3 ? " … (+" + (c.sumber.length - 3) + ")" : ""))}${c.catatan ? `<br><span style="color:var(--bahaya)">${App.esc(c.catatan)}</span>` : ""}</td></tr>`; }).join("")}
         </tbody></table></div>` : '<p class="kosong">Tidak ada barang.</p>'}
       </div>
@@ -222,11 +243,14 @@
           const nama = g("nama"), kelompok = g("kelompok");
           if (!nama) return App.toast("Ada barang dicentang tanpa nama.");
           const k = norm(nama);
-          // nama diketik sama dengan barang yang sudah ada / baris lain → digabung, tidak dobel
-          if (dipakai.has(k)) { const b0 = sudah.get(k) || [...daftar.values()].find((d) => norm(d.nama) === k); if (b0) gabungKe(b0, c); continue; }
           if (!kelompok) { tr.querySelector('[data-f="kelompok"]').focus(); return App.toast("“" + nama + "”: pilih kelompoknya dulu."); }
+          // nama & kelompok sama dengan barang yang sudah ada / baris lain → digabung, tidak dobel (kelompok beda = barang terpisah)
+          const samaPersis = (varian.get(k) || []).find((b) => b.kelompok === kelompok) || [...daftar.values()].find((d) => norm(d.nama) === k && d.kelompok === kelompok);
+          if (samaPersis) { gabungKe(samaPersis, c); continue; }
           dipakai.add(k);
-          const doc = { id: "brg_" + k.slice(0, 60), nama, kelompok, satuan: g("satuan") || "Buah", _sumber: c.sumber.slice(0, 5).join("; "),
+          let idBaru = "brg_" + k.slice(0, 60);
+          if (ada.some((b) => b.id === idBaru) || daftar.has(idBaru)) idBaru += "_" + norm(kelompok).slice(0, 14);
+          const doc = { id: idBaru, nama, kelompok, satuan: g("satuan") || "Buah", _sumber: c.sumber.slice(0, 5).join("; "),
             _oleh: oleh, _waktu: kini, _dibuatOleh: oleh, _dibuatWaktu: kini };
           pasangEntri(doc, c);
           daftar.set(doc.id, doc);
@@ -294,6 +318,7 @@
   // dari rincian Kontrak / SP (TA berjalan): harga produk + PPN dan jumlah barang
   App.imporBarangKontrak = async () => {
     const kontrak = await App.db.semua("kontrak").catch(() => []);
+    const kodeSub = Object.fromEntries((await App.db.semua("kegiatan").catch(() => [])).map((k) => [k.id, k.kode || ""]));
     const calon = [], ragu = [];
     kontrak.forEach((k) => {
       const it = k.rincian || [];
@@ -306,7 +331,7 @@
         const hPpn = Math.round((x.harga || 0) * (1 + (kenaPpn ? ppn.tarif : 0)) * 100) / 100;
         const bukan = BUKAN.test(x.nama) && !tebakKelompok(x.nama);
         const kel = bukan ? "" : tebakKelompok(x.nama);
-        calon.push({ nama: x.nama, kelompok: kel, satuan: x.satuan || "", sumber: k.noSp || k.paket || "Kontrak", pakai: !bukan,
+        calon.push({ nama: x.nama, kelompok: kel, satuan: x.satuan || "", sumber: k.noSp || k.paket || "Kontrak", pakai: !bukan, subKode: kodeSub[k.kegiatan] || "",
           catatan: bukan ? "kemungkinan bukan barang persediaan" : !kel ? "pilih kelompoknya" : "",
           kontrak: { kunci: T() + "|" + k.id, e: Object.assign({ v: x.jumlah || 0, h: hPpn, hp: x.harga || 0, ppn: kenaPpn ? ppn.tarif : 0, sp: k.noSp || "", f: k.id },
             x.jumlahLama != null && x.jumlahLama !== x.jumlah ? { va: x.jumlahLama } : {}) } });

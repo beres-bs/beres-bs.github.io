@@ -443,6 +443,10 @@
         const rSub = rows.find((r) => r.it[0] && /^Sub Kegiatan$/i.test(r.it[0].t));
         const kode = rSub && rSub.it.find((i) => /^\d+(\.\d+){4,}$/.test(i.t));
         if (kode) { H.subKode = kode.t; H.subNama = rSub.it.filter((i) => i.x > kode.x && i.t !== "-").map((i) => i.t).join(" ").replace(/^-\s*/, "").trim(); }
+        // "Alokasi Tahun : RpX" = pagu sub-kegiatan (DPA Perubahan: pagu setelah perubahan)
+        const rAlo = rows.find((r) => r.it[0] && /^Alokasi Tahun$/i.test(r.it[0].t));
+        const vAlo = rAlo && rAlo.it.find((i) => /^Rp/i.test(i.t));
+        if (vAlo) H.alokasi = rupiah(vAlo.t);
       }
       // tanggal pengesahan ("Manna, tanggal 02 Januari 2026") → H.tanggal "2026-01-02"
       if (!H.tanggal) {
@@ -563,6 +567,8 @@
       const semua = r.join(" ");
       const mSub = semua.match(/Sub Kegiatan\s*:\s*([\d.]+)\s*-\s*(.+)$/i);
       if (mSub && !H.subKode) { H.subKode = mSub[1]; H.subNama = mSub[2].trim(); return; }
+      const mAlo = semua.match(/Alokasi Tahun\s*:\s*Rp\s*([\d.,]+)/i);   // bukan "Alokasi Tahun -1 / + 1"
+      if (mAlo && H.alokasi == null) H.alokasi = App.angka(mAlo[1]);
       const mTgl = semua.match(/tanggal\s+(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/i);
       if (mTgl && !H.tanggal) { const b = BL.indexOf(mTgl[2].slice(0, 3).toLowerCase()); if (b >= 0) H.tanggal = `${mTgl[3]}-${String(b + 1).padStart(2, "0")}-${mTgl[1].padStart(2, "0")}`; }
       if (/^\d+(\.\d+){5}$/.test(a)) { rek = { kode: a, nama: d, kelompok: kelompokRekening(d) }; H.rekening.push(rek); return; }
