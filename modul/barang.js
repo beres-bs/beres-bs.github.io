@@ -263,9 +263,12 @@
   // dari PDF DPA / DPPA Rincian Belanja (boleh banyak file sekaligus)
   App.imporBarangDpa = async (files) => {
     if (!App.bacaDpaRincian) return App.toast("Modul Impor Data belum aktif (config.js).", 6000);
-    App.toast("Membaca " + files.length + " file DPA…", 30000);
-    const calon = [], info = [], kunciDpa = [];
+    files = files.filter((f) => /\.(pdf|xlsx?)$/i.test(f.name) && !/^~\$/.test(f.name));
+    if (!files.length) return App.toast("Tidak ada file PDF / Excel.", 5000);
+    const calon = [], info = [], kunciDpa = [], dilewati = [];
+    let ke = 0;
     for (const f of files) {
+      App.toast(`Membaca file DPA ${++ke}/${files.length}: ${f.name}…`, 60000);
       try {
         const H = await App.bacaDpaRincian(f);
         const j = H.perubahan ? "DPPA" : "DPA";
@@ -275,8 +278,14 @@
           dpa: { kunci, e: { v: x.volume || 0, h: x.harga || 0, s: x.satuan || "", j, d: H.tanggal || "", f: f.name } } }));
         const nilai = H.item.reduce((s, x) => s + (x.volume || 0) * (x.harga || 0), 0);
         info.push(`📄 ${App.esc(f.name)}: ${j}${H.tanggal ? " (disahkan " + App.esc(H.tanggal) + ")" : ""} ${App.esc(H.subKode + " " + H.subNama)} — <b>${H.item.length}</b> barang persediaan, Rp ${App.rp(nilai)}${H.lain ? ` · ${H.lain} belanja lain (makan minum, natura, jasa) dilewati` : ""}${H.peringatan.length ? " · " + H.peringatan.map(App.esc).join("; ") : ""}`);
-      } catch (e) { info.push("❌ " + App.esc(f.name) + ": " + App.esc(e.message)); }
+      } catch (e) {
+        // pilih folder: file lain (Halaman Depan, Rekap, dst.) cukup dilewati
+        if (/^Bukan|Ini Rekap Belanja/.test(e.message) && files.length > 1) dilewati.push(f.name);
+        else info.push("❌ " + App.esc(f.name) + ": " + App.esc(e.message));
+      }
     }
+    App.toast("Selesai membaca " + files.length + " file.", 2500);
+    if (dilewati.length) info.push(`⏭ ${dilewati.length} file bukan DPA Rincian Belanja dilewati: <span class="kecil">${dilewati.slice(0, 8).map(App.esc).join(", ")}${dilewati.length > 8 ? " …" : ""}</span>`);
     if (files.length > 1) info.push("Harga = harga satuan DPA; volume = koefisien. DPA murni dan DPA Perubahan disimpan terpisah: laporan sebelum tanggal pengesahan DPA Perubahan memakai DPA murni, sesudahnya DPA Perubahan. Volume dari beberapa sub-kegiatan dijumlah.");
     const n = await periksa("⤒ Ambil barang dari DPA (TA " + T() + ")", calon, info, { jenis: "dpa", kunciDpa });
     if (n) App.segarkan();
@@ -396,6 +405,7 @@
         alatTambahan: (bilah, ctx) => {
           if (!ctx.bisaTulis) return;
           bilah.innerHTML = '<button class="tombol utama" type="button" data-dpa title="PDF atau Excel DPA / DPA Perubahan Rincian Belanja per sub-kegiatan">⤒ Ambil dari DPA (PDF / Excel)</button><input type="file" accept=".pdf,.xlsx,.xls" multiple hidden>' +
+            '<button class="tombol" type="button" data-dpa-folder title="Pilih satu folder: semua file DPA Rincian Belanja di dalamnya (PDF & Excel, termasuk subfolder) dibaca sekaligus">📁 Pilih folder DPA</button><input type="file" webkitdirectory multiple hidden data-folder-dpa>' +
             '<button class="tombol" type="button" data-sp-pdf>⤒ Ambil dari PDF SP</button><input type="file" accept=".pdf" multiple hidden data-file-sp>' +
             '<button class="tombol" type="button" data-kontrak title="Dari kontrak yang sudah ada di menu Kontrak">⤒ Ambil dari data Kontrak</button>' +
             '<button class="tombol bahaya" type="button" data-hapus-banyak>🗑 Hapus banyak…</button>';
@@ -403,6 +413,9 @@
           const f = bilah.querySelector("input");
           bilah.querySelector("[data-dpa]").onclick = () => f.click();
           f.onchange = async () => { const fs = [...f.files]; f.value = ""; if (fs.length) await App.imporBarangDpa(fs); };
+          const fFolder = bilah.querySelector("[data-folder-dpa]");
+          bilah.querySelector("[data-dpa-folder]").onclick = () => fFolder.click();
+          fFolder.onchange = async () => { const fs = [...fFolder.files]; fFolder.value = ""; if (fs.length) await App.imporBarangDpa(fs); };
           bilah.querySelector("[data-kontrak]").onclick = () => App.imporBarangKontrak();
           // PDF Surat Pesanan: diimpor dulu sebagai Kontrak (pilih sub-kegiatannya), lalu barangnya diambil ke Master Barang
           const fSp = bilah.querySelector("[data-file-sp]");
