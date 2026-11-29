@@ -19,11 +19,20 @@ App.daftarModul({
     const T = D.tahun, BLN = App.BULAN, n = P.n, rek = K.rekeningKelompok || {};
     const adaKeluar = D.keluar.length > 0;
     const st = { jenis: "tw", bulan: App.bulanIni(), tw: Math.ceil(App.bulanIni() / 3), smt: App.bulanIni() > 6 ? 2 : 1,
-      cakupan: "sub", sub: "_semua", kendali: "kontrak", habisPakai: !adaKeluar, kosong: false };
+      cakupan: "sub", sub: "_semua", kendali: "kontrak", habisPakai: !adaKeluar, kosong: false, bidang: null };
     try { Object.assign(st, JSON.parse(sessionStorage.getItem("laporan_persediaan") || "{}")); } catch (e) {}
+    st.bidang = P.bidangSah(st.bidang == null ? "" : st.bidang);   // rincian & rekap seluruh OPD hanya untuk Admin
 
     const subList = D.kegiatan.filter((k) => App.kegBoleh(k))
       .sort((a, b) => String(a.kode || "~").localeCompare(String(b.kode || "~"), "id", { numeric: true }));
+    const subCakupan = () => subList.filter((k) => P.dalamBidang(D, k.id, st.bidang));
+    const infoBidang = () => (st.bidang !== "" ? [["Bidang", P.labelBidang(st.bidang)]] : []);
+    // target kontrak/DPA untuk rincian/rekap: jumlah target sub-kegiatan dalam cakupan bidang
+    const targetCakupan = (b, kendali) => {
+      let v = 0, nilai = 0;
+      subCakupan().forEach((k) => { const t = P.targetBarang(D, b, k.id, kendali, BATAS); if (t && t.v) { v += t.v; nilai += t.v * t.h; } });
+      return v ? { v, h: nilai / v } : null;
+    };
     const labelSub = (id) => id === "_tanpa" ? "Tanpa sub-kegiatan (saldo awal / belum dipilih)" : ((D.petaKeg[id] || {}).kode ? D.petaKeg[id].kode + " " : "") + ((D.petaKeg[id] || {}).nama || "");
 
     let BATAS = null;   // tanggal akhir periode: target kontrak/DPA yang berlaku pada tanggal ini
@@ -54,18 +63,19 @@ App.daftarModul({
       const peta = {};
       lots.forEach((l) => {
         const k = l.barangId + "|" + l.harga;
-        const x = peta[k] || (peta[k] = { barangId: l.barangId, barang: l.barang, harga: l.harga, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [] });
+        const x = peta[k] || (peta[k] = { barangId: l.barangId, barang: l.barang, harga: l.harga, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [], subs: [] });
         ["awal", "beli", "pakai", "sisa", "beliKum"].forEach((f) => (x[f] += l[f]));
         l.ket.forEach((t) => { if (!x.ket.includes(t)) x.ket.push(t); });
+        if ((l.awal || l.beli || l.pakai || l.sisa) && !x.subs.includes(l.sub)) x.subs.push(l.sub);
       });
       let rows = Object.values(peta);
       if (kendali) {
         const target = {};
-        D.barang.forEach((b) => { const t = P.targetBarang(D, b, subId, kendali, BATAS); if (t && t.v) target[b.id] = t; });
+        D.barang.forEach((b) => { const t = subId ? P.targetBarang(D, b, subId, kendali, BATAS) : targetCakupan(b, kendali); if (t && t.v) target[b.id] = t; });
         Object.keys(target).forEach((bid) => {
           const milik = rows.filter((r) => r.barangId === bid).sort((a, b) => a.harga - b.harga);
           const t = target[bid];
-          if (!milik.length) { const r = { barangId: bid, barang: P.barangDari(D, bid), harga: Math.round(t.h * 100) / 100, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [] }; rows.push(r); milik.push(r); }
+          if (!milik.length) { const r = { barangId: bid, barang: P.barangDari(D, bid), harga: Math.round(t.h * 100) / 100, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [], subs: [] }; rows.push(r); milik.push(r); }
           const dibeli = milik.reduce((s, r) => s + r.beliKum, 0);
           milik[0].kendali = { v: t.v, dibeli, sisa: t.v - dibeli, h: t.h };
         });
@@ -112,7 +122,7 @@ App.daftarModul({
             <td class="angka">${n(r.beli)}</td><td class="angka">${n(r.beli * r.harga)}</td>
             <td class="angka">${n(r.pakai)}</td><td class="angka">${n(r.pakai * r.harga)}</td>
             <td class="angka">${n(r.sisa)}</td><td class="angka">${n(r.sisa * r.harga)}</td>
-            <td class="kecil">${App.esc(r.ket.slice(0, 2).join("; "))}</td>
+            <td class="kecil">${subId ? App.esc(r.ket.slice(0, 2).join("; ")) : (r.subs.length ? "<b>" + App.esc(r.subs.map((s) => P.labelSub(D, s)).join("; ")) + "</b>" : "") + (r.ket.length ? (r.subs.length ? "<br>" : "") + App.esc(r.ket.slice(0, 2).join("; ")) : "")}</td>
             ${kendali ? (kd ? `<td class="angka">${n(kd.v)}</td><td class="angka">${n(kd.dibeli)}</td><td class="angka${kd.sisa < 0 ? " merah" : ""}">${n(kd.sisa)}</td><td class="angka">${n(kd.sisa * (kd.h || r.harga))}</td>` : "<td></td><td></td><td></td><td></td>") : ""}</tr>`;
         });
         tb += `<tr class="ctk-tebal"><td></td><td colspan="4">Jumlah ${App.esc(g.kelompok)}</td><td></td><td class="angka">${n(jml(g.rows, "awal"))}</td><td></td><td class="angka">${n(jml(g.rows, "beli"))}</td>
@@ -126,7 +136,7 @@ App.daftarModul({
         ${kepala(judulUtama, p, info)}
         <table class="ctk-tabel"><thead>
           <tr><th rowspan="2">No</th><th rowspan="2">Kode Barang</th><th rowspan="2">Nama Barang</th><th rowspan="2">Satuan</th><th rowspan="2">Harga Satuan (Rp)<br><span style="font-weight:normal;font-size:9px">termasuk PPN</span></th>
-            <th colspan="2">Saldo Awal</th><th colspan="2">Masuk (Pembelian)</th><th colspan="2">Keluar (Pemakaian)</th><th colspan="2">Saldo Akhir</th><th rowspan="2">Keterangan<br><span style="font-weight:normal;font-size:9px">(No. BAST / SP)</span></th>
+            <th colspan="2">Saldo Awal</th><th colspan="2">Masuk (Pembelian)</th><th colspan="2">Keluar (Pemakaian)</th><th colspan="2">Saldo Akhir</th><th rowspan="2">${subId ? "Keterangan" : "Sumber Sub Kegiatan / Keterangan"}<br><span style="font-weight:normal;font-size:9px">(No. BAST / SP)</span></th>
             ${kendali ? `<th colspan="4">Pengendalian ${kN}</th>` : ""}</tr>
           <tr><th>Vol</th><th>Nilai</th><th>Vol</th><th>Nilai</th><th>Vol</th><th>Nilai</th><th>Vol</th><th>Nilai</th>
             ${kendali ? `<th>Volume ${kN}</th><th>Dibeli s.d. periode</th><th>Sisa Vol</th><th>Nilai Sisa</th>` : ""}</tr>
@@ -142,10 +152,11 @@ App.daftarModul({
       const kendali = st.kendali || "";
       const kN = kendali === "dpa" ? "DPA" : "Kontrak";
       const nilai = (ls) => ({ awal: ls.reduce((s, l) => s + l.awal * l.harga, 0), beli: ls.reduce((s, l) => s + l.beli * l.harga, 0), pakai: ls.reduce((s, l) => s + l.pakai * l.harga, 0), sisa: ls.reduce((s, l) => s + l.sisa * l.harga, 0) });
-      const nilaiTarget = (subId, kel) => kendali ? D.barang.filter((b) => !kel || b.kelompok === kel).reduce((s, b) => { const t = P.targetBarang(D, b, subId, kendali, BATAS); return s + (t ? t.v * t.h : 0); }, 0) : 0;
+      const nilaiTarget = (subId, kel) => !kendali ? 0 : subId ? D.barang.filter((b) => !kel || b.kelompok === kel).reduce((s, b) => { const t = P.targetBarang(D, b, subId, kendali, BATAS); return s + (t ? t.v * t.h : 0); }, 0)
+        : subCakupan().reduce((s, k) => s + nilaiTarget(k.id, kel), 0);
       // sisa kontrak/DPA dihitung per sub-kegiatan (sama dengan lembar per sub), lalu dijumlah per kelompok / per sub
       const sisaK = {};   // sisaK[sub][kelompok] = nilai sisa
-      if (kendali) subList.forEach((k) => {
+      if (kendali) subCakupan().forEach((k) => {
         susun(lots.filter((l) => l.sub === k.id), k.id, kendali).forEach((g) => {
           const v = jmlSisaK(g.rows);
           if (v) ((sisaK[k.id] = sisaK[k.id] || {})[g.kelompok] = v);
@@ -161,13 +172,14 @@ App.daftarModul({
         const ls = lots.filter((l) => (l.barang.kelompok || "-") === k);
         const tgt = nilaiTarget(null, k);
         if (!ls.length && !tgt) return;
-        tA += `<tr><td class="tengah">${++no}</td><td>${App.esc(rek[k] || "")}</td><td>${App.esc(k)}</td>${kol(nilai(ls), tgt, sisaDari(null, k))}</tr>`;
+        const subsK = [...new Set(ls.filter((l) => l.awal || l.beli || l.pakai || l.sisa).map((l) => l.sub))];
+        tA += `<tr><td class="tengah">${++no}</td><td>${App.esc(rek[k] || "")}</td><td>${App.esc(k)}</td>${kol(nilai(ls), tgt, sisaDari(null, k))}<td class="kecil">${App.esc(subsK.map((s) => P.labelSub(D, s)).join("; "))}</td></tr>`;
       });
-      tA += `<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="2" class="tengah">JUMLAH</td>${kol(all, nilaiTarget(null, null), sisaDari(null, null))}</tr>`;
+      tA += `<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="2" class="tengah">JUMLAH</td>${kol(all, nilaiTarget(null, null), sisaDari(null, null))}<td></td></tr>`;
       // per sub-kegiatan, dikelompokkan per bidang
       const perSub = {};
       lots.forEach((l) => (perSub[l.sub] = perSub[l.sub] || []).push(l));
-      const ids = subList.map((k) => k.id).filter((id) => perSub[id] || nilaiTarget(id, null)).concat(perSub._tanpa ? ["_tanpa"] : []);
+      const ids = subCakupan().map((k) => k.id).filter((id) => perSub[id] || nilaiTarget(id, null)).concat(perSub._tanpa ? ["_tanpa"] : []);
       const perBidang = {};
       ids.forEach((id) => { const b = id === "_tanpa" ? "Lainnya" : App.bidangSubKeg(D.petaKeg[id]); (perBidang[b] = perBidang[b] || []).push(id); });
       const ROM = ["I", "II", "III", "IV", "V", "VI", "VII"];
@@ -179,9 +191,9 @@ App.daftarModul({
       tB += `<tr class="ctk-tebal ctk-jumlah"><td></td><td class="tengah">JUMLAH</td>${kol(all, nilaiTarget(null, null), sisaDari(null, null))}</tr>`;
       const kepKol = `<th>Saldo Awal (Rp)</th><th>Masuk (Rp)</th><th>Keluar (Rp)</th><th>Saldo Akhir (Rp)</th>${kendali ? `<th>Nilai ${kN} (Rp)</th><th>Sisa ${kN} belum dibeli (Rp)</th>` : ""}`;
       return `<section class="lembar-cetak" data-nama="Rekap">
-        ${kepala("REKAPITULASI LAPORAN PERSEDIAAN BARANG PAKAI HABIS", p, [["Nama Perangkat Daerah", kop.opd || K.instansi], ["Pengguna Barang", pj.pengguna.nama], ["Kuasa Pengguna Barang *)", kop.kuasaPenggunaBarang || "-"]])}
+        ${kepala("REKAPITULASI LAPORAN PERSEDIAAN BARANG PAKAI HABIS", p, infoOpd())}
         <p class="kecil"><b>A. Per Rekening / Kelompok Barang</b></p>
-        <table class="ctk-tabel"><thead><tr><th>No</th><th>Kode Rekening</th><th>Kelompok Barang</th>${kepKol}</tr></thead><tbody>${tA}</tbody></table>
+        <table class="ctk-tabel"><thead><tr><th>No</th><th>Kode Rekening</th><th>Kelompok Barang</th>${kepKol}<th>Sumber Sub Kegiatan</th></tr></thead><tbody>${tA}</tbody></table>
         <p class="kecil" style="margin-top:12px"><b>B. Per Bidang / Sub-Kegiatan</b></p>
         <table class="ctk-tabel"><thead><tr><th>No</th><th>Bidang / Sub Kegiatan</th>${kepKol}</tr></thead><tbody>${tB}</tbody></table>
         <div class="ctk-catatan">*) Bagi OPD yang memiliki UPTD. Nilai = volume × harga satuan perolehan (termasuk PPN); volume antar-barang tidak dijumlahkan karena satuannya berbeda.</div>
@@ -224,19 +236,19 @@ App.daftarModul({
       return [["Nama Perangkat Daerah", kop.opd || K.instansi], ["Bidang", id === "_tanpa" ? "-" : App.bidangSubKeg(k)], ["Pengguna Barang", pj.pengguna.nama],
         ["Kuasa Pengguna Barang *)", kop.kuasaPenggunaBarang || "-"], ["Sub Kegiatan", labelSub(id)], ["PPTK / Penanggung Jawab", id === "_tanpa" ? "-" : pptkSub(id).nama]];
     }
-    const infoOpd = () => [["Nama Perangkat Daerah", kop.opd || K.instansi], ["Pengguna Barang", pj.pengguna.nama], ["Kuasa Pengguna Barang *)", kop.kuasaPenggunaBarang || "-"]];
+    const infoOpd = () => [["Nama Perangkat Daerah", kop.opd || K.instansi], ["Pengguna Barang", pj.pengguna.nama], ["Kuasa Pengguna Barang *)", kop.kuasaPenggunaBarang || "-"]].concat(infoBidang());
 
     function gambar() {
       try { sessionStorage.setItem("laporan_persediaan", JSON.stringify(st)); } catch (e) {}
       const p = periode();
       BATAS = p.iso;
       const lots = P.hitungPeriode(D, p.dari, p.sampai, { habisPakai: st.habisPakai })
-        .filter((l) => l.sub === "_tanpa" || App.kegBoleh(D.petaKeg[l.sub]));
+        .filter((l) => P.dalamBidang(D, l.sub, st.bidang));
       let html = "";
       const subIds = () => {
         if (st.sub !== "_semua") return [st.sub];
         const ada = new Set(lots.filter((l) => l.awal || l.beli || l.pakai || l.sisa).map((l) => l.sub));
-        const ids = subList.map((k) => k.id).filter((id) => ada.has(id) || (st.kendali && D.barang.some((b) => P.targetBarang(D, b, id, st.kendali, BATAS))));
+        const ids = subCakupan().map((k) => k.id).filter((id) => ada.has(id) || (st.kendali && D.barang.some((b) => P.targetBarang(D, b, id, st.kendali, BATAS))));
         return ids.concat(ada.has("_tanpa") ? ["_tanpa"] : []);
       };
       if (st.cakupan === "sub") {
@@ -297,6 +309,7 @@ App.daftarModul({
         <div class="baris-alat">
           <label>Cetak <select class="c-cakupan">${opsi([["sub", "Per sub-kegiatan"], ["rincian", "Rincian semua barang (OPD)"], ["rekap", "Rekap (per rekening & per sub-kegiatan)"], ["opname", "Lembar stock opname"]], st.cakupan)}</select></label>
           <label class="p-sub">Sub-kegiatan <select class="c-sub" style="max-width:420px">${opsi([["_semua", "— Semua sub-kegiatan (satu halaman per sub) —"]].concat(subList.map((k) => [k.id, labelSub(k.id)]), [["_tanpa", labelSub("_tanpa")]]), st.sub)}</select></label>
+          <label>Cakupan <select class="c-bidang" style="max-width:340px">${P.pilihanBidang().map((o) => `<option value="${App.esc(o.nilai)}"${o.nilai === st.bidang ? " selected" : ""}>${App.esc(o.label)}</option>`).join("")}</select></label>
           <label class="p-kendali">Pengendalian <select class="c-kendali">${opsi([["kontrak", "Kontrak (harga + PPN)"], ["dpa", "DPA (harga satuan DPA)"], ["", "Tidak ditampilkan"]], st.kendali)}</select></label>
         </div>
         <div class="baris-alat">
@@ -316,6 +329,7 @@ App.daftarModul({
     ikat(".c-tw", "tw", (x) => Number(x.value));
     ikat(".c-smt", "smt", (x) => Number(x.value));
     ikat(".c-cakupan", "cakupan", (x) => x.value);
+    ikat(".c-bidang", "bidang", (x) => x.value);
     ikat(".c-sub", "sub", (x) => x.value);
     ikat(".c-kendali", "kendali", (x) => x.value);
     ikat(".c-habis", "habisPakai", (x) => x.checked);

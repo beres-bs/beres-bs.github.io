@@ -165,6 +165,46 @@
     return { v, h: v ? e.reduce((s, x) => s + (Number(x.h) || 0) * (Number(x.v) || 0), 0) / v : Number(e[0].h) || 0 };
   };
 
+  /* CAKUPAN BIDANG untuk cetak rincian & rekap
+     - Admin            : "Seluruh OPD" (nilai "") atau satu bidang
+     - akun ber-bidang  : hanya bidangnya ("_saya" = semua bidang miliknya bila lebih dari satu)
+     - non-Admin tanpa bidang : per bidang (tanpa gabungan seluruh OPD) */
+  P.pilihanBidang = () => {
+    const semua = (App.K.bidang || []).map(App.namaBidang);
+    if (App.adalahAdmin()) return [{ nilai: "", label: "Seluruh OPD (semua bidang)" }].concat(semua.map((b) => ({ nilai: b, label: b })));
+    const saya = App.bidangSaya();
+    const daftar = saya || semua;
+    return (saya && saya.length > 1 ? [{ nilai: "_saya", label: "Semua bidang saya (" + saya.join(", ") + ")" }] : []).concat(daftar.map((b) => ({ nilai: b, label: b })));
+  };
+  P.bidangSah = (v) => { const p = P.pilihanBidang(); return p.some((o) => o.nilai === v) ? v : (p[0] || { nilai: "" }).nilai; };
+  P.labelBidang = (v) => (v === "" ? "Seluruh OPD" : v === "_saya" ? (App.bidangSaya() || []).join(", ") : v);
+  // apakah lot sub-kegiatan ini termasuk cakupan? Saldo awal tanpa sub-kegiatan hanya ikut di "Seluruh OPD"
+  P.dalamBidang = (D, sub, cakupan) => {
+    if (cakupan === "") return true;
+    if (sub === "_tanpa") return false;
+    const bd = App.bidangSubKeg(D.petaKeg[sub]);
+    return cakupan === "_saya" ? (App.bidangSaya() || []).includes(bd) : bd === cakupan;
+  };
+  // label sub-kegiatan untuk kolom "Sumber": "5.01.01.2.06.0004 Logistik" (kode lengkap + nama singkat bila ada)
+  P.labelSub = (D, sub) => {
+    if (sub === "_tanpa") return "Saldo awal / tanpa sub-kegiatan";
+    const k = D.petaKeg[sub] || {};
+    const kode = String(k.kode || "");
+    return ((kode || "") + " " + (k.singkatan || (kode ? "" : k.nama || ""))).trim();
+  };
+  // gabungkan lot per sub-kegiatan menjadi lot barang + harga, dengan daftar sumber sub-kegiatan (subs)
+  P.gabungLot = (lots) => {
+    const peta = {};
+    lots.forEach((l) => {
+      const k = l.barangId + "|" + l.harga;
+      const x = peta[k] || (peta[k] = { barangId: l.barangId, barang: l.barang, harga: l.harga, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [], subs: [] });
+      ["awal", "beli", "pakai", "sisa", "beliKum"].forEach((f) => (x[f] += l[f] || 0));
+      (l.ket || []).forEach((t) => { if (!x.ket.includes(t)) x.ket.push(t); });
+      if ((l.awal || l.beli || l.pakai || l.sisa) && !x.subs.includes(l.sub)) x.subs.push(l.sub);
+    });
+    return Object.values(peta);
+  };
+
   // Format angka untuk cetak: 0 → "-"
   P.n = (v) => (Number(v) ? App.rp(v) : "-");
 
