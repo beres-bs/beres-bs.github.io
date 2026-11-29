@@ -67,8 +67,8 @@ window.KONFIG = {
     ]},
 
     { judul: "Lainnya", ikon: "⚙️", modul: [
+        "impor",               // ⤒ Pusat Upload: satu tempat untuk semua file (DPA, SP, SPJ Fungsional/LRA, KIB)
         "monitoring",          // Admin: bidang / sub-kegiatan mana yang belum mengerjakan input persediaan
-        "impor",
         "pengguna",
         "data",
         // "_contoh",

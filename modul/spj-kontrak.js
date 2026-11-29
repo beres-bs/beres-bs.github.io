@@ -58,12 +58,9 @@
         keterangan: "Satu baris = satu paket per termin. Klik baris untuk rincian barang/jasanya (bisa ditambah, diubah, atau diisi dari PDF SP). Isi Penyedia dan Penandatangan dulu supaya tinggal dipilih. Cetak dokumen SPJ (Kwitansi, BAST, dst.) menyusul di tahap berikutnya.",
         saring: { key: "status", label: "status", pilihan: ["Draf", "Berkas lengkap", "Diajukan", "Sudah cair"] },
         total: ["nilai", "nilaiBayar"],
-        alatTambahan: (bilah, ctx) => {
-          if (!ctx.bisaTulis || !App.imporSp) return;
-          bilah.innerHTML = '<button class="tombol utama" type="button">⤒ Impor SP e-Katalog (PDF)</button><input type="file" accept=".pdf" multiple hidden>';
-          const t = bilah.querySelector("button"), f = bilah.querySelector("input");
-          t.onclick = () => f.click();
-          f.onchange = async () => { const fs = [...f.files]; f.value = ""; if (fs.length) await App.imporSp(fs); };
+        alatTambahan: (bilah) => {
+          // SP e-Katalog diunggah di Pusat Upload (Admin); di sini cukup dipakai & dilengkapi
+          if (App.adalahAdmin()) bilah.innerHTML = '<a class="tombol" href="#/impor" style="text-decoration:none">⤒ Upload SP di Pusat Upload</a>';
         },
         urut: (a, b) => String(b.tglSp || "").localeCompare(String(a.tglSp || "")),
       });

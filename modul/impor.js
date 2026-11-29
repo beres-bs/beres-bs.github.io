@@ -969,7 +969,8 @@
       <div class="dialog-kaki"><button class="tombol" type="button" data-tambah-file>＋ Tambah file PDF</button><input type="file" accept=".pdf" multiple hidden data-file-tambah>
         <span style="flex:1"></span><button class="tombol" type="button" data-batal>Tutup</button>${baris.length ? `<button class="tombol utama" type="button" data-ok>⤒ Impor ${baris.length} SP</button>` : ""}</div>`;
     document.body.appendChild(dlg);
-    dlg.addEventListener("close", () => dlg.remove());
+    let lanjut = false;   // tersimpan / diganti jendela baru → pemanggil diberi tahu lewat opsi.sesudah, bukan opsi.tutup
+    dlg.addEventListener("close", () => { dlg.remove(); if (!lanjut && opsi.tutup) opsi.tutup(); });
     dlg.querySelector("[data-batal]").onclick = () => dlg.close();
     // ✕ Hapus = baris tidak ikut diimpor (klik lagi untuk membatalkan); ＋ Tambah file = baca ulang bersama file baru
     const dibuang = new Set();
@@ -994,6 +995,7 @@
       // pertahankan sub-kegiatan & nama paket yang sudah diubah
       const ingatBaru = Object.assign({}, ingat);
       baris.forEach((b, i) => { ingatBaru[b.H.namaFile] = { keg: dlg.querySelector('[data-keg="' + i + '"]').value, paket: dlg.querySelector('[data-paket="' + i + '"]').value }; });
+      lanjut = true;
       dlg.close();
       App.imporSp(tetap.concat(baru), Object.assign({}, opsi, { ingat: ingatBaru }));
     };
@@ -1052,11 +1054,12 @@
         });
         await App.db.simpanBanyak("kontrak", Object.values(jadi));
         App.db.lupakan("kontrak");
+        lanjut = !!opsi.sesudah;
         dlg.close();
         const lain = Object.values(jadi).filter((d) => d.tahun != T).length;
         App.toast("✅ " + Object.keys(jadi).length + " kontrak diimpor" + (Object.keys(penyediaBaru).length ? ", " + Object.keys(penyediaBaru).length + " penyedia baru" : "") +
           (lain ? ". " + lain + " SP bertanggal tahun lain — buka TA-nya untuk melihat." : "."), 7000);
-        App.segarkan();
+        if (!opsi.sesudah) App.segarkan();
         // lanjutan dari pemanggil, mis. Master Barang: ambil barang dari kontrak yang baru diimpor
         if (opsi.sesudah) setTimeout(() => opsi.sesudah(Object.values(jadi)), 400);
       } catch (e) {
@@ -1068,67 +1071,244 @@
     dlg.showModal();
   };   // juga dipakai untuk pengujian
 
+  /* =====================================================================
+     SPJ FUNGSIONAL & LRA (SIPD) — Excel atau PDF → koleksi "realisasi" (dipakai menu Cek Kesesuaian SPJ)
+     Baris diseragamkan seperti Excel: [kode, uraian, nilai kolom 3 …]; Fungsional: idx 2 anggaran, 4/7/10 bulan ini
+     (LS Gaji, LS Barang & Jasa, UP/GU/TU), 12 jumlah s.d.; LRA: idx 2 alokasi, 3 realisasi.
+     ===================================================================== */
+  const rekKelompok = () => { const m = {}; Object.entries(App.K.rekeningKelompok || {}).forEach(([kel, kode]) => { if (kode) m[kode] = kel; }); return m; };
+  const uangR = (v) => (typeof v === "number" ? v : App.angka(String(v || "").replace(/^Rp\s*/i, "").trim()));
+  async function barisRealisasi(file) {
+    const buf = await file.arrayBuffer();
+    if (/\.xlsx?$/i.test(file.name)) {
+      await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+      const wb = XLSX.read(buf, { type: "array" });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: "" });
+      return { teks: rows.slice(0, 12).map((r) => r.join(" ")).join(" "), rows };
+    }
+    const pdf = await bukaPdf(buf);
+    const rows = [];
+    let teks = "";
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const its = await itemHalaman(pdf, n);
+      if (n === 1) teks = its.slice().sort((a, b) => b.y - a.y || a.x - b.x).map((i) => i.t).join(" ");
+      const grup = [];
+      its.forEach((i) => { let g = grup.find((x) => Math.abs(x.y - i.y) <= 2); if (!g) grup.push((g = { y: i.y, it: [] })); g.it.push(i); });
+      grup.sort((a, b) => b.y - a.y).forEach((g) => {
+        g.it.sort((a, b) => a.x - b.x);
+        const kode = g.it.find((i) => i.x < 30 && /^\d+(\.\d+)*$/.test(i.t));
+        if (kode) rows.push([kode.t, ""].concat(g.it.filter((i) => /^Rp/i.test(i.t)).map((i) => i.t)));
+      });
+    }
+    return { teks, rows };
+  }
+  App.bacaRealisasi = async (file) => {
+    const { teks, rows } = await barisRealisasi(file);
+    const rekKel = rekKelompok(), T = App.K.tahun, BLN = App.BULAN;
+    if (/SPJ\s*FUNGSIONAL|PERTANGGUNGJAWABAN/i.test(teks)) {
+      const mB = teks.match(/Bulan\s*:\s*([A-Za-z]+)/i), mT = teks.match(/Tahun Anggaran\s*:\s*(\d{4})/i);
+      const bulan = mB ? BLN.findIndex((b) => b.toLowerCase() === mB[1].toLowerCase()) + 1 : 0;
+      if (!bulan) throw new Error("Bulan SPJ Fungsional tidak terbaca.");
+      const data = {};
+      let sub = null;
+      rows.forEach((r) => {
+        const kode = String(r[0] || "").trim();
+        if (/^\d\.\d{2}\.\d{2}\.\d\.\d{2}\.\d{4}$/.test(kode)) { sub = kode; return; }   // sub-kegiatan
+        if (/^\d\.\d{2}\.\d{2}(\.\d\.\d{2})?$/.test(kode)) { sub = null; return; }       // program / kegiatan
+        const kel = rekKel[kode];
+        if (!sub || !kel) return;
+        ((data[sub] = data[sub] || {})[kode] = { kel, pagu: uangR(r[2]), bulan: uangR(r[4]) + uangR(r[7]) + uangR(r[10]), sd: uangR(r[12]) });
+      });
+      return { jenis: "fungsional", tahun: Number(mT && mT[1]) || T, bulan, data };
+    }
+    if (/REALISASI ANGGARAN/i.test(teks)) {
+      const mP = teks.match(/Periode:\s*(\d{4})-(\d{2})-\d{2}\s*s\.?\s*d\.?\s*(\d{4})-(\d{2})-\d{2}/i);
+      if (!mP) throw new Error("Periode LRA tidak terbaca.");
+      const dari = Number(mP[2]), sampai = Number(mP[4]);
+      const data = {};
+      rows.forEach((r) => { const kode = String(r[0] || "").trim(); if (rekKel[kode]) data[kode] = { kel: rekKel[kode], pagu: uangR(r[2]), realisasi: uangR(r[3]) }; });
+      return { jenis: dari === sampai ? "lra" : "lrasd", tahun: Number(mP[1]) || T, bulan: sampai, dari, data };
+    }
+    throw new Error("Bukan SPJ Fungsional / LRA.");
+  };
+  // simpan (unggah ulang bulan yang sama = mengganti)
+  App.simpanRealisasi = async (H, namaFile) => {
+    const p = App.pengguna || {}, o = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : "");
+    await App.db.simpan("realisasi", Object.assign({}, H, { id: `${H.jenis}_${H.tahun}_${H.bulan}`, namaFile, _oleh: o, _waktu: new Date().toISOString() }));
+    App.db.lupakan("realisasi");
+  };
+
+  /* Pagu Sub-Kegiatan dari PDF Rekap Belanja DPA / DPA Perubahan (satu file, dengan konfirmasi) */
+  App.imporPaguRekap = async (file, buf) => {
+    const T = App.K.tahun;
+    const H = await bacaDpa(buf, file.name);
+    const R = await rencanakanDpa(H);
+    const P = H.jenis === "DPA Perubahan";
+    const sM = H.sub.reduce((t, s) => t + (s.paguMurni || 0), 0), sP = H.sub.reduce((t, s) => t + (s.paguPerubahan || 0), 0);
+    const tp = H.totalProgram || [];
+    const cek = (a, b) => (b == null ? "" : Math.abs(a - b) < 1 ? " ✓ cocok dengan total program" : " ⚠ BEDA dengan total program (" + App.rp(b) + ")");
+    const baru = R.baris.filter((b) => b._status === "Baru").length;
+    const pesan = file.name + "\n" + H.jenis + (H.nomor ? " (" + H.nomor + ")" : "") + " — Tahun " + R.tahun +
+      (R.tahun != T ? "\n⚠ Tahun dokumen berbeda dengan tahun yang sedang dibuka (" + T + "); data masuk ke TA " + R.tahun + "." : "") +
+      "\n\n" + H.sub.length + " sub-kegiatan (" + (R.baris.length - baru) + " diperbarui, " + baru + " baru)" +
+      "\n" + (P ? "Pagu sebelum perubahan: Rp " : "Pagu DPA: Rp ") + App.rp(sM) + cek(sM, tp[0]) +
+      (P ? "\nPagu setelah perubahan: Rp " + App.rp(sP) + cek(sP, tp[1]) : "") +
+      (H.peringatan.length ? "\n\nPerlu dicek: " + H.peringatan.join("; ") : "") +
+      (R.hapus.length ? "\n\n🗑 " + R.hapus.length + " sub-kegiatan impor lama yang tidak ada di dokumen ini akan dihapus." : "") +
+      (R.tertahan.length ? "\n⚠ " + R.tertahan.length + " sub-kegiatan lama tidak ada di dokumen ini tetapi tetap disimpan (sudah dipakai di Barang Masuk/Kontrak)." : "") +
+      "\n\nTerapkan pagu ini ke Sub-Kegiatan?";
+    if (!confirm(pesan)) return "Dibatalkan: " + file.name;
+    const data = await terapkanDpa(H, R);
+    App.db.lupakan("kegiatan");
+    return "✅ " + file.name + ": pagu " + H.jenis + " → " + data.length + " sub-kegiatan.";
+  };
+
+  /* Pagu Sub-Kegiatan dari DPA Rincian per sub-kegiatan ("Alokasi Tahun"): murni → Pagu DPA, Perubahan → Pagu Perubahan */
+  App.imporPaguRincian = async (daftarH) => {
+    const T = App.K.tahun;
+    const per = {};
+    daftarH.filter((H) => H.subKode && H.alokasi != null).forEach((H) => {
+      const x = (per[H.subKode] = per[H.subKode] || { kode: H.subKode, nama: H.subNama });
+      if (H.perubahan) x.paguPerubahan = H.alokasi; else x.paguMurni = H.alokasi;
+    });
+    const daftar = Object.values(per).sort((a, b) => a.kode.localeCompare(b.kode, "id", { numeric: true }));
+    if (!daftar.length) return "";
+    const ada = await App.db.semua("kegiatan");
+    daftar.forEach((s) => (s.lama = ada.find((k) => k.kode === s.kode) || null));
+    const teks = daftar.slice(0, 15).map((s) => `${s.lama ? "↻" : "＋"} ${s.kode} ${s.nama}: ${s.paguMurni != null ? "DPA Rp " + App.rp(s.paguMurni) : ""}${s.paguPerubahan != null ? " Perubahan Rp " + App.rp(s.paguPerubahan) : ""}`).join("\n");
+    if (!confirm(`Pagu dari DPA Rincian Belanja — ${daftar.length} sub-kegiatan (${daftar.filter((s) => s.lama).length} diperbarui, ${daftar.filter((s) => !s.lama).length} baru):\n\n${teks}${daftar.length > 15 ? "\n…" : ""}\n\nTerapkan ke Sub-Kegiatan?`)) return "Dibatalkan: pagu dari DPA Rincian.";
+    const p = App.pengguna || {}, o = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : ""), kini = new Date().toISOString();
+    const data = daftar.map((s) => {
+      const d = Object.assign({}, s.lama || { id: "dpa_" + s.kode.replace(/\D/g, "") + "_" + T, tahun: T, kode: s.kode, nama: s.nama, _dibuatOleh: o, _dibuatWaktu: kini, _sumber: "DPA Rincian Belanja" });
+      delete d.lama;
+      if (s.paguMurni != null) d.paguMurni = s.paguMurni;
+      if (s.paguPerubahan != null) d.paguPerubahan = s.paguPerubahan;
+      return Object.assign(d, { _oleh: o, _waktu: kini });
+    });
+    await App.db.simpanBanyak("kegiatan", data);
+    App.db.lupakan("kegiatan");
+    return "✅ Pagu " + data.length + " sub-kegiatan dari DPA Rincian.";
+  };
+
   // ---------- halaman ----------
   App.daftarModul({
     id: "impor",
-    judul: "Impor Data",
+    judul: "Pusat Upload",
     ikon: "⤒",
     async tampil(el) {
       let hasilBaca = null, rencana = null, hasilDpa = null;
       const judulMenu = (modulId) => (App.modul[modulId] ? App.modul[modulId].judul : modulId);
 
       el.innerHTML = `
-        <h1>Impor Data</h1>
-        <p class="ket">Isi file langsung masuk ke menu yang sesuai:</p>
-        <div class="tabel-bungkus" style="margin-bottom:16px"><table><thead><tr><th>File</th><th>Dari</th><th>Masuk ke menu</th></tr></thead><tbody>
-          <tr><td><b>KIB A–F</b> (Excel atau PDF)</td><td>BMD / SIMASET</td><td>KIB masing-masing · Daftar Ruangan (KIR) · Penandatangan</td></tr>
-          <tr><td><b>Rekap Belanja DPA</b> atau <b>DPA Perubahan</b> (PDF)</td><td>SIPD</td><td>Sub-Kegiatan (kode, nama, kegiatan, program, sumber dana, pagu murni &amp; perubahan)</td></tr>
-          <tr><td><b>DPA / DPA Perubahan Rincian Belanja</b> per sub-kegiatan (PDF)</td><td>SIPD</td><td>Master Barang Persediaan (nama, satuan, kelompok dari rekening) — khusus Admin</td></tr>
-          <tr><td><b>Surat Pesanan</b> / <b>Adendum SP</b> (PDF)</td><td>e-Katalog Inaproc</td><td>Kontrak &amp; Pencairan (No. SP, tanggal, nilai, rincian barang) · Penyedia</td></tr>
+        <h1>Pusat Upload</h1>
+        <p class="ket">Semua file diunggah di sini — aplikasi mengenali jenisnya sendiri lalu mengisi menu yang sesuai. Menu lain (SPJ, Anggaran, Persediaan) tinggal memakai datanya. Unggah ulang file yang sama = <b>memperbarui</b>, tidak dobel.</p>
+        <div class="tabel-bungkus" style="margin-bottom:12px"><table><thead><tr><th>File</th><th>Dari</th><th>Mengisi</th></tr></thead><tbody>
+          <tr><td><b>Rekap Belanja DPA / DPA Perubahan</b> (PDF)</td><td>SIPD</td><td>Anggaran → Sub-Kegiatan (kode, nama, pagu murni &amp; perubahan)</td></tr>
+          <tr><td><b>DPA / DPA Perubahan Rincian Belanja</b> per sub-kegiatan (PDF / Excel)</td><td>SIPD</td><td>Pagu sub-kegiatan · Master Barang (nama, satuan, harga &amp; volume DPA, kelompok dari rekening)</td></tr>
+          <tr><td><b>Surat Pesanan / Adendum SP</b> (PDF)</td><td>e-Katalog Inaproc</td><td>Kontrak &amp; Pencairan · Kontrak e-Katalog · Penyedia · Master Barang (harga + PPN &amp; jumlah)</td></tr>
+          <tr><td><b>SPJ Fungsional</b> &amp; <b>LRA</b> (Excel / PDF)</td><td>SIPD</td><td>Cek Kesesuaian SPJ (realisasi persediaan per sub-kegiatan &amp; rekening)</td></tr>
+          <tr><td><b>KIB A–F</b> (Excel / PDF)</td><td>BMD / SIMASET</td><td>KIB · Daftar Ruangan (KIR) · Penandatangan</td></tr>
         </tbody></table></div>
         <div class="kartu">
-          <h2>1. Pilih file Excel atau PDF</h2>
-          <div class="baris-alat"><input type="file" accept=".xlsx,.xls,.pdf" class="file-impor"><span class="kecil status-baca"></span></div>
-          <p class="kecil">Contoh: <i>KIB_11.18.00.15.01.01.01_02.00_00.2026.xlsx</i> atau <i>.pdf</i>. File dibaca di browser Anda; tidak ada yang tersimpan sebelum tombol Impor diklik.<br>
-          <b>PDF</b>: harus PDF hasil cetak aplikasi (berisi teks), bukan hasil scan. PDF dari SIMASET juga memuat kolom <b>Keterangan</b> (mis. pemegang barang) yang tidak ada di Excel-nya.</p>
+          <div class="baris-alat">
+            <button class="tombol utama" type="button" data-pilih-file>⤒ Pilih file (boleh banyak)</button><input type="file" accept=".xlsx,.xls,.pdf" multiple hidden class="file-impor">
+            <button class="tombol" type="button" data-pilih-folder>📁 Pilih folder</button><input type="file" webkitdirectory multiple hidden class="folder-impor">
+            <span class="kecil status-baca"></span>
+          </div>
+          <p class="kecil">File dibaca di browser Anda; data baru tersimpan setelah Anda menyetujui di jendela periksa. PDF harus hasil cetak aplikasi (berisi teks), bukan hasil scan. Untuk folder, file yang bukan salah satu jenis di atas dilewati.</p>
         </div>
+        <div class="log-upload"></div>
         <div class="hasil-periksa"></div>`;
 
       const tulisStatus = (t) => (el.querySelector(".status-baca").textContent = t || "");
-      el.querySelector(".file-impor").onchange = async (e) => {
-        const f = e.target.files[0];
-        if (!f) return;
-        tulisStatus("Membaca " + f.name + "…");
-        try {
+      const logEl = el.querySelector(".log-upload");
+      const catat = (baris) => { logEl.innerHTML = `<div class="kartu"><h2>Hasil upload</h2>${baris.map((b) => `<div class="kecil" style="margin:3px 0">${b}</div>`).join("")}</div>`; };
+
+      // kenali jenis file
+      async function jenisFile(f) {
+        if (/\.pdf$/i.test(f.name)) {
           const buf = await f.arrayBuffer();
-          if (/\.pdf$/i.test(f.name) && (await jenisPdf(buf)) === "sp") {
-            tulisStatus("");
-            await App.imporSp([f]);
-            return;
+          const j = await jenisPdf(buf);
+          if (j !== "lain") return { j, buf };
+          const teks = (await itemHalaman(await bukaPdf(buf), 1)).map((i) => i.t).join(" ");
+          if (/SPJ\s*FUNGSIONAL|PERTANGGUNGJAWABAN|REALISASI ANGGARAN/i.test(teks)) return { j: "realisasi", buf };
+          return { j: "lain", buf };
+        }
+        await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+        const buf = await f.arrayBuffer();
+        const wb = XLSX.read(buf, { type: "array", sheetRows: 15 });
+        const teks = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" }).map((r) => r.join(" ")).join(" ");
+        if (/RINCIAN BELANJA/i.test(teks)) return { j: "dparinci", buf };
+        if (/SPJ\s*FUNGSIONAL|PERTANGGUNGJAWABAN|REALISASI ANGGARAN/i.test(teks)) return { j: "realisasi", buf };
+        if (/KARTU INVENTARIS|KIB|INVENTARIS BARANG/i.test(teks) || /KIB/i.test(f.name)) return { j: "kib", buf };
+        return { j: "lain", buf };
+      }
+
+      async function proses(files) {
+        files = files.filter((f) => /\.(pdf|xlsx?)$/i.test(f.name) && !/^~\$/.test(f.name));
+        if (!files.length) return App.toast("Tidak ada file PDF / Excel.", 5000);
+        el.querySelector(".hasil-periksa").innerHTML = "";
+        const kel = { dpa: [], dparinci: [], sp: [], realisasi: [], kib: [], lain: [] };
+        let ke = 0;
+        for (const f of files) {
+          tulisStatus(`Mengenali ${++ke}/${files.length}: ${f.name}…`);
+          try { const r = await jenisFile(f); (kel[r.j] || kel.lain).push(Object.assign({ f }, r)); } catch (x) { kel.lain.push({ f, galat: x.message }); }
+        }
+        const hasil = [`📂 ${files.length} file: ${kel.dpa.length} Rekap DPA · ${kel.dparinci.length} DPA Rincian · ${kel.sp.length} SP · ${kel.realisasi.length} SPJ Fungsional/LRA · ${kel.kib.length} KIB${kel.lain.length ? " · " + kel.lain.length + " lainnya (dilewati)" : ""}`];
+        catat(hasil);
+        try {
+          // 1) SPJ Fungsional & LRA → Cek Kesesuaian SPJ
+          for (const x of kel.realisasi) {
+            tulisStatus("Membaca " + x.f.name + "…");
+            try {
+              const H = await App.bacaRealisasi(x.f);
+              await App.simpanRealisasi(H, x.f.name);
+              const nama = { fungsional: "SPJ Fungsional", lra: "LRA", lrasd: "LRA s.d." }[H.jenis];
+              hasil.push(`✅ ${App.esc(x.f.name)}: ${nama} ${App.BULAN[H.bulan - 1]} ${H.tahun}${H.jenis === "fungsional" ? " · " + Object.keys(H.data).length + " sub-kegiatan dengan belanja persediaan" : ""} → <a href="#/cek-realisasi">Cek Kesesuaian SPJ</a>`);
+            } catch (e) { hasil.push("❌ " + App.esc(x.f.name) + ": " + App.esc(e.message)); }
+            catat(hasil);
           }
-          if (/\.pdf$/i.test(f.name) && (await jenisPdf(buf)) === "dparinci") {
-            tulisStatus("");
-            if (!App.imporBarangDpa) return App.toast("Menu Master Barang belum aktif.", 6000);
-            if (!App.bolehTulis("barang")) return App.toast("Ini DPA Rincian Belanja (nama barang). Hanya Admin yang boleh menambah Master Barang.", 7000);
-            await App.imporBarangDpa([f]);
-            return;
+          // 2) Rekap Belanja DPA → pagu Sub-Kegiatan
+          for (const x of kel.dpa) { tulisStatus("Membaca " + x.f.name + "…"); hasil.push(App.esc(await App.imporPaguRekap(x.f, x.buf))); catat(hasil); }
+          // 3) DPA Rincian → pagu sub-kegiatan + Master Barang
+          if (kel.dparinci.length) {
+            const Hs = [];
+            for (const x of kel.dparinci) { tulisStatus("Membaca " + x.f.name + "…"); try { Hs.push(await App.bacaDpaRincian(x.f)); } catch (e) { hasil.push("❌ " + App.esc(x.f.name) + ": " + App.esc(e.message)); } }
+            const pesan = await App.imporPaguRincian(Hs);
+            if (pesan) hasil.push(App.esc(pesan));
+            catat(hasil);
+            if (App.imporBarangDpa) { tulisStatus("Master Barang dari DPA…"); await App.imporBarangDpa(kel.dparinci.map((x) => x.f), { tanpaSegar: true }); hasil.push("✅ Master Barang diperbarui dari " + kel.dparinci.length + " DPA Rincian."); }
+            catat(hasil);
           }
-          if (/\.pdf$/i.test(f.name) && (await jenisPdf(buf)) === "dpa") {
-            hasilDpa = await bacaDpa(buf, f.name);
+          // 4) SP → Kontrak, lalu barangnya ke Master Barang
+          if (kel.sp.length) {
             tulisStatus("");
-            await periksaDpa();
-            return;
+            await new Promise((selesai) => App.imporSp(kel.sp.map((x) => x.f), {
+              sesudah: async () => { if (App.imporBarangKontrak) await App.imporBarangKontrak({ tanpaSegar: true }); hasil.push("✅ " + kel.sp.length + " SP → Kontrak & Master Barang."); catat(hasil); selesai(); },
+              tutup: () => selesai(),
+            }));
           }
-          hasilBaca = /\.pdf$/i.test(f.name) ? await bacaPdf(buf, f.name) : await bacaFile(buf, f.name);
-          tulisStatus("");
-          await periksa();
+          // 5) KIB → KIB / KIR (file pertama; panel periksa di bawah)
+          if (kel.kib.length) {
+            const x = kel.kib[0];
+            hasilBaca = /\.pdf$/i.test(x.f.name) ? await bacaPdf(x.buf, x.f.name) : await bacaFile(x.buf, x.f.name);
+            await periksa();
+            hasil.push("📋 KIB " + App.esc(x.f.name) + ": periksa lalu klik Impor di bawah." + (kel.kib.length > 1 ? " (" + (kel.kib.length - 1) + " file KIB lain: unggah satu per satu)" : ""));
+          }
+          kel.lain.forEach((x) => hasil.push("⏭ " + App.esc(x.f.name) + (x.galat ? ": " + App.esc(x.galat) : ": bukan file yang dikenali")));
         } catch (x) {
           console.error(x);
-          tulisStatus("");
-          el.querySelector(".hasil-periksa").innerHTML = '<div class="pita">File tidak bisa dibaca: ' + App.esc(x.message) + "</div>";
+          hasil.push("❌ " + App.esc(x.message));
         }
-      };
-
+        tulisStatus("");
+        catat(hasil);
+        App.db.lupakan();
+      }
+      const fFile = el.querySelector(".file-impor"), fFolder = el.querySelector(".folder-impor");
+      el.querySelector("[data-pilih-file]").onclick = () => fFile.click();
+      el.querySelector("[data-pilih-folder]").onclick = () => fFolder.click();
+      fFile.onchange = async () => { const fs = [...fFile.files]; fFile.value = ""; if (fs.length) await proses(fs); };
+      fFolder.onchange = async () => { const fs = [...fFolder.files]; fFolder.value = ""; if (fs.length) await proses(fs); };
       // ---------- DPA / DPA Perubahan → Sub-Kegiatan ----------
       let rencanaDpa = null;
       async function periksaDpa() {

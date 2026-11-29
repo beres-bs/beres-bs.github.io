@@ -24,7 +24,7 @@ App.daftarModul({
     const labelKeg = (k) => (k ? (k.kode ? k.kode + " " : "") + k.nama : "(Tanpa sub-kegiatan)");
     const pagu = (k) => (k ? (Number(k.paguPerubahan) || Number(k.paguMurni) || 0) : 0);
     const bisaUbah = App.adalahAdmin();                   // menu Anggaran: hanya Admin yang menambah / mengubah / menghapus
-    const bisaImpor = bisaUbah && App.imporSp;
+    const bisaImpor = false;   // SP diunggah lewat menu Pusat Upload (satu tempat upload)
     if (st.semuaSub == null) st.semuaSub = bisaUbah;   // Admin: tampilkan semua sub-kegiatan supaya bisa upload SP ke yang belum punya
     const A = bisaImpor ? '<td class="tak-cetak aksi"></td>' : "";   // sel kosong kolom tombol
     const tUpload = (kid) => bisaImpor ? `<td class="tak-cetak aksi"><button class="tombol kecil-btn" data-upload-keg="${App.esc(kid)}" title="Upload PDF Surat Pesanan untuk sub-kegiatan ini">⤒ Upload SP</button></td>` : "";
@@ -242,7 +242,7 @@ App.daftarModul({
       <p class="ket">Surat Pesanan e-Katalog per sub-kegiatan, dibandingkan dengan pagu DPA / DPA Perubahan. Klik sub-kegiatan untuk daftar SP, klik SP untuk rincian barang/jasanya.${bisaImpor ? " <b>Upload per sub-kegiatan:</b> klik “⤒ Upload SP” di baris sub-kegiatannya, lalu pilih file PDF SP-nya (boleh beberapa sekaligus, satu file = satu belanja/kontrak)." : ""}</p>
       <div class="tak-cetak">${App.pitaBidang()}</div>
       <div class="kartu tak-cetak"><div class="baris-alat">
-        ${bisaImpor ? '<button class="tombol utama" data-impor>⤒ Impor SP e-Katalog (PDF)</button><input type="file" accept=".pdf" multiple hidden data-file>' : ""}
+        ${bisaUbah ? '<a class="tombol utama" href="#/impor" style="text-decoration:none">⤒ Upload SP di Pusat Upload</a>' : ""}
         ${bisaUbah ? '<button class="tombol" data-tambah-sp>＋ Tambah SP</button>' : ""}
         <label class="centang-ringan"><input type="checkbox" class="s-semua"${st.semuaSub ? " checked" : ""}> Tampilkan semua sub-kegiatan</label>
         <button class="tombol" data-kembali hidden>← Kembali ke rekap</button>

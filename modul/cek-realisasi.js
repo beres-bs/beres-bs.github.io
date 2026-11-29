@@ -27,61 +27,6 @@ App.daftarModul({
     const st = { bulan: fungTerakhir || App.bulanIni() };
     try { Object.assign(st, JSON.parse(sessionStorage.getItem("cek_realisasi") || "{}")); } catch (e) {}
 
-    /* ---------- baca file Excel SIPD ---------- */
-    async function bacaFile(f) {
-      await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
-      const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
-      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: "" });
-      const teks = rows.slice(0, 12).map((r) => r.join(" ")).join(" ");
-      if (/SPJ FUNGSIONAL|PERTANGGUNGJAWABAN/i.test(teks)) {
-        const mB = teks.match(/Bulan\s*:\s*([A-Za-z]+)/i), mT = teks.match(/Tahun Anggaran\s*:\s*(\d{4})/i);
-        const bulan = mB ? BLN.findIndex((b) => b.toLowerCase() === mB[1].toLowerCase()) + 1 : 0;
-        const hdr = rows.findIndex((r) => String(r[0]).trim() === "Kode Rekening");
-        if (hdr < 0 || !/Jumlah SPJ/i.test(String(rows[hdr][12]))) throw new Error("Susunan kolom SPJ Fungsional tidak dikenali.");
-        const data = {};
-        let sub = null;
-        rows.slice(hdr + 1).forEach((r) => {
-          const kode = String(r[0] || "").trim();
-          if (/^\d\.\d{2}\.\d{2}\.\d\.\d{2}\.\d{4}$/.test(kode)) { sub = kode; return; }   // baris sub-kegiatan
-          if (/^\d\.\d{2}\.\d{2}(\.\d\.\d{2})?$/.test(kode)) { sub = null; return; }       // program / kegiatan
-          const kel = rekKel[kode];
-          if (!sub || !kel) return;
-          // bulan ini = LS Gaji + LS Barang & Jasa + UP/GU/TU (kolom 5, 8, 11); s.d. = kolom 13
-          ((data[sub] = data[sub] || {})[kode] = { kel, pagu: uang(r[2]), bulan: uang(r[4]) + uang(r[7]) + uang(r[10]), sd: uang(r[12]) });
-        });
-        if (!bulan) throw new Error("Bulan laporan tidak terbaca.");
-        return { jenis: "fungsional", tahun: Number(mT && mT[1]) || T, bulan, data };
-      }
-      if (/REALISASI ANGGARAN/i.test(teks)) {
-        const mP = teks.match(/Periode:\s*(\d{4})-(\d{2})-\d{2}\s*s\.?\s*d\.?\s*(\d{4})-(\d{2})-\d{2}/i);
-        if (!mP) throw new Error("Periode LRA tidak terbaca.");
-        const dari = Number(mP[2]), sampai = Number(mP[4]);
-        const data = {};
-        rows.forEach((r) => { const kode = String(r[0] || "").trim(); if (rekKel[kode]) data[kode] = { kel: rekKel[kode], pagu: uang(r[2]), realisasi: uang(r[3]) }; });
-        return { jenis: dari === sampai ? "lra" : "lrasd", tahun: Number(mP[1]) || T, bulan: sampai, dari, data };
-      }
-      throw new Error("Bukan file SPJ Fungsional / LRA SIPD (Excel).");
-    }
-    async function unggah(files) {
-      const pesan = [];
-      for (const f of files) {
-        try {
-          const H = await bacaFile(f);
-          const p = App.pengguna || {}, o = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : ""), kini = new Date().toISOString();
-          const d = Object.assign(H, { id: `${H.jenis}_${H.tahun}_${H.bulan}`, namaFile: f.name, _oleh: o, _waktu: kini });
-          await App.db.simpan("realisasi", d);
-          const nama = { fungsional: "SPJ Fungsional", lra: "LRA", lrasd: "LRA s.d." }[H.jenis];
-          pesan.push("✅ " + f.name + ": " + nama + " " + BLN[H.bulan - 1] + " " + H.tahun + (H.tahun != T ? " (TA lain — buka TA " + H.tahun + ")" : "") +
-            (H.jenis === "fungsional" ? " · " + Object.keys(H.data).length + " sub-kegiatan dengan belanja persediaan" : ""));
-          if (H.tahun == T) st.bulan = H.bulan;
-        } catch (x) { pesan.push("❌ " + f.name + ": " + x.message); }
-      }
-      App.db.lupakan("realisasi");
-      R = await App.db.semua("realisasi").catch(() => []);
-      App.toast(pesan.join("  "), 9000);
-      gambar();
-    }
-
     /* ---------- hitung kesesuaian bulan m ---------- */
     function hitung(m) {
       const fung = R.find((x) => x.jenis === "fungsional" && Number(x.bulan) === m);
@@ -166,7 +111,7 @@ App.daftarModul({
         <div class="kartu tak-cetak"><div class="kecil">${info(fung, "SPJ Fungsional " + BLN[m - 1])}<br>${info(lra, "LRA " + BLN[m - 1])}<br>${info(lrasd, "LRA s.d. " + BLN[m - 1])}</div></div>
         <section class="lembar-cetak" data-nama="Kesesuaian">
           <div class="ctk-judul">CEK KESESUAIAN BARANG MASUK PERSEDIAAN DENGAN SPJ FUNGSIONAL<br>BULAN ${App.esc(BLN[m - 1].toUpperCase())} ${T}</div>
-          ${!fung ? `<div class="pita">SPJ Fungsional ${App.esc(BLN[m - 1])} belum diunggah${admin ? " — klik “⤒ Unggah SPJ Fungsional / LRA”" : " (menunggu Admin)"}. Kolom SPJ masih kosong.</div>` : ""}
+          ${!fung ? `<div class="pita">SPJ Fungsional ${App.esc(BLN[m - 1])} belum diunggah${admin ? " — unggah di menu Pusat Upload (Excel atau PDF)" : " (menunggu Admin)"}. Kolom SPJ masih kosong.</div>` : ""}
           <p class="kecil"><b>A. Ringkasan per bidang</b> (status menurut nilai s.d. ${App.esc(BLN[m - 1])})</p>
           <table class="ctk-tabel"><thead><tr><th>Bidang</th><th>Sub-kegiatan</th><th>✅ Sesuai</th><th>⚠ Kurang</th><th>⬆ Lebih</th><th>SPJ s.d. (Rp)</th><th>Barang Masuk s.d. (Rp)</th><th>Status</th></tr></thead>
             <tbody>${tA || '<tr><td colspan="8" class="kosong">Belum ada realisasi / barang masuk persediaan.</td></tr>'}</tbody></table>
@@ -200,21 +145,16 @@ App.daftarModul({
     el.innerHTML = `
       <style>@page { size: 330mm 215mm; margin: 8mm 10mm; } .baris-merah td { background: #fdecea; }</style>
       <h1>Cek Kesesuaian SPJ</h1>
-      <p class="ket">Membandingkan realisasi belanja persediaan di SPJ Fungsional / LRA (SIPD) dengan Barang Masuk yang diinput, per sub-kegiatan dan kelompok. ${admin ? "Unggah file Excel dari SIPD kapan saja — sebelum atau sesudah operator menginput; unggah ulang bulan yang sama akan mengganti." : "File SPJ diunggah oleh Admin; Anda melihat sub-kegiatan bidang Anda."}</p>
+      <p class="ket">Membandingkan realisasi belanja persediaan di SPJ Fungsional / LRA (SIPD) dengan Barang Masuk yang diinput, per sub-kegiatan dan kelompok. ${admin ? "File SPJ Fungsional / LRA (Excel atau PDF dari SIPD) diunggah di menu Pusat Upload kapan saja — sebelum atau sesudah operator menginput; unggah ulang bulan yang sama akan mengganti." : "File SPJ diunggah oleh Admin; Anda melihat sub-kegiatan bidang Anda."}</p>
       ${App.pitaBidang()}
       <div class="kartu tak-cetak"><div class="baris-alat">
         <label>Bulan <select class="c-bulan">${App.pilihanBulan().map((b) => `<option value="${b.nilai}"${b.nilai == st.bulan ? " selected" : ""}>${b.label}${R.some((x) => x.jenis === "fungsional" && Number(x.bulan) === b.nilai) ? " ✓" : ""}</option>`).join("")}</select></label>
-        ${admin ? '<button class="tombol utama" data-unggah>⤒ Unggah SPJ Fungsional / LRA (Excel)</button><input type="file" accept=".xlsx,.xls" multiple hidden>' : ""}
+        ${admin ? '<a class="tombol utama" href="#/impor" style="text-decoration:none">⤒ Upload SPJ Fungsional / LRA di Pusat Upload</a>' : ""}
         <button class="tombol" data-cetak>🖨 Cetak</button>
         <button class="tombol" data-excel>⤓ Excel</button>
       </div></div>
       <div class="wadah-cetak"></div>`;
     el.querySelector(".c-bulan").onchange = (e) => { st.bulan = Number(e.target.value); gambar(); };
-    if (admin) {
-      const f = el.querySelector('input[type="file"]');
-      el.querySelector("[data-unggah]").onclick = () => f.click();
-      f.onchange = async () => { const fs = [...f.files]; f.value = ""; if (fs.length) await unggah(fs); };
-    }
     el.querySelector("[data-cetak]").onclick = () => window.print();
     el.querySelector("[data-excel]").onclick = () => keExcel().catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
     gambar();

@@ -285,7 +285,7 @@
   }
 
   // dari PDF DPA / DPPA Rincian Belanja (boleh banyak file sekaligus)
-  App.imporBarangDpa = async (files) => {
+  App.imporBarangDpa = async (files, opsiPanggil) => {
     if (!App.bacaDpaRincian) return App.toast("Modul Impor Data belum aktif (config.js).", 6000);
     files = files.filter((f) => /\.(pdf|xlsx?)$/i.test(f.name) && !/^~\$/.test(f.name));
     if (!files.length) return App.toast("Tidak ada file PDF / Excel.", 5000);
@@ -312,11 +312,11 @@
     if (dilewati.length) info.push(`⏭ ${dilewati.length} file bukan DPA Rincian Belanja dilewati: <span class="kecil">${dilewati.slice(0, 8).map(App.esc).join(", ")}${dilewati.length > 8 ? " …" : ""}</span>`);
     if (files.length > 1) info.push("Harga = harga satuan DPA; volume = koefisien. DPA murni dan DPA Perubahan disimpan terpisah: laporan sebelum tanggal pengesahan DPA Perubahan memakai DPA murni, sesudahnya DPA Perubahan. Volume dari beberapa sub-kegiatan dijumlah.");
     const n = await periksa("⤒ Ambil barang dari DPA (TA " + T() + ")", calon, info, { jenis: "dpa", kunciDpa });
-    if (n) App.segarkan();
+    if (n && !(opsiPanggil && opsiPanggil.tanpaSegar)) App.segarkan();
   };
 
   // dari rincian Kontrak / SP (TA berjalan): harga produk + PPN dan jumlah barang
-  App.imporBarangKontrak = async () => {
+  App.imporBarangKontrak = async (opsiPanggil) => {
     const kontrak = await App.db.semua("kontrak").catch(() => []);
     const kodeSub = Object.fromEntries((await App.db.semua("kegiatan").catch(() => [])).map((k) => [k.id, k.kode || ""]));
     const calon = [], ragu = [];
@@ -341,7 +341,7 @@
     const info = [`${jmlK} kontrak ber-rincian di TA ${T()}, ${calon.length} baris barang. Harga = harga produk + PPN (SP “PPN 12%” dihitung 11% efektif — DPP 11/12 — sesuai nilai total SP). Kelompok ditebak dari nama barang, periksa sebelum menyimpan.`];
     if (ragu.length) info.push("⚠ PPN tidak bisa dipastikan dari nilai total untuk: " + ragu.slice(0, 6).map(App.esc).join(", ") + (ragu.length > 6 ? " …" : "") + " (mungkin ada ongkos kirim) — periksa harganya.");
     const n = await periksa("⤒ Ambil barang dari Kontrak (TA " + T() + ")", calon, info, { jenis: "kontrak", bersihkan: true });
-    if (n) App.segarkan();
+    if (n && !(opsiPanggil && opsiPanggil.tanpaSegar)) App.segarkan();
   };
 
   /* Hapus banyak barang sekaligus (Admin). Barang yang sudah dipakai di Barang Masuk/Keluar tidak bisa dihapus. */
@@ -422,30 +422,20 @@
         judulSatuan: "Barang",
         keterangan: "Daftar nama barang persediaan. Kolom harga & volume menunjukkan anggaran (DPA) dan kontrak TA " + T() +
           "; harga perolehan sebenarnya tetap diisi di Barang Masuk." +
-          (App.bolehTulis("barang") ? " Barang, harga dan volume bisa diambil langsung dari PDF DPA Rincian Belanja atau dari rincian Kontrak." : " Hanya Admin yang menambah / mengubah Master Barang."),
+          (App.bolehTulis("barang") ? " Barang, harga dan volume terisi otomatis dari DPA Rincian dan SP yang diunggah di menu Pusat Upload (Lainnya)." : " Hanya Admin yang menambah / mengubah Master Barang."),
         koleksi: "barang",
         kolom: KOLOM,
         saring: { key: "kelompok", label: "kelompok", pilihan: urutKel },
         urut: (a, b) => urutKel.indexOf(a.kelompok) - urutKel.indexOf(b.kelompok) || String(a.nama).localeCompare(b.nama, "id"),
         alatTambahan: (bilah, ctx) => {
           if (!ctx.bisaTulis) return;
-          bilah.innerHTML = '<button class="tombol utama" type="button" data-dpa title="PDF atau Excel DPA / DPA Perubahan Rincian Belanja per sub-kegiatan">⤒ Ambil dari DPA (PDF / Excel)</button><input type="file" accept=".pdf,.xlsx,.xls" multiple hidden>' +
-            '<button class="tombol" type="button" data-dpa-folder title="Pilih satu folder: semua file DPA Rincian Belanja di dalamnya (PDF & Excel, termasuk subfolder) dibaca sekaligus">📁 Pilih folder DPA</button><input type="file" webkitdirectory multiple hidden data-folder-dpa>' +
-            '<button class="tombol" type="button" data-sp-pdf>⤒ Ambil dari PDF SP</button><input type="file" accept=".pdf" multiple hidden data-file-sp>' +
-            '<button class="tombol" type="button" data-kontrak title="Dari kontrak yang sudah ada di menu Kontrak">⤒ Ambil dari data Kontrak</button>' +
+          bilah.innerHTML = '<a class="tombol" href="#/impor" style="text-decoration:none">⤒ Upload di Pusat Upload</a>' +
+            '<button class="tombol" type="button" data-kontrak title="Perbarui harga & jumlah dari kontrak yang sudah ada di menu Kontrak">↻ Sinkron dari data Kontrak</button>' +
             '<button class="tombol bahaya" type="button" data-hapus-banyak>🗑 Hapus banyak…</button>';
           bilah.querySelector("[data-hapus-banyak]").onclick = async () => { if (await hapusBanyak()) App.segarkan(); };
-          const f = bilah.querySelector("input");
-          bilah.querySelector("[data-dpa]").onclick = () => f.click();
-          f.onchange = async () => { const fs = [...f.files]; f.value = ""; if (fs.length) await App.imporBarangDpa(fs); };
-          const fFolder = bilah.querySelector("[data-folder-dpa]");
-          bilah.querySelector("[data-dpa-folder]").onclick = () => fFolder.click();
-          fFolder.onchange = async () => { const fs = [...fFolder.files]; fFolder.value = ""; if (fs.length) await App.imporBarangDpa(fs); };
+
           bilah.querySelector("[data-kontrak]").onclick = () => App.imporBarangKontrak();
-          // PDF Surat Pesanan: diimpor dulu sebagai Kontrak (pilih sub-kegiatannya), lalu barangnya diambil ke Master Barang
-          const fSp = bilah.querySelector("[data-file-sp]");
-          bilah.querySelector("[data-sp-pdf]").onclick = () => (App.imporSp ? fSp.click() : App.toast("Modul Impor Data belum aktif (config.js).", 6000));
-          fSp.onchange = async () => { const fs = [...fSp.files]; fSp.value = ""; if (fs.length) await App.imporSp(fs, { sesudah: () => App.imporBarangKontrak() }); };
+
         },
         async sebelumHapus(id) {
           const pakai = (await App.db.semua("masuk")).some((r) => r.barang === id) || (await App.db.semua("keluar")).some((r) => r.barang === id);
