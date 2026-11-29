@@ -122,7 +122,7 @@ App.daftarModul({
 
     el.innerHTML = `
       <h1>🗑 Hapus Data Upload</h1>
-      <p class="ket">Khusus Admin. Centang DPA / DPA Perubahan per sub-kegiatan atau Kontrak / SP yang salah unggah, lalu klik Hapus. Setelah dihapus, file yang benar bisa diunggah ulang di <a href="#/impor">Pusat Upload</a>. Sebaiknya unduh cadangan dulu di menu Data &amp; Cadangan.</p>
+      <p class="ket">Khusus Admin. Centang DPA / DPA Perubahan per sub-kegiatan atau Kontrak / SP yang salah unggah, lalu klik Hapus. Setelah dihapus, file yang benar bisa diunggah ulang di <a href="#/impor">Pusat Upload</a>. Sebaiknya unduh cadangan dulu di menu Data &amp; Cadangan. LRA / SPJ Fungsional dihapus per bulan di <a href="#/realisasi-anggaran">Anggaran → Realisasi LRA &amp; Fungsional</a>.</p>
       <div class="kartu">
         <div class="baris-alat">
           <button class="tombol" type="button" data-tab="dpa">DPA per sub-kegiatan</button>

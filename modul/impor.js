@@ -1119,33 +1119,46 @@
       const mB = teks.match(/Bulan\s*:\s*([A-Za-z]+)/i), mT = teks.match(/Tahun Anggaran\s*:\s*(\d{4})/i);
       const bulan = mB ? BLN.findIndex((b) => b.toLowerCase() === mB[1].toLowerCase()) + 1 : 0;
       if (!bulan) throw new Error("Bulan SPJ Fungsional tidak terbaca.");
-      const data = {};
-      let sub = null;
+      const data = {}, subs = {};   // data = rekening persediaan saja (Cek Kesesuaian SPJ); subs = SEMUA belanja per sub-kegiatan (menu Anggaran)
+      let sub = null, total = null;
+      const nilai = (r) => ({ pagu: uangR(r[2]), bulan: uangR(r[4]) + uangR(r[7]) + uangR(r[10]), sd: uangR(r[12]) });
       rows.forEach((r) => {
-        const kode = String(r[0] || "").trim();
-        if (/^\d\.\d{2}\.\d{2}\.\d\.\d{2}\.\d{4}$/.test(kode)) { sub = kode; return; }   // sub-kegiatan
+        const kode = String(r[0] || "").trim(), nama = String(r[1] || "").trim();
+        if (kode === "5" && !total) { total = nilai(r); return; }                          // total OPD (baris pertama "5 BELANJA DAERAH")
+        if (/^\d\.\d{2}\.\d{2}\.\d\.\d{2}\.\d{4}$/.test(kode)) { sub = kode; subs[sub] = Object.assign({ n: nama, rek: {} }, nilai(r)); return; }   // sub-kegiatan
         if (/^\d\.\d{2}\.\d{2}(\.\d\.\d{2})?$/.test(kode)) { sub = null; return; }       // program / kegiatan
+        if (!sub) return;
+        if (/^\d\.\d\.\d{2}\.\d{2}\.\d{3}\.\d{5}$/.test(kode)) subs[sub].rek[kode] = Object.assign({ n: nama }, nilai(r));   // rekening rinci
         const kel = rekKel[kode];
-        if (!sub || !kel) return;
-        ((data[sub] = data[sub] || {})[kode] = { kel, pagu: uangR(r[2]), bulan: uangR(r[4]) + uangR(r[7]) + uangR(r[10]), sd: uangR(r[12]) });
+        if (!kel) return;
+        ((data[sub] = data[sub] || {})[kode] = Object.assign({ kel }, nilai(r)));
       });
-      return { jenis: "fungsional", tahun: Number(mT && mT[1]) || T, bulan, data };
+      return { jenis: "fungsional", tahun: Number(mT && mT[1]) || T, bulan, data, subs, total };
     }
     if (/REALISASI ANGGARAN/i.test(teks)) {
       const mP = teks.match(/Periode:\s*(\d{4})-(\d{2})-\d{2}\s*s\.?\s*d\.?\s*(\d{4})-(\d{2})-\d{2}/i);
       if (!mP) throw new Error("Periode LRA tidak terbaca.");
       const dari = Number(mP[2]), sampai = Number(mP[4]);
-      const data = {};
-      rows.forEach((r) => { const kode = String(r[0] || "").trim(); if (rekKel[kode]) data[kode] = { kel: rekKel[kode], pagu: uangR(r[2]), realisasi: uangR(r[3]) }; });
-      return { jenis: dari === sampai ? "lra" : "lrasd", tahun: Number(mP[1]) || T, bulan: sampai, dari, data };
+      const data = {}, akun = [];   // akun = SEMUA baris akun LRA (menu Anggaran)
+      rows.forEach((r) => {
+        const kode = String(r[0] || "").trim();
+        if (!/^5(\.\d+)*$/.test(kode)) return;
+        akun.push({ k: kode, n: String(r[1] || "").trim(), pagu: uangR(r[2]), real: uangR(r[3]) });
+        if (rekKel[kode]) data[kode] = { kel: rekKel[kode], pagu: uangR(r[2]), realisasi: uangR(r[3]) };
+      });
+      return { jenis: dari === sampai ? "lra" : "lrasd", tahun: Number(mP[1]) || T, bulan: sampai, dari, data, akun };
     }
     throw new Error("Bukan SPJ Fungsional / LRA.");
   };
-  // simpan (unggah ulang bulan yang sama = mengganti)
-  App.simpanRealisasi = async (H, namaFile) => {
+  App.NAMA_REALISASI = { fungsional: "SPJ Fungsional", lra: "LRA bulan", lrasd: "LRA s.d. bulan" };
+  // simpan (unggah ulang bulan yang sama = mengganti). bulanPilih = bulan yang dipilih Admin (bila beda dengan isi file)
+  App.simpanRealisasi = async (H, namaFile, bulanPilih) => {
     const p = App.pengguna || {}, o = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : "");
-    await App.db.simpan("realisasi", Object.assign({}, H, { id: `${H.jenis}_${H.tahun}_${H.bulan}`, namaFile, _oleh: o, _waktu: new Date().toISOString() }));
+    const d = Object.assign({}, H);
+    if (bulanPilih && Number(bulanPilih) !== Number(H.bulan)) { d.bulanFile = H.bulan; d.bulan = Number(bulanPilih); }
+    await App.db.simpan("realisasi", Object.assign(d, { id: `${d.jenis}_${d.tahun}_${d.bulan}`, namaFile, _oleh: o, _waktu: new Date().toISOString() }));
     App.db.lupakan("realisasi");
+    return d;
   };
 
   /* Pagu Sub-Kegiatan dari PDF Rekap Belanja DPA / DPA Perubahan (satu file, dengan konfirmasi) */
@@ -1221,13 +1234,14 @@
           <tr><td><b>Rekap Belanja DPA / DPA Perubahan</b> (PDF)</td><td>SIPD</td><td>Anggaran → Sub-Kegiatan (kode, nama, pagu murni &amp; perubahan)</td></tr>
           <tr><td><b>DPA / DPA Perubahan Rincian Belanja</b> per sub-kegiatan (PDF / Excel)</td><td>SIPD</td><td>Pagu sub-kegiatan · Master Barang (nama, satuan, harga &amp; volume DPA, kelompok dari rekening)</td></tr>
           <tr><td><b>Surat Pesanan / Adendum SP</b> (PDF)</td><td>e-Katalog Inaproc</td><td>Kontrak &amp; Pencairan · Kontrak e-Katalog · Penyedia · Master Barang (harga + PPN &amp; jumlah)</td></tr>
-          <tr><td><b>SPJ Fungsional</b> &amp; <b>LRA</b> (Excel / PDF)</td><td>SIPD</td><td>Cek Kesesuaian SPJ (realisasi persediaan per sub-kegiatan &amp; rekening)</td></tr>
+          <tr><td><b>SPJ Fungsional</b> &amp; <b>LRA</b> (Excel / PDF)</td><td>SIPD</td><td>Anggaran → Realisasi LRA &amp; Fungsional (semua belanja per bulan) · Cek Kesesuaian SPJ (persediaan)</td></tr>
           <tr><td><b>KIB A–F</b> (Excel / PDF)</td><td>BMD / SIMASET</td><td>KIB · Daftar Ruangan (KIR) · Penandatangan</td></tr>
         </tbody></table></div>
         <div class="kartu">
           <div class="baris-alat">
             <button class="tombol utama" type="button" data-pilih-file>⤒ Pilih file (boleh banyak)</button><input type="file" accept=".xlsx,.xls,.pdf" multiple hidden class="file-impor">
             <button class="tombol" type="button" data-pilih-folder>📁 Pilih folder</button><input type="file" webkitdirectory multiple hidden class="folder-impor">
+            <label class="kecil">Bulan LRA / Fungsional <select class="bulan-real"><option value="">otomatis (dari isi file)</option>${App.pilihanBulan().map((b) => `<option value="${b.nilai}">${b.label}</option>`).join("")}</select></label>
             <span class="kecil status-baca"></span>
           </div>
           <p class="kecil">File dibaca di browser Anda; data baru tersimpan setelah Anda menyetujui di jendela periksa. PDF harus hasil cetak aplikasi (berisi teks), bukan hasil scan. Untuk folder, file yang bukan salah satu jenis di atas dilewati.</p>
@@ -1277,10 +1291,10 @@
           for (const x of kel.realisasi) {
             tulisStatus("Membaca " + x.f.name + "…");
             try {
-              const H = await App.bacaRealisasi(x.f);
-              await App.simpanRealisasi(H, x.f.name);
-              const nama = { fungsional: "SPJ Fungsional", lra: "LRA", lrasd: "LRA s.d." }[H.jenis];
-              hasil.push(`✅ ${App.esc(x.f.name)}: ${nama} ${App.BULAN[H.bulan - 1]} ${H.tahun}${H.jenis === "fungsional" ? " · " + Object.keys(H.data).length + " sub-kegiatan dengan belanja persediaan" : ""} → <a href="#/cek-realisasi">Cek Kesesuaian SPJ</a>`);
+              const H0 = await App.bacaRealisasi(x.f);
+              const H = await App.simpanRealisasi(H0, x.f.name, el.querySelector(".bulan-real").value);
+              const nama = App.NAMA_REALISASI[H.jenis];
+              hasil.push(`✅ ${App.esc(x.f.name)}: ${nama} ${App.BULAN[H.bulan - 1]} ${H.tahun}${H.bulanFile ? ` (isi file: ${App.BULAN[H.bulanFile - 1]} — disimpan sesuai bulan pilihan)` : ""}${H.jenis === "fungsional" ? " · " + Object.keys(H.subs || {}).length + " sub-kegiatan" : ""}${H.tahun != App.K.tahun ? ` ⚠ tahun file ${H.tahun} ≠ tahun aktif ${App.K.tahun}` : ""} → <a href="#/realisasi-anggaran">Anggaran → Realisasi LRA &amp; Fungsional</a> · <a href="#/cek-realisasi">Cek Kesesuaian SPJ</a>`);
             } catch (e) { hasil.push("❌ " + App.esc(x.f.name) + ": " + App.esc(e.message)); }
             catat(hasil);
           }
