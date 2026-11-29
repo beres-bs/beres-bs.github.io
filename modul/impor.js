@@ -901,40 +901,6 @@
     return bacaSp(buf, file.name);
   };
 
-  /* TEBAK SUB-KEGIATAN dari isi SP: PDF Surat Pesanan tidak memuat kode sub-kegiatan, jadi nama barang di SP
-     dicocokkan dengan barang DPA tiap sub-kegiatan (Master Barang: nama, nama lain, spesifikasi DPA).
-     Sub-kegiatan dengan barang cocok terbanyak dipilih bila jelas unggul (≥ 2 barang & ≥ 30% item, tidak seri). */
-  App.penebakSub = async () => {
-    const barang = await App.db.semua("barang").catch(() => []);
-    const kegiatan = await App.db.semuaLengkap("kegiatan").catch(() => []);
-    const nrm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const kata = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length >= 2);
-    const angka = (s) => kata(s).filter((w) => /\d/.test(w)).sort().join(" ");
-    const idx = [];   // { n: nama ternormalisasi, k: kata, a: angka, subs: Set(kode sub) }
-    barang.forEach((b) => {
-      const subs = new Set(Object.keys(b.dpa || {}).map((k) => k.split("|")[1]).filter(Boolean));
-      if (!subs.size) return;
-      [b.nama].concat(b.alias || []).forEach((nm) => idx.push({ n: nrm(nm), k: new Set(kata(nm)), a: angka(nm), subs }));
-    });
-    const cocok = (nama) => {
-      const n = nrm(nama), A = new Set(kata(nama)), an = angka(nama);
-      const persis = idx.filter((x) => x.n === n);
-      if (persis.length) return persis;
-      return idx.filter((x) => { if (x.a !== an || !A.size) return false; let s = 0; A.forEach((w) => { if (x.k.has(w)) s++; }); return s / Math.max(A.size, x.k.size) >= 0.75; });
-    };
-    return (items, tahun) => {
-      const skor = {};
-      let n = 0;
-      (items || []).forEach((it) => { const hits = cocok(it.nama); if (!hits.length) return; n++; new Set(hits.flatMap((h) => [...h.subs])).forEach((s) => (skor[s] = (skor[s] || 0) + 1)); });
-      const urut = Object.entries(skor).sort((a, b) => b[1] - a[1]);
-      const total = (items || []).length;
-      const keg = (kode) => kegiatan.find((k) => k.kode === kode && (k.tahun == null || k.tahun == tahun)) || null;
-      const [top, kedua] = urut;
-      const yakin = top && top[1] >= 2 && top[1] >= total * 0.3 && (!kedua || top[1] > kedua[1]);
-      return { keg: yakin ? keg(top[0]) : null, cocok: top ? top[1] : 0, total, calon: urut.slice(0, 3).map(([kode, v]) => ({ kode, v, keg: keg(kode) })) };
-    };
-  };
-
   // opsi.kegiatan = id sub-kegiatan tujuan (upload dari halaman satu sub-kegiatan: semua SP masuk ke sana)
   // opsi.ingat    = { namaFile: { keg, paket } } pilihan yang sudah diubah, dipertahankan saat menambah file
   App.imporSp = async (files, opsi) => {
@@ -956,23 +922,20 @@
     const penyedia = await App.db.semua("penyedia").catch(() => []);
     const pejabat = await App.db.semua("penandatangan").catch(() => []);
     const ok = hasil.filter((h) => !h.gagal).sort((a, b) => a.adendum - b.adendum);   // SP dasar diproses sebelum adendum
-    const tebak = await App.penebakSub();
     const baris = ok.map((H) => {
       const id = "sp_" + idAman(H.noSp);
       const tahun = Number(String(H.tanggal).slice(0, 4)) || App.K.tahun;
       const lama = kontrakLama.find((k) => k.id === id || (k.noSp && k.noSp === H.noSp));
-      // sub-kegiatan: tujuan upload > kode di nama file > yang sudah tersimpan sebelumnya
+      // sub-kegiatan: tujuan upload > KODE DI NAMA FILE > yang sudah tersimpan sebelumnya (tidak ditebak otomatis)
       const kegTujuan = opsi.kegiatan ? kegiatan.find((k) => k.id === opsi.kegiatan) : null;
       const kegKode = H.kodeSub ? kegiatan.find((k) => k.kode === H.kodeSub && k.tahun == tahun) : null;
       const kegLama = lama && lama.kegiatan ? kegiatan.find((k) => k.id === lama.kegiatan) : null;
-      // tanpa kode di nama file → tebak dari barang DPA yang cocok
-      const tb = !kegTujuan && !kegKode && !kegLama ? tebak(H.item, tahun) : null;
-      const keg = kegTujuan || kegKode || kegLama || (tb && tb.keg) || null;
+      const keg = kegTujuan || kegKode || kegLama || null;
       const bedaKode = !!(kegTujuan && H.kodeSub && kegTujuan.kode !== H.kodeSub);
       const pny = H.penyedia.nama ? penyedia.find((p) => (H.penyedia.npwp && digit(p.npwp) && digit(p.npwp) === digit(H.penyedia.npwp)) || norm(p.nama) === norm(H.penyedia.nama)) : null;
       const ppk = H.ppk.nama ? pejabat.find((p) => norm(p.nama).startsWith(norm(H.ppk.nama))) : null;
       const adaDiBatch = H.adendum && ok.some((x) => !x.adendum && x.noSp === H.noSp);
-      return { H, id, tahun, lama, keg, bedaKode, tb, pny, ppk, status: H.adendum ? (lama || adaDiBatch ? "Adendum → perbarui" : "Adendum (SP dasar belum ada)") : lama ? "Diperbarui" : "Baru" };
+      return { H, id, tahun, lama, keg, bedaKode, pny, ppk, status: H.adendum ? (lama || adaDiBatch ? "Adendum → perbarui" : "Adendum (SP dasar belum ada)") : lama ? "Diperbarui" : "Baru" };
     });
 
     // SP yang sama terpilih dua kali (file berbeda nama) → tetap disimpan satu saja; beri tanda
@@ -994,15 +957,13 @@
         daftar.map((k) => `<option value="${App.esc(k.id)}"${k.id === sel ? " selected" : ""}>${App.esc(((k.kode ? k.kode + " " : "") + k.nama).trim())}</option>`).join("") + "</select>" +
         (b.bedaKode ? `<div style="color:var(--bahaya)">Kode di nama file: ${App.esc(b.H.kodeSub)} (berbeda)</div>` :
           !b.keg && b.H.kodeSub ? `<div style="color:var(--bahaya)">${App.esc(b.H.kodeSub)} belum ada di Sub-Kegiatan TA ${b.tahun}</div>` :
-          b.tb && b.tb.keg ? `<div style="color:var(--utama)">🔗 ditebak dari DPA: ${b.tb.cocok}/${b.tb.total} barang cocok — periksa</div>` :
-          b.tb && b.tb.calon.length ? `<div style="color:var(--bahaya)">Belum pasti — kemungkinan: ${b.tb.calon.map((c) => App.esc(c.kode) + " (" + c.v + " barang)").join(", ")}</div>` :
-          !b.keg ? '<div style="color:var(--bahaya)">Tidak ada kode di nama file &amp; barangnya tidak ada di DPA — pilih di atas</div>' : "");
+          !b.keg ? '<div style="color:var(--bahaya)">⚠ Tidak ada kode sub-kegiatan di nama file. Sebaiknya ganti nama file dengan kodenya (mis. <i>SP ATK 5.01.01.2.06.0004 Logistik.pdf</i>) lalu unggah ulang, atau pilih di atas.</div>' : "");
     };
     dlg.innerHTML = `<div class="dialog-kepala">⤒ Impor Surat Pesanan e-Katalog → Kontrak${tujuan ? `<div class="kecil">Untuk sub-kegiatan: <b>${App.esc(((tujuan.kode || "") + " " + tujuan.nama).trim())}</b></div>` : ""}</div>
       <div class="dialog-isi" style="max-height:70vh">
         ${hasil.filter((h) => h.gagal).map((h) => `<div class="pita">❌ ${App.esc(h.namaFile)}: ${App.esc(h.gagal)}</div>`).join("")}
         ${baris.length ? `<p class="kecil">Periksa lalu klik <b>Impor</b>. Nama paket dan sub-kegiatan boleh diubah per baris. Impor ulang SP yang sama <b>mengganti</b> data lama (tidak dobel).
-          ${tujuan ? "Semua SP dimasukkan ke sub-kegiatan di atas." : "Sub-kegiatan diambil dari kode di nama file."} Satu file = satu Surat Pesanan; boleh pilih banyak file sekaligus, atau tambah dengan <b>＋ Tambah file PDF</b>.</p>
+          ${tujuan ? "Semua SP dimasukkan ke sub-kegiatan di atas." : "Sub-kegiatan diambil dari <b>kode sub-kegiatan di nama file</b> (mis. SP ATK 5.01.01.2.06.0004 Logistik.pdf) — tidak ditebak otomatis."} Satu file = satu Surat Pesanan; boleh pilih banyak file sekaligus, atau tambah dengan <b>＋ Tambah file PDF</b>.</p>
         <div class="tabel-bungkus"><table><thead><tr><th>No. SP / Tanggal</th><th>Nama paket</th><th>Sub-kegiatan</th><th>Penyedia</th><th class="angka">Item</th><th class="angka">Nilai (Rp)</th><th>Status</th><th></th></tr></thead><tbody>
         ${baris.map((b, i) => `<tr data-baris="${i}">
           <td class="kecil"><b>${App.esc(b.H.noSp)}</b>${b.H.adendum ? "<br>Adendum: " + App.esc(b.H.noAdendum) : ""}<br>${App.esc(b.H.tanggal)}${b.tahun != T ? ` <span style="color:var(--bahaya)">(TA ${b.tahun})</span>` : ""}</td>
@@ -1367,23 +1328,22 @@
         const [kontrak, kegiatan] = await Promise.all([App.db.semua("kontrak").catch(() => []), App.db.semua("kegiatan").catch(() => [])]);
         const adaKeg = new Set(kegiatan.map((k) => k.id));
         const tanpa = kontrak.filter((c) => (!c.kegiatan || !adaKeg.has(c.kegiatan)) && (c.rincian || []).length);
-        box.innerHTML = tanpa.length ? `<div class="pita">🔗 <b>${tanpa.length} kontrak belum punya sub-kegiatan</b> sehingga belum tersambung ke DPA (biasanya karena nama file SP tanpa kode sub-kegiatan).
-          <button class="tombol kecil-btn" type="button" data-cocok>Cocokkan dengan DPA</button></div>` : "";
+        box.innerHTML = tanpa.length ? `<div class="pita">⚠ <b>${tanpa.length} kontrak belum punya sub-kegiatan</b> sehingga belum tersambung ke DPA — nama file SP-nya tidak memuat kode sub-kegiatan.
+          Cara paling tepat: ganti nama file dengan kodenya lalu unggah ulang. Atau <button class="tombol kecil-btn" type="button" data-cocok>Pilih sub-kegiatannya</button></div>` : "";
         const tb = box.querySelector("[data-cocok]");
         if (tb) tb.onclick = () => cocokkan(tanpa, kegiatan);
       }
       async function cocokkan(tanpa, kegiatan) {
-        const tebak = await App.penebakSub();
         const urut = kegiatan.filter((k) => App.kegBoleh(k)).sort((a, b) => String(a.kode || "~").localeCompare(String(b.kode || "~"), "id", { numeric: true }));
-        const baris = tanpa.map((c) => ({ c, tb: tebak(c.rincian, c.tahun || App.K.tahun) }));
+        const baris = tanpa.map((c) => ({ c }));
         const dlg = document.createElement("dialog");
         dlg.style.width = "min(1000px, calc(100vw - 24px))";
-        dlg.innerHTML = `<div class="dialog-kepala">🔗 Cocokkan kontrak dengan sub-kegiatan DPA</div>
-          <div class="dialog-isi" style="max-height:70vh"><p class="kecil">Sub-kegiatan ditebak dari barang kontrak yang sama dengan barang di DPA (Master Barang). Periksa, ubah bila perlu, lalu Simpan — Master Barang ikut disinkronkan.</p>
+        dlg.innerHTML = `<div class="dialog-kepala">Pilih sub-kegiatan kontrak</div>
+          <div class="dialog-isi" style="max-height:70vh"><p class="kecil">Pilih sub-kegiatan tiap kontrak sesuai dokumennya, lalu Simpan — Master Barang ikut disinkronkan. Ke depan beri nama file SP dengan kode sub-kegiatan agar langsung tepat.</p>
           <div class="tabel-bungkus"><table class="edit-item"><thead><tr><th>No. SP / Paket</th><th class="angka">Nilai (Rp)</th><th class="angka">Item</th><th style="width:360px">Sub-kegiatan</th></tr></thead><tbody>
           ${baris.map((b, i) => `<tr><td class="kecil"><b>${App.esc(b.c.noSp || "-")}</b><br>${App.esc(b.c.paket || "")}</td><td class="angka">${App.rp(b.c.nilai || 0)}</td><td class="angka">${(b.c.rincian || []).length}</td>
-            <td><select data-i="${i}" style="width:100%"><option value="">— pilih sub-kegiatan —</option>${urut.map((k) => `<option value="${App.esc(k.id)}"${b.tb.keg && b.tb.keg.id === k.id ? " selected" : ""}>${App.esc(((k.kode ? k.kode + " " : "") + k.nama).trim())}</option>`).join("")}</select>
-              <div class="kecil">${b.tb.keg ? `🔗 ${b.tb.cocok}/${b.tb.total} barang cocok dengan DPA sub-kegiatan ini` : b.tb.calon.length ? "Belum pasti — kemungkinan: " + b.tb.calon.map((x) => App.esc(x.kode) + " (" + x.v + ")").join(", ") : "Barangnya tidak ada di DPA — pilih manual"}</div></td></tr>`).join("")}
+            <td><select data-i="${i}" style="width:100%"><option value="">— pilih sub-kegiatan —</option>${urut.map((k) => `<option value="${App.esc(k.id)}">${App.esc(((k.kode ? k.kode + " " : "") + k.nama).trim())}</option>`).join("")}</select>
+</td></tr>`).join("")}
           </tbody></table></div></div>
           <div class="dialog-kaki"><span style="flex:1"></span><button class="tombol" type="button" data-tutup>Tutup</button><button class="tombol utama" type="button" data-ok>💾 Simpan</button></div>`;
         document.body.appendChild(dlg);
