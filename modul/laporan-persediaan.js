@@ -50,13 +50,9 @@ App.daftarModul({
     }
 
     // PPTK sub-kegiatan: isian di Sub-Kegiatan, bila kosong PPTK yang paling sering di Kontrak sub-kegiatan itu
+    // PPTK: dari Penandatangan (sub-kegiatan dicentang / bidang), isian Sub-Kegiatan, atau Kontrak — lihat App.pptkDari
     function pptkSub(id) {
-      const k = D.petaKeg[id];
-      if (k && k.pptk && petaTtd[k.pptk]) return petaTtd[k.pptk];
-      const hit = {};
-      (D.kontrak || []).filter((c) => c.kegiatan === id && c.pptk).forEach((c) => (hit[c.pptk] = (hit[c.pptk] || 0) + 1));
-      const top = Object.keys(hit).sort((a, b) => hit[b] - hit[a])[0];
-      return (top && petaTtd[top]) || { nama: "", nip: "" };
+      return App.pptkDari(id, { penandatangan: ttdSemua, kegiatan: D.kegiatan, kontrak: D.kontrak }) || { nama: "", nip: "" };
     }
 
     /* baris tabel untuk sekumpulan lot (satu sub-kegiatan, atau semua bila subId = null) */

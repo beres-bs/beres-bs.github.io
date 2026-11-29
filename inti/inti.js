@@ -151,6 +151,34 @@
     return hasil;
   };
 
+  /* PPTK sebuah sub-kegiatan (dipakai di semua dokumen):
+     1) Penandatangan ber-peran PPTK yang mencentang sub-kegiatan itu (disimpan per KODE, berlaku lintas tahun)
+     2) isian PPTK di Sub-Kegiatan
+     3) PPTK di Penandatangan yang bidangnya sama dengan bidang sub-kegiatan (bila hanya satu)
+     4) PPTK yang paling sering dipakai di Kontrak sub-kegiatan itu */
+  App.pptkDari = (subId, data) => {
+    const ttd = (data && data.penandatangan) || [], kegiatan = (data && data.kegiatan) || [], kontrak = (data && data.kontrak) || [];
+    const k = kegiatan.find((x) => x.id === subId);
+    if (!k) return null;
+    const aktif = ttd.filter((p) => p.peran === "PPTK" && p.aktif !== "Tidak aktif");
+    const kunci = String(k.kode || k.id);
+    let p = aktif.find((x) => (Array.isArray(x.kegiatan) ? x.kegiatan : x.kegiatan ? [x.kegiatan] : []).map(String).includes(kunci)) || null;
+    if (!p && k.pptk) p = ttd.find((x) => x.id === k.pptk) || null;
+    if (!p) { const bd = App.bidangSubKeg(k); const sama = aktif.filter((x) => x.bidang && App.namaBidang(x.bidang) === bd); if (sama.length === 1) p = sama[0]; }
+    if (!p) {
+      const hit = {};
+      kontrak.filter((c) => c.kegiatan === subId && c.pptk).forEach((c) => (hit[c.pptk] = (hit[c.pptk] || 0) + 1));
+      const top = Object.keys(hit).sort((a, b) => hit[b] - hit[a])[0];
+      p = (top && ttd.find((x) => x.id === top)) || null;
+    }
+    return p;
+  };
+  App.pptkSub = async (subId) => App.pptkDari(subId, {
+    penandatangan: await App.db.semua("penandatangan").catch(() => []),
+    kegiatan: await App.db.semua("kegiatan").catch(() => []),
+    kontrak: await App.db.semua("kontrak").catch(() => []),
+  });
+
   App.bidangSubKeg = (k) => App.namaBidang((k && (k.bidang || App.bidangDariKode(k.kode))) || "Lainnya");
   // Pembagian kerja per bidang: akun yang diberi bidang hanya melihat/menginput sub-kegiatan bidangnya.
   // null = semua bidang (Admin, atau akun tanpa pilihan bidang).
@@ -661,7 +689,7 @@
 
     async function siapkanPilihan() {
       for (const k of o.kolom) {
-        if (k.tipe !== "pilih") continue;
+        if (k.tipe !== "pilih" && k.tipe !== "multi") continue;
         let p = typeof k.pilihan === "function" ? await k.pilihan() : k.pilihan || [];
         p = p.map((x) => (typeof x === "object" ? x : { nilai: x, label: String(x) }));
         daftarPilihan[k.key] = p;
@@ -679,6 +707,7 @@
     function tampilSel(k, r) {
       const v = nilaiSel(k, r);
       if (k.tipe === "pilih") return App.esc(peta[k.key][v] != null ? peta[k.key][v] : v);
+      if (k.tipe === "multi") return App.esc((Array.isArray(v) ? v : v ? [v] : []).map((x) => (peta[k.key][x] != null ? peta[k.key][x] : x)).join("; "));
       if (k.tipe === "angka" || k.tipe === "rupiah") return v === "" || v == null ? "" : App.rp(v);
       return App.esc(v);
     }
@@ -728,6 +757,7 @@
         const v = nilaiSel(k, r);
         if (v === "" || v == null) return "";
         if (k.tipe === "pilih") return (labelForm[k.key] || {})[v] != null ? labelForm[k.key][v] : v;
+        if (k.tipe === "multi") return (Array.isArray(v) ? v : [v]).map((x) => ((labelForm[k.key] || {})[x] != null ? labelForm[k.key][x] : x)).join("; ");
         if (angkaKol(k)) return Number(v) || 0;
         return typeof v === "object" ? JSON.stringify(v) : v;
       };
@@ -756,6 +786,12 @@
           input = '<select id="' + id + '"><option value="">— pilih —</option>' +
             p.map((x) => '<option value="' + App.esc(x.nilai) + '"' + (String(x.nilai) === String(v) ? " selected" : "") + ">" + App.esc(x.label) + "</option>").join("") + "</select>";
         }
+      } else if (k.tipe === "multi") {
+        // pilih banyak: centang beberapa pilihan, dengan kotak saring
+        const pilih = new Set((Array.isArray(v) ? v : v ? [v] : []).map(String));
+        input = '<div class="pilih-multi" id="' + id + '"><input type="search" class="multi-cari" placeholder="🔍 Saring pilihan…">' +
+          '<div class="multi-daftar">' + daftarPilihan[k.key].map((x) => '<label class="centang-ringan multi-item"><input type="checkbox" value="' + App.esc(x.nilai) + '"' + (pilih.has(String(x.nilai)) ? " checked" : "") + '> ' + App.esc(x.label) + "</label>").join("") +
+          "</div></div>";
       } else if (k.tipe === "catatan") {
         input = '<textarea id="' + id + '" rows="2">' + App.esc(v) + "</textarea>";
       } else if (k.tipe === "tanggal") {
@@ -780,11 +816,22 @@
         '</div><div class="dialog-kaki"><button class="tombol" value="batal" formnovalidate>Batal</button><button class="tombol utama" value="simpan">Simpan</button></div></form>';
       document.body.appendChild(dlg);
       dlg.querySelectorAll(".pilih-cari").forEach((w) => App.pasangCari(w, daftarPilihan[w.dataset.key]));
+      dlg.querySelectorAll(".pilih-multi").forEach((w) => {
+        const cari = w.querySelector(".multi-cari");
+        cari.oninput = () => { const q = cari.value.toLowerCase().split(/\s+/).filter(Boolean); w.querySelectorAll(".multi-item").forEach((l) => (l.hidden = !q.every((x) => l.textContent.toLowerCase().includes(x)))); };
+        cari.onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
+      });
       dlg.addEventListener("close", async () => {
         if (dlg.returnValue !== "simpan") return dlg.remove();
         const d = Object.assign({}, baris || {}, o.tetap || {});
         for (const k of kolomForm) {
           const inp = dlg.querySelector("#f_" + k.key);
+          if (k.tipe === "multi") {
+            const nilai = [...inp.querySelectorAll(".multi-daftar input:checked")].map((x) => (daftarPilihan[k.key].find((p) => String(p.nilai) === x.value) || { nilai: x.value }).nilai);
+            if (k.wajib && !nilai.length) { App.toast("“" + k.label + "” wajib dipilih."); dlg.showModal(); return; }
+            d[k.key] = nilai;
+            continue;
+          }
           let v = inp.value.trim();
           if (k.tipe === "pilih") {
             const p = daftarPilihan[k.key];
@@ -801,6 +848,7 @@
           d[k.key] = v;
         }
         try {
+          if (o.sebelumSimpan) await o.sebelumSimpan(d, baris || null);
           await App.db.simpan(o.koleksi, d);
           dlg.remove();
           App.toast("Tersimpan.");

@@ -25,7 +25,7 @@
     { key: "noBap", label: "Nomor BAP", tipe: "teks", sembunyiDiTabel: true },
     { key: "tglBap", label: "Tanggal BAP", tipe: "tanggal", sembunyiDiTabel: true },
     { key: "ppk", label: "PA / KPA / PPK", tipe: "pilih", pilihan: pilihPejabat(["Pengguna Anggaran", "Kuasa Pengguna Anggaran", "PPK"]), sembunyiDiTabel: true },
-    { key: "pptk", label: "PPTK", tipe: "pilih", pilihan: pilihPejabat(["PPTK"]), sembunyiDiTabel: true },
+    { key: "pptk", label: "PPTK", tipe: "pilih", pilihan: pilihPejabat(["PPTK"]), sembunyiDiTabel: true, petunjuk: "Boleh dikosongkan: diisi otomatis dari menu Penandatangan (sub-kegiatan / bidang PPTK)" },
     { key: "bendahara", label: "Bendahara pengeluaran", tipe: "pilih", pilihan: pilihPejabat(["Bendahara Pengeluaran"]), sembunyiDiTabel: true },
     { key: "metode", label: "Metode pengadaan", tipe: "pilih", pilihan: ["e-Katalog", "Pengadaan Langsung", "Penunjukan Langsung", "Swakelola", "Lainnya"], sembunyiDiTabel: true },
     { key: "noAdendum", label: "Nomor adendum", tipe: "teks", sembunyiDiTabel: true },
@@ -49,6 +49,8 @@
       };
       await App.crud(el, {
         klikBaris: bukaRincian,
+        // PPTK kosong → otomatis dari Penandatangan (sub-kegiatan / bidang PPTK)
+        async sebelumSimpan(d) { if (!d.pptk && d.kegiatan) { const p = await App.pptkSub(d.kegiatan); if (p) d.pptk = p.id; } },
         judulKlik: "Klik untuk rincian barang / jasa kontrak ini",
         saringBaris: (r) => !r.kegiatan || App.kegBoleh(petaKeg[r.kegiatan]),
         judul: "Kontrak & Pencairan", judulSatuan: "Kontrak", koleksi: "kontrak", kolom: KOLOM,

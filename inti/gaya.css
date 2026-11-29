@@ -244,6 +244,11 @@ td.tengah, th.tengah { text-align: center; }
 
 /* ---------- Lembar cetak persediaan (Rekap / Rincian / per Sub-Kegiatan) ---------- */
 .centang-ringan { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.pilih-multi { border: 1px solid var(--garis); border-radius: 8px; padding: 6px; }
+.pilih-multi .multi-cari { width: 100%; margin-bottom: 6px; }
+.pilih-multi .multi-daftar { max-height: 220px; overflow-y: auto; display: grid; gap: 4px; }
+.pilih-multi .multi-item { display: flex; align-items: flex-start; font-size: 12px; }
+.pilih-multi .multi-item[hidden] { display: none; }
 .lembar-cetak { background: #fff; border: 1px solid var(--garis); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 18px; overflow-x: auto; color: #000; }
 .ctk-judul { text-align: center; font-weight: bold; font-size: 14px; line-height: 1.45; margin-bottom: 10px; }
 .ctk-dasar { font-weight: normal; font-size: 12px; }

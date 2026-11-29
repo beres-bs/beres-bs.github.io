@@ -983,6 +983,7 @@
             Object.assign(d, {
               penyedia: b.pny ? b.pny.id : (lama && lama.penyedia) || "",
               ppk: b.ppk ? b.ppk.id : (lama && lama.ppk) || "",
+              pptk: (lama && lama.pptk) || ((App.pptkDari(dlg.querySelector('[data-keg="' + i + '"]').value, { penandatangan: pejabat, kegiatan, kontrak: kontrakLama }) || {}).id || ""),
               tglSp: H.tanggal, waktu: H.selesai ? "s.d. " + H.selesai : (lama && lama.waktu) || "",
               termin: H.termin || (lama && lama.termin) || "Tahap I",
               status: (lama && lama.status) || "Draf",

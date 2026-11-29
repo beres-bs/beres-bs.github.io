@@ -3,6 +3,7 @@
 (function () {
   // kontrak per sub-kegiatan (diisi saat halaman dibuka) — untuk kolom hitungan & daftar kontrak
   let kontrakPer = {};
+  let ttdList = [];   // penandatangan (untuk kolom PPTK otomatis)
   const nilaiKontrak = (r) => (kontrakPer[r.id] || []).reduce((s, c) => s + (Number(c.nilai) || 0), 0);
   const paguAktif = (r) => Number(r.paguPerubahan) || Number(r.paguMurni) || 0;
   const KOLOM = [
@@ -10,7 +11,8 @@
     { key: "nama", label: "Nama sub-kegiatan", tipe: "teks", wajib: true },
     { key: "singkatan", label: "Nama singkat", tipe: "teks", petunjuk: "Contoh: Logistik, Litbang, Dok PD (dipakai di pilihan & rekap)" },
     { key: "bidang", label: "Bidang", tipe: "pilih", pilihan: () => App.K.bidang || [], petunjuk: "Untuk pengelompokan laporan persediaan per sub-kegiatan" },
-    { key: "pptk", label: "PPTK", tipe: "pilih", sembunyiDiTabel: true, petunjuk: "Dicetak di Laporan Persediaan per sub-kegiatan (isi dulu di menu Penandatangan)",
+    { key: "pptkOtomatis", label: "PPTK", tipe: "teks", hitung: (r) => (App.pptkDari(r.id, { penandatangan: ttdList, kegiatan: [r], kontrak: Object.values(kontrakPer).flat() }) || {}).nama || "" },
+    { key: "pptk", label: "PPTK (isian khusus)", tipe: "pilih", sembunyiDiTabel: true, petunjuk: "Biasanya kosongkan saja: PPTK diambil dari menu Penandatangan (centang sub-kegiatan pada data PPTK, atau bidang PPTK). Isi di sini hanya bila ingin menetapkan khusus.",
       pilihan: async () => (await App.db.semua("penandatangan").catch(() => [])).filter((p) => p.peran === "PPTK" && p.aktif !== "Tidak aktif").map((p) => ({ nilai: p.id, label: p.nama })) },
     { key: "kegiatan", label: "Kegiatan", tipe: "teks", sembunyiDiTabel: true },
     { key: "program", label: "Program", tipe: "teks", sembunyiDiTabel: true },
@@ -79,6 +81,7 @@
     kolom: KOLOM,
     async tampil(el) {
       kontrakPer = {};
+      ttdList = await App.db.semua("penandatangan").catch(() => []);
       (await App.db.semua("kontrak").catch(() => [])).filter((c) => c.tahun == null || c.tahun == App.K.tahun)
         .forEach((c) => { if (c.kegiatan) (kontrakPer[c.kegiatan] = kontrakPer[c.kegiatan] || []).push(c); });
       await App.crud(el, {
