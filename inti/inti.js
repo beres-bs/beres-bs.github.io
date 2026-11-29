@@ -569,6 +569,7 @@
   App.bolehLihat = (id) => {
     if (id === "beranda") return true;
     const l = hakGabung("lihat"), t = hakGabung("tulis");
+    if ((K.hanyaAdminLihat || []).includes(id)) return t === "semua";
     return l === "semua" || t === "semua" || l.has(id) || t.has(id);
   };
   App.bolehTulis = (id) => {

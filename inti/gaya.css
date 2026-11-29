@@ -149,14 +149,18 @@ h1 { font-size: 22px; margin: 0 0 4px; }
 .angka-besar { font-size: 22px; font-weight: bold; margin-top: 4px; }
 
 /* ---------- Tombol & isian ---------- */
+/* tombol yang bisa diklik selalu berwarna (hijau lembut); utama = hijau penuh; bahaya = merah; nonaktif = abu-abu */
 .tombol {
-  font: inherit; cursor: pointer;
-  border: 1px solid var(--garis); background: var(--kartu); color: var(--teks);
-  padding: 7px 12px; border-radius: 6px;
+  font: inherit; cursor: pointer; font-weight: 600;
+  border: 1px solid #7cc4bb; background: var(--utama-lembut); color: var(--utama);
+  padding: 7px 12px; border-radius: 6px; text-decoration: none;
 }
-.tombol:hover { border-color: var(--utama); }
+.tombol:hover { background: #cdeae6; border-color: var(--utama); }
 .tombol.utama { background: var(--utama); border-color: var(--utama); color: var(--utama-teks); }
-.tombol.bahaya { color: var(--bahaya); }
+.tombol.utama:hover { background: #0b5f58; }
+.tombol.bahaya { background: var(--bahaya-lembut); border-color: #f1a9a2; color: var(--bahaya); }
+.tombol.bahaya:hover { background: #f9d3ce; border-color: var(--bahaya); }
+.tombol:disabled, .tombol[disabled] { background: #eef0f2; border-color: var(--garis); color: #98a2b3; cursor: not-allowed; font-weight: normal; }
 .tombol.kecil-btn { padding: 3px 8px; font-size: 12px; }
 input, select, textarea {
   font: inherit; color: var(--teks); background: #fff;

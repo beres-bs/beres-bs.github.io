@@ -42,15 +42,12 @@ window.KONFIG = {
 
     { judul: "Barang", ikon: "📦", sub: [
         { judul: "Persediaan", ikon: "🗃️", modul: [
-            "barang",
-            "masuk",
-            "keluar",
-            "input-persediaan",    // satu layar per sub-kegiatan: target DPA/kontrak, saldo awal, masuk & keluar
-            "persediaan-subkeg",   // barang persediaan per sub-kegiatan
-            "rekap",
-            "cek-realisasi",       // cek kesesuaian Barang Masuk dengan SPJ Fungsional / LRA (unggah Excel SIPD oleh Admin)
-            "laporan-persediaan",  // laporan per sub-kegiatan / rincian / rekap: bulanan, triwulan, semester, akhir tahun, s.d.; stock opname
-            "cetak-persediaan",    // cetak Rincian & Rekap per bulan (format lama: file REKAP PERSEDIAAN)
+            "barang",              // Master Barang (Admin)
+            "masuk",               // Barang Masuk = pembelian, per sub-kegiatan per bulan (sesuai BAST)
+            "keluar",              // Barang Keluar = pemakaian, per sub-kegiatan per bulan
+            "laporan-persediaan",  // Cetak Laporan: per sub-kegiatan per bulan (operator); triwulan / akhir tahun / s.d. / rincian / rekap (Admin)
+            "cek-realisasi",       // cek kesesuaian Barang Masuk dengan SPJ Fungsional / LRA (Admin)
+            "cetak-persediaan",    // Rincian & Rekap seluruh OPD per bulan (Admin)
         ]},
         { judul: "KIR", ikon: "🚪", modul: [
             "kir",
@@ -69,6 +66,7 @@ window.KONFIG = {
     { judul: "Lainnya", ikon: "⚙️", modul: [
         "impor",               // ⤒ Pusat Upload: satu tempat untuk semua file (DPA, SP, SPJ Fungsional/LRA, KIB)
         "monitoring",          // Admin: bidang / sub-kegiatan mana yang belum mengerjakan input persediaan
+        "hapus-upload",        // Admin: hapus data DPA / SP / kontrak hasil upload dengan centang
         "pengguna",
         "data",
         // "_contoh",
@@ -95,6 +93,8 @@ window.KONFIG = {
   },
   // Menu yang HANYA boleh diubah Admin (peran lain tetap bisa melihat & memilihnya di Barang Masuk/Keluar)
   hanyaAdmin: ["barang", "cek-realisasi"],   // Master Barang Persediaan; unggah SPJ Fungsional / LRA
+  // Menu yang HANYA terlihat oleh Admin
+  hanyaAdminLihat: ["cetak-persediaan", "cek-realisasi", "monitoring", "hapus-upload"],
 
   // Login memakai NIP. Di belakang layar NIP diubah menjadi NIP@domainLogin
   // (tidak perlu domain asli, cukup jangan diubah setelah ada pengguna).

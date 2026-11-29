@@ -7,7 +7,7 @@
    Subtotal per rekening hanya untuk NILAI (volume beda satuan tidak dijumlah). */
 App.daftarModul({
   id: "laporan-persediaan",
-  judul: "Laporan Persediaan",
+  judul: "Cetak Laporan",
   ikon: "📊",
   async tampil(el) {
     await App.muatSkrip("inti/persediaan.js");
@@ -23,6 +23,12 @@ App.daftarModul({
       cakupan: "sub", sub: "_semua", kendali: "kontrak", habisPakai: !adaKeluar, kosong: false, bidang: null };
     try { Object.assign(st, JSON.parse(sessionStorage.getItem("laporan_persediaan") || "{}")); } catch (e) {}
     st.bidang = P.bidangSah(st.bidang == null ? "" : st.bidang);   // rincian & rekap seluruh OPD hanya untuk Admin
+    // Operator: cukup cetak per sub-kegiatan per bulan (sub-kegiatan & bulan mengikuti layar Barang Masuk / Keluar)
+    const ADMIN = App.adalahAdmin();
+    if (!ADMIN) {
+      st.jenis = "bulan"; st.cakupan = "sub";
+      try { const tx = JSON.parse(sessionStorage.getItem("transaksi_sub") || "{}"); if (tx.sub && !sessionStorage.getItem("laporan_persediaan")) { st.sub = tx.sub; st.bulan = Number(tx.bulan) || st.bulan; } } catch (e) {}
+    }
 
     const subList = D.kegiatan.filter((k) => App.kegBoleh(k))
       .sort((a, b) => String(a.kode || "~").localeCompare(String(b.kode || "~"), "id", { numeric: true }));
@@ -70,9 +76,11 @@ App.daftarModul({
       // supaya laporan tetap bisa dicetak walau pengendalian tidak ditampilkan
       if (subId) {
         D.barang.forEach((b) => {
-          if (rows.some((r) => r.barangId === b.id)) return;
           const t = P.targetBarang(D, b, subId, "kontrak", BATAS) || P.targetBarang(D, b, subId, "dpa", BATAS);
-          if (t && t.v) rows.push({ barangId: b.id, barang: b, harga: Math.round(t.h * 100) / 100, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [], subs: [], target: true });
+          if (!t || !t.v) return;
+          const ada = rows.filter((r) => r.barangId === b.id);
+          if (ada.length) { ada[0].target = true; return; }   // saldo 0 tetap tampil karena ada di DPA / kontrak
+          rows.push({ barangId: b.id, barang: b, harga: Math.round(t.h * 100) / 100, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [], subs: [], target: true });
         });
       }
       if (kendali) {
@@ -150,7 +158,7 @@ App.daftarModul({
           <tr class="ctk-nomor"><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7=5×6</th><th>8</th><th>9=5×8</th><th>10</th><th>11=5×10</th><th>12=6+8−10</th><th>13=5×12</th><th>14</th>
             ${kendali ? "<th>15</th><th>16</th><th>17=15−16</th><th>18=5×17</th>" : ""}</tr>
         </thead><tbody>${tb}</tbody></table>
-        ${subId && semua.length && !semua.some((r) => r.awal || r.beli || r.pakai || r.sisa) && !nihilBln.length ? `<div class="pita tak-cetak">⚠ Barang Masuk / Keluar sub-kegiatan ini belum diinput untuk periode ini — barang dari DPA / kontrak ditampilkan dengan nilai 0. Input di <a href="#/input-persediaan">Persediaan → Input per Sub-Kegiatan</a> (tombol “Barang kontrak → Barang Masuk”), atau nyatakan Nihil.</div>` : ""}
+        ${subId && semua.length && !semua.some((r) => r.awal || r.beli || r.pakai || r.sisa) && !nihilBln.length ? `<div class="pita tak-cetak">⚠ Barang Masuk / Keluar sub-kegiatan ini belum diinput untuk periode ini — barang dari DPA / kontrak ditampilkan dengan nilai 0. Input di <a href="#/masuk">Barang Masuk</a> (tombol “Dari kontrak sub-kegiatan ini”) dan <a href="#/keluar">Barang Keluar</a>, atau nyatakan Nihil.</div>` : ""}
         ${nihilBln.length ? `<div class="ctk-catatan"><b>Keterangan NIHIL:</b> tidak ada barang masuk dan barang keluar pada bulan ${nihilBln.map((x) => BLN[x - 1]).join(", ")} ${T}.</div>` : ""}
         <div class="ctk-catatan">Harga satuan = harga perolehan termasuk PPN. Masuk dicatat menurut tanggal barang diterima (BAST). ${kendali ? `Kolom 15–18 adalah pengendalian ${kN} (bukan bagian laporan persediaan): volume ${kN} yang berlaku per ${p.tglAkhir}${kendali === "kontrak" ? " (kontrak/adendum bertanggal sesudahnya belum dihitung)" : " (DPA Perubahan dipakai setelah tanggal pengesahannya)"}; "dibeli s.d. periode" = pembelian Januari s.d. akhir periode.` : ""}</div>
         ${kaki(p, pptk)}</section>`;
@@ -307,19 +315,19 @@ App.daftarModul({
     const opsi = (arr, v) => arr.map(([a, b]) => `<option value="${a}"${String(a) === String(v) ? " selected" : ""}>${b}</option>`).join("");
     el.innerHTML = `
       <style>@page { size: 330mm 215mm; margin: 8mm 8mm; }</style>
-      <h1>Laporan Persediaan</h1>
-      <p class="ket">Laporan persediaan barang pakai habis per sub-kegiatan, rincian dan rekap OPD, untuk bulan, triwulan, semester, akhir tahun, atau s.d. bulan tertentu; plus lembar stock opname. Dicetak F4 mendatar.</p>
+      <h1>Cetak Laporan Persediaan</h1>
+      <p class="ket">${ADMIN ? "Laporan persediaan per sub-kegiatan, rincian dan rekap OPD, untuk bulan, triwulan, semester, akhir tahun, atau s.d. bulan tertentu; plus lembar stock opname." : "Laporan persediaan per sub-kegiatan per bulan. Walau bulan itu kosong, barang DPA / kontrak sub-kegiatan tetap ditampilkan."} Dicetak F4 mendatar.</p>
       <div class="kartu tak-cetak">
         <div class="baris-alat">
-          <label>Periode <select class="c-jenis">${opsi([["bulan", "Bulanan"], ["tw", "Triwulan"], ["smt", "Semester"], ["tahun", "Akhir tahun (Jan–Des)"], ["sd", "s.d. bulan (Jan s.d. …)"]], st.jenis)}</select></label>
+          <label>Periode <select class="c-jenis">${opsi(ADMIN ? [["bulan", "Bulanan"], ["tw", "Triwulan"], ["smt", "Semester"], ["tahun", "Akhir tahun (Jan–Des)"], ["sd", "s.d. bulan (Jan s.d. …)"]] : [["bulan", "Bulanan"]], st.jenis)}</select></label>
           <label class="p-bulan">Bulan <select class="c-bulan">${opsi(App.pilihanBulan().map((b) => [b.nilai, b.label]), st.bulan)}</select></label>
           <label class="p-tw">Triwulan <select class="c-tw">${opsi([[1, "I (Jan–Mar)"], [2, "II (Apr–Jun)"], [3, "III (Jul–Sep)"], [4, "IV (Okt–Des)"]], st.tw)}</select></label>
           <label class="p-smt">Semester <select class="c-smt">${opsi([[1, "I (Jan–Jun)"], [2, "II (Jul–Des)"]], st.smt)}</select></label>
         </div>
         <div class="baris-alat">
-          <label>Cetak <select class="c-cakupan">${opsi([["sub", "Per sub-kegiatan"], ["rincian", "Rincian semua barang (OPD)"], ["rekap", "Rekap (per rekening & per sub-kegiatan)"], ["opname", "Lembar stock opname"]], st.cakupan)}</select></label>
+          <label>Cetak <select class="c-cakupan">${opsi(ADMIN ? [["sub", "Per sub-kegiatan"], ["rincian", "Rincian semua barang (OPD)"], ["rekap", "Rekap (per rekening & per sub-kegiatan)"], ["opname", "Lembar stock opname"]] : [["sub", "Per sub-kegiatan"]], st.cakupan)}</select></label>
           <label class="p-sub">Sub-kegiatan <select class="c-sub" style="max-width:420px">${opsi([["_semua", "— Semua sub-kegiatan (satu halaman per sub) —"]].concat(subList.map((k) => [k.id, labelSub(k.id)]), [["_tanpa", labelSub("_tanpa")]]), st.sub)}</select></label>
-          <label>Cakupan <select class="c-bidang" style="max-width:340px">${P.pilihanBidang().map((o) => `<option value="${App.esc(o.nilai)}"${o.nilai === st.bidang ? " selected" : ""}>${App.esc(o.label)}</option>`).join("")}</select></label>
+          <label${ADMIN ? "" : ' hidden'}>Cakupan <select class="c-bidang" style="max-width:340px">${P.pilihanBidang().map((o) => `<option value="${App.esc(o.nilai)}"${o.nilai === st.bidang ? " selected" : ""}>${App.esc(o.label)}</option>`).join("")}</select></label>
           <label class="p-kendali">Pengendalian <select class="c-kendali">${opsi([["kontrak", "Kontrak (harga + PPN)"], ["dpa", "DPA (harga satuan DPA)"], ["", "Tidak ditampilkan"]], st.kendali)}</select></label>
         </div>
         <div class="baris-alat">
