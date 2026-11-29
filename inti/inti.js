@@ -716,6 +716,27 @@
       html += "</tbody></table></div>";
       el.querySelector(".wadah-tabel").innerHTML = html;
       el.querySelector(".hitung-baris").textContent = data.length + " baris";
+      dataTampil = data;
+    }
+
+    // Ekspor Excel: baris yang sedang tampil, SEMUA kolom (termasuk yang disembunyikan di tabel); pilihan ditulis lengkap
+    let dataTampil = [];
+    async function keExcelCrud() {
+      const kol = o.kolom;
+      const isi = (k, r) => {
+        const v = nilaiSel(k, r);
+        if (v === "" || v == null) return "";
+        if (k.tipe === "pilih") return (labelForm[k.key] || {})[v] != null ? labelForm[k.key][v] : v;
+        if (angkaKol(k)) return Number(v) || 0;
+        return typeof v === "object" ? JSON.stringify(v) : v;
+      };
+      const baris = [["No"].concat(kol.map((k) => k.label))].concat(dataTampil.map((r, i) => [i + 1].concat(kol.map((k) => isi(k, r)))));
+      if (o.total && dataTampil.length)
+        baris.push(["JUMLAH"].concat(kol.map((k) => (o.total.includes(k.key) ? dataTampil.reduce((s, r) => s + (Number(nilaiSel(k, r)) || 0), 0) : ""))));
+      const mod = App.modul[App.modulSekarang] || {};
+      const nama = (o.judul || "Data") + (mod.perTahun ? " TA " + K.tahun : "") + (st.saring !== "" && o.saring ? " - " + ((o._saringPilihan.find((x) => String(x.nilai) === String(st.saring)) || {}).label || st.saring) : "");
+      await App.keExcel(nama.replace(/[\\/:*?"<>|]/g, " ") + ".xlsx", [{ nama: o.judulSatuan || o.judul || "Data", baris,
+        lebar: [5].concat(kol.map((k) => (angkaKol(k) ? 15 : k.tipe === "catatan" ? 40 : k.tipe === "tanggal" ? 12 : Math.min(45, Math.max(12, k.label.length + 2))))) }]);
     }
 
     function isianHtml(k, nilai) {
@@ -803,11 +824,13 @@
         o._saringPilihan.map((x) => '<option value="' + App.esc(x.nilai) + '"' + (String(x.nilai) === String(st.saring) ? " selected" : "") + ">" + App.esc(x.label) + "</option>").join("") + "</select>" : "") +
       '<input class="cari" type="search" placeholder="Cari…">' +
       '<button class="tombol" data-cetak>🖨 Cetak</button>' +
+      '<button class="tombol" data-excel-crud title="Ekspor data yang sedang tampil (sesuai pencarian & saringan) ke Excel">⤓ Excel</button>' +
       '<span class="alat-tambahan"></span>' +
       '<span class="kecil dorong hitung-baris"></span></div><div class="wadah-tabel"></div></div>';
 
     if (bisaTulis) el.querySelector("[data-tambah]").onclick = () => bukaForm(null);
     el.querySelector("[data-cetak]").onclick = () => window.print();
+    el.querySelector("[data-excel-crud]").onclick = () => keExcelCrud().catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
     el.querySelector(".cari").oninput = (e) => { st.cari = e.target.value; gambar(); };
     if (o.saring) el.querySelector(".saring").onchange = (e) => { st.saring = e.target.value; gambar(); };
     el.querySelector(".wadah-tabel").onclick = async (e) => {

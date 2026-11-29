@@ -103,6 +103,23 @@
     const semua = [...peta.values()].map((c) => Object.assign(c, { lama: sudah.get(norm(c.nama)) || null }))
       .sort((a, b) => !!a.lama - !!b.lama || (urutKel.indexOf(a.kelompok) + 1 || 99) - (urutKel.indexOf(b.kelompok) + 1 || 99) || a.nama.localeCompare(b.nama, "id"));
     const nBaru = semua.filter((c) => !c.lama).length, nLama = semua.length - nBaru;
+    // UPLOAD ULANG = MENGGANTI: barang lama yang punya data dari DPA/kontrak yang diunggah ulang tetapi tidak ada lagi di file baru
+    const [masukSemua, keluarSemua] = await Promise.all([App.db.semuaLengkap("masuk").catch(() => []), App.db.semuaLengkap("keluar").catch(() => [])]);
+    const terpakai = new Set(masukSemua.concat(keluarSemua).map((r) => r.barang));
+    const namaCalon = new Set(semua.map((c) => norm(c.nama)));
+    const kunciUlang = opsi.kunciDpa || [];
+    const kunciUsang = (k, e) => kunciUlang.includes(k) || (kunciUlang.includes(k + "|P") && (e || {}).j === "DPPA");
+    const buangEntri = (b) => {
+      const d = Object.assign({}, b);
+      if (opsi.jenis === "dpa") d.dpa = Object.fromEntries(Object.entries(b.dpa || {}).filter(([k, e]) => !kunciUsang(k, e)));
+      if (opsi.jenis === "kontrak") d.kontrak = Object.fromEntries(Object.entries(b.kontrak || {}).filter(([k]) => k.split("|")[0] !== T()));
+      return d;
+    };
+    const usang = ada.filter((b) => !namaCalon.has(norm(b.nama)) && (opsi.jenis === "dpa"
+      ? Object.entries(b.dpa || {}).some(([k, e]) => kunciUsang(k, e))
+      : opsi.jenis === "kontrak" && Object.keys(b.kontrak || {}).some((k) => k.split("|")[0] === T())));
+    const kosongSemua = (d) => !Object.keys(d.dpa || {}).length && !Object.keys(d.kontrak || {}).length;
+    const bisaDihapus = usang.filter((b) => b._sumber && !terpakai.has(b.id) && kosongSemua(buangEntri(b)));
     const ringkasEntri = (e) => { if (!e.length) return null; const v = e.reduce((s, x) => s + (Number(x.v) || 0), 0); return { v, h: v ? e.reduce((s, x) => s + (x.h || 0) * (Number(x.v) || 0), 0) / v : e[0].h }; };
 
     const dlg = document.createElement("dialog");
@@ -113,6 +130,8 @@
       <div class="dialog-isi" style="max-height:70vh">
         ${(info || []).map((t) => `<div class="pita">${t}</div>`).join("")}
         <p class="kecil"><b>${nBaru}</b> barang baru${nLama ? `, <b>${nLama}</b> sudah ada di Master Barang (harga &amp; ${opsi.jenis === "kontrak" ? "jumlah" : "volume"}-nya diperbarui)` : ""}. Nama, kelompok dan satuan barang baru boleh diubah. Yang tidak dicentang tidak disimpan.</p>
+        ${usang.length ? `<div class="pita">⚠ <b>${usang.length}</b> barang tidak ada lagi di ${opsi.jenis === "dpa" ? "DPA" : "Kontrak"} yang diunggah ulang — data ${opsi.jenis === "dpa" ? "DPA" : "kontrak"}-nya dihapus: <span class="kecil">${usang.slice(0, 12).map((b) => App.esc(b.nama)).join(" · ")}${usang.length > 12 ? " …" : ""}</span>
+          ${bisaDihapus.length ? `<br><label class="centang-ringan"><input type="checkbox" data-hapus-usang checked> Hapus juga <b>${bisaDihapus.length}</b> barang itu dari Master Barang (tidak ada di DPA/kontrak lain dan belum dipakai di Barang Masuk/Keluar)</label>` : ""}</div>` : ""}
         ${semua.length ? `<div class="baris-alat"><button class="tombol kecil-btn" type="button" data-centang="1">☑ Centang semua</button><button class="tombol kecil-btn" type="button" data-centang="0">☐ Hapus centang</button><span class="kecil jml-centang"></span></div>
         <div class="tabel-bungkus"><table class="edit-item"><thead><tr><th style="width:32px"></th><th>Nama barang</th><th style="width:220px">Kelompok</th><th style="width:90px">Satuan</th><th class="angka" style="width:120px">${kolH[0]}</th><th class="angka" style="width:80px">${kolH[1]}</th><th>Sumber</th></tr></thead><tbody>
           ${semua.map((c, i) => { const r = ringkasEntri(opsi.jenis === "kontrak" ? Object.values(c.kontrak) : App.dpaBerlaku(c.dpa, T(), null)) || {}; const kunci = c.lama ? " disabled" : "";
@@ -124,7 +143,7 @@
             <td class="kecil">${App.esc(c.sumber.slice(0, 3).join("; ") + (c.sumber.length > 3 ? " … (+" + (c.sumber.length - 3) + ")" : ""))}${c.catatan ? `<br><span style="color:var(--bahaya)">${App.esc(c.catatan)}</span>` : ""}</td></tr>`; }).join("")}
         </tbody></table></div>` : '<p class="kosong">Tidak ada barang.</p>'}
       </div>
-      <div class="dialog-kaki"><span style="flex:1"></span><button class="tombol" type="button" data-tutup>Tutup</button>${semua.length ? '<button class="tombol utama" type="button" data-simpan>💾 Simpan</button>' : ""}</div>`;
+      <div class="dialog-kaki"><span style="flex:1"></span><button class="tombol" type="button" data-tutup>Tutup</button>${semua.length || usang.length ? '<button class="tombol utama" type="button" data-simpan>💾 Simpan</button>' : ""}</div>`;
     document.body.appendChild(dlg);
     let tersimpan = 0;
     return new Promise((selesai) => {
@@ -133,7 +152,7 @@
       const hitung = () => {
         const n = dlg.querySelectorAll("[data-pakai]:checked").length;
         const j = dlg.querySelector(".jml-centang"); if (j) j.textContent = n + " dicentang";
-        const t = dlg.querySelector("[data-simpan]"); if (t) { t.textContent = "💾 Simpan " + n + " barang ke Master Barang"; t.disabled = !n && !opsi.bersihkan; }
+        const t = dlg.querySelector("[data-simpan]"); if (t) { t.textContent = "💾 Simpan " + n + " barang ke Master Barang"; t.disabled = !n && !opsi.bersihkan && !usang.length; }
       };
       dlg.querySelectorAll("[data-centang]").forEach((b) => (b.onclick = () => { dlg.querySelectorAll("[data-pakai]").forEach((c) => (c.checked = b.dataset.centang === "1")); hitung(); }));
       dlg.addEventListener("change", (e) => {
@@ -171,22 +190,24 @@
           pasangEntri(doc, c);
           daftar.set(doc.id, doc);
         }
-        // kontrak yang sudah dihapus / barangnya tidak ada lagi: bersihkan jumlah kontrak TA ini
-        if (opsi.jenis === "kontrak") ada.forEach((b) => {
-          if (daftar.has(b.id) || semua.some((c) => c.lama && c.lama.id === b.id)) return;
-          if (Object.keys(b.kontrak || {}).some((k) => k.split("|")[0] === T()))
-            daftar.set(b.id, Object.assign({}, b, { kontrak: Object.fromEntries(Object.entries(b.kontrak).filter(([k]) => k.split("|")[0] !== T())), _oleh: oleh, _waktu: kini }));
+        // barang yang tidak ada lagi di file / kontrak: buang datanya; hapus barangnya bila dicentang & aman
+        const cHapus = dlg.querySelector("[data-hapus-usang]");
+        const hapusIds = [];
+        usang.forEach((b) => {
+          if (cHapus && cHapus.checked && bisaDihapus.includes(b)) { hapusIds.push(b.id); return; }
+          daftar.set(b.id, Object.assign(buangEntri(b), { _oleh: oleh, _waktu: kini }));
         });
-        if (!daftar.size) return App.toast("Tidak ada yang disimpan.");
+        if (!daftar.size && !hapusIds.length) return App.toast("Tidak ada yang disimpan.");
         tSimpan.disabled = true;
         try {
           const list = [...daftar.values()];
           list.forEach((d) => { Object.values(d.dpa || {}).forEach((e) => delete e.f); Object.values(d.kontrak || {}).forEach((e) => delete e.f); });
-          await App.db.simpanBanyak("barang", list);
+          if (list.length) await App.db.simpanBanyak("barang", list);
+          if (hapusIds.length) await App.db.hapusBanyak("barang", hapusIds);
           App.db.lupakan("barang");
-          tersimpan = list.length;
+          tersimpan = list.length + hapusIds.length;
           const nB = list.filter((d) => !sudah.has(norm(d.nama))).length;
-          App.toast("✅ " + nB + " barang baru ditambahkan" + (list.length - nB ? ", " + (list.length - nB) + " barang diperbarui" : "") + ".", 6000);
+          App.toast("✅ " + nB + " barang baru ditambahkan" + (list.length - nB ? ", " + (list.length - nB) + " barang diperbarui" : "") + (hapusIds.length ? ", " + hapusIds.length + " barang dihapus" : "") + ".", 6000);
           dlg.close();
         } catch (x) {
           tSimpan.disabled = false;
@@ -201,12 +222,13 @@
   App.imporBarangDpa = async (files) => {
     if (!App.bacaDpaRincian) return App.toast("Modul Impor Data belum aktif (config.js).", 6000);
     App.toast("Membaca " + files.length + " file DPA…", 30000);
-    const calon = [], info = [];
+    const calon = [], info = [], kunciDpa = [];
     for (const f of files) {
       try {
         const H = await App.bacaDpaRincian(f);
         const j = H.perubahan ? "DPPA" : "DPA";
         const kunci = T() + "|" + (H.subKode || f.name) + (H.perubahan ? "|P" : "");
+        if (H.subKode && !kunciDpa.includes(kunci)) kunciDpa.push(kunci);
         H.item.forEach((x) => calon.push({ nama: x.nama, kelompok: x.kelompok, satuan: x.satuan, sumber: j + " " + (H.subKode || f.name), pakai: true,
           dpa: { kunci, e: { v: x.volume || 0, h: x.harga || 0, s: x.satuan || "", j, d: H.tanggal || "", f: f.name } } }));
         const nilai = H.item.reduce((s, x) => s + (x.volume || 0) * (x.harga || 0), 0);
@@ -214,7 +236,7 @@
       } catch (e) { info.push("❌ " + App.esc(f.name) + ": " + App.esc(e.message)); }
     }
     if (files.length > 1) info.push("Harga = harga satuan DPA; volume = koefisien. DPA murni dan DPA Perubahan disimpan terpisah: laporan sebelum tanggal pengesahan DPA Perubahan memakai DPA murni, sesudahnya DPA Perubahan. Volume dari beberapa sub-kegiatan dijumlah.");
-    const n = await periksa("⤒ Ambil barang dari DPA (TA " + T() + ")", calon, info, { jenis: "dpa" });
+    const n = await periksa("⤒ Ambil barang dari DPA (TA " + T() + ")", calon, info, { jenis: "dpa", kunciDpa });
     if (n) App.segarkan();
   };
 
@@ -246,6 +268,72 @@
     if (n) App.segarkan();
   };
 
+  /* Hapus banyak barang sekaligus (Admin). Barang yang sudah dipakai di Barang Masuk/Keluar tidak bisa dihapus. */
+  async function hapusBanyak() {
+    const [barang, masuk, keluar] = await Promise.all([App.db.semua("barang"), App.db.semuaLengkap("masuk").catch(() => []), App.db.semuaLengkap("keluar").catch(() => [])]);
+    const terpakai = new Set(masuk.concat(keluar).map((r) => r.barang));
+    const sumberDari = (b) => [Object.keys(b.dpa || {}).length ? "DPA" : "", Object.keys(b.kontrak || {}).length ? "Kontrak" : ""].filter(Boolean).join(" + ") || "Manual";
+    const daftar = barang.slice().sort((a, b) => (urutKel.indexOf(a.kelompok) + 1 || 99) - (urutKel.indexOf(b.kelompok) + 1 || 99) || String(a.nama).localeCompare(b.nama, "id"));
+    const dlg = document.createElement("dialog");
+    dlg.style.width = "min(1000px, calc(100vw - 24px))";
+    dlg.innerHTML = `<div class="dialog-kepala">🗑 Hapus banyak barang</div>
+      <div class="dialog-isi" style="max-height:70vh">
+        <p class="kecil">Centang barang yang akan dihapus dari Master Barang. Barang yang sudah dipakai di Barang Masuk / Barang Keluar (tahun mana pun) dikunci 🔒 dan tidak bisa dihapus.
+          Untuk <b>upload ulang</b> DPA cukup unggah lagi PDF-nya: barang yang tidak ada lagi di file baru otomatis ditawarkan untuk dihapus.</p>
+        <div class="baris-alat">
+          <input type="search" class="h-cari" placeholder="Cari nama…" style="min-width:200px">
+          <select class="h-sumber"><option value="">Semua sumber</option><option value="DPA">Dari DPA</option><option value="Kontrak">Dari Kontrak</option><option value="Manual">Input manual</option><option value="_bebas">Belum dipakai</option></select>
+          <select class="h-kel"><option value="">Semua kelompok</option>${urutKel.map((k) => `<option>${App.esc(k)}</option>`).join("")}</select>
+          <button class="tombol kecil-btn" type="button" data-centang="1">☑ Centang yang tampil</button><button class="tombol kecil-btn" type="button" data-centang="0">☐ Hapus centang</button>
+          <span class="kecil h-jml"></span>
+        </div>
+        <div class="tabel-bungkus"><table><thead><tr><th style="width:32px"></th><th>Nama barang</th><th>Kelompok</th><th>Satuan</th><th>Sumber</th><th>Status</th></tr></thead><tbody>
+          ${daftar.map((b) => `<tr data-id="${App.esc(b.id)}" data-sumber="${sumberDari(b)}" data-kel="${App.esc(b.kelompok || "")}" data-nama="${App.esc(String(b.nama || "").toLowerCase())}" data-pakai="${terpakai.has(b.id) ? 1 : 0}">
+            <td class="tengah">${terpakai.has(b.id) ? "🔒" : '<input type="checkbox" class="h-pilih">'}</td><td>${App.esc(b.nama)}</td><td class="kecil">${App.esc(b.kelompok || "")}</td><td>${App.esc(b.satuan || "")}</td>
+            <td class="kecil">${sumberDari(b)}</td><td class="kecil">${terpakai.has(b.id) ? "dipakai di Barang Masuk/Keluar" : ""}</td></tr>`).join("") || '<tr><td colspan="6" class="kosong">Master Barang kosong.</td></tr>'}
+        </tbody></table></div>
+      </div>
+      <div class="dialog-kaki"><span style="flex:1"></span><button class="tombol" type="button" data-tutup>Tutup</button><button class="tombol utama" type="button" data-hapus disabled>🗑 Hapus</button></div>`;
+    document.body.appendChild(dlg);
+    let jml = 0;
+    return new Promise((selesai) => {
+      dlg.addEventListener("close", () => { dlg.remove(); selesai(jml); });
+      dlg.querySelector("[data-tutup]").onclick = () => dlg.close();
+      const rows = [...dlg.querySelectorAll("tbody tr[data-id]")];
+      const tH = dlg.querySelector("[data-hapus]");
+      const hitung = () => { const n = dlg.querySelectorAll(".h-pilih:checked").length; tH.disabled = !n; tH.textContent = "🗑 Hapus " + n + " barang"; dlg.querySelector(".h-jml").textContent = rows.filter((r) => !r.hidden).length + " tampil · " + n + " dicentang"; };
+      const saring = () => {
+        const q = dlg.querySelector(".h-cari").value.trim().toLowerCase(), s = dlg.querySelector(".h-sumber").value, kel = dlg.querySelector(".h-kel").value;
+        rows.forEach((r) => {
+          r.hidden = !!((q && !r.dataset.nama.includes(q)) || (kel && r.dataset.kel !== kel) ||
+            (s === "_bebas" ? r.dataset.pakai === "1" : s && !r.dataset.sumber.split(" + ").includes(s)));
+        });
+        hitung();
+      };
+      dlg.querySelector(".h-cari").oninput = saring;
+      dlg.querySelector(".h-sumber").onchange = saring;
+      dlg.querySelector(".h-kel").onchange = saring;
+      dlg.querySelectorAll("[data-centang]").forEach((b) => (b.onclick = () => { rows.filter((r) => !r.hidden).forEach((r) => { const c = r.querySelector(".h-pilih"); if (c) c.checked = b.dataset.centang === "1"; }); hitung(); }));
+      dlg.querySelector("tbody").onchange = hitung;
+      tH.onclick = async () => {
+        const ids = [...dlg.querySelectorAll(".h-pilih:checked")].map((c) => c.closest("tr").dataset.id);
+        if (!ids.length || !confirm("Hapus " + ids.length + " barang dari Master Barang?\nTindakan ini tidak bisa dibatalkan.")) return;
+        tH.disabled = true;
+        try {
+          await App.db.hapusBanyak("barang", ids);
+          jml = ids.length;
+          App.toast("🗑 " + ids.length + " barang dihapus dari Master Barang.", 6000);
+          dlg.close();
+        } catch (x) {
+          tH.disabled = false;
+          App.toast(/permission|insufficient/i.test(x.message || "") ? "Hanya Admin yang boleh menghapus Master Barang." : "Gagal menghapus: " + x.message, 7000);
+        }
+      };
+      saring();
+      dlg.showModal();
+    });
+  }
+
   App.daftarModul({
     id: "barang",
     judul: "Master Barang",
@@ -266,7 +354,9 @@
         alatTambahan: (bilah, ctx) => {
           if (!ctx.bisaTulis) return;
           bilah.innerHTML = '<button class="tombol utama" type="button" data-dpa>⤒ Ambil dari DPA (PDF)</button><input type="file" accept=".pdf" multiple hidden>' +
-            '<button class="tombol" type="button" data-kontrak>⤒ Ambil dari Kontrak</button>';
+            '<button class="tombol" type="button" data-kontrak>⤒ Ambil dari Kontrak</button>' +
+            '<button class="tombol bahaya" type="button" data-hapus-banyak>🗑 Hapus banyak…</button>';
+          bilah.querySelector("[data-hapus-banyak]").onclick = async () => { if (await hapusBanyak()) App.segarkan(); };
           const f = bilah.querySelector("input");
           bilah.querySelector("[data-dpa]").onclick = () => f.click();
           f.onchange = async () => { const fs = [...f.files]; f.value = ""; if (fs.length) await App.imporBarangDpa(fs); };
