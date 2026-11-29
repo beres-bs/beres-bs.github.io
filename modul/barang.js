@@ -22,6 +22,7 @@
     { key: "kelompok", label: "Kelompok", tipe: "pilih", pilihan: urutKel, wajib: true },
     { key: "satuan", label: "Satuan", tipe: "teks", bawaan: "Buah", petunjuk: "Contoh: Buah, Rim, Kotak, Lembar, Pak" },
     { key: "kode", label: "Kode barang (opsional)", tipe: "teks", sembunyiDiTabel: true },
+    { key: "alias", label: "Nama lain (di SP / DPA)", tipe: "teks", hitung: (r) => (r.alias || []).join("; "), sembunyiDiTabel: true },
     { key: "hargaDpa", label: "Harga satuan DPA (Rp)", tipe: "rupiah", hitung: (r) => hargaRata(r.dpa, "dpa") },
     { key: "volDpa", label: "Volume DPA", tipe: "angka", hitung: (r) => jumlahV(r.dpa, "dpa") || "" },
     { key: "hargaKontrak", label: "Harga kontrak + PPN (Rp)", tipe: "rupiah", hitung: (r) => hargaRata(r.kontrak, "kontrak") },
@@ -86,7 +87,12 @@
   async function periksa(judul, calon, info, opsi) {
     opsi = opsi || {};
     const ada = await App.db.semua("barang");
-    const sudah = new Map(ada.map((b) => [norm(b.nama), b]));
+    // nama barang + nama lain (alias) → barang; nama lain tercatat saat barang SP/DPA disamakan dengan barang yang sudah ada
+    const sudah = new Map();
+    ada.forEach((b) => { sudah.set(norm(b.nama), b); (b.alias || []).forEach((a) => { if (!sudah.has(norm(a))) sudah.set(norm(a), b); }); });
+    // kemiripan nama (kata yang sama) untuk saran "Samakan dengan barang yang ada"
+    const kata = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length >= 2 && !/^(dan|untuk|isi|ukuran|warna|with|the)$/.test(w));
+    const skor = (a, b) => { const A = new Set(kata(a)), B = new Set(kata(b)); if (!A.size || !B.size) return 0; let s = 0; A.forEach((w) => { if (B.has(w)) s++; }); return s / Math.max(A.size, B.size); };
     const peta = new Map();
     calon.forEach((c) => {
       const k = norm(c.nama);
@@ -103,6 +109,11 @@
     const semua = [...peta.values()].map((c) => Object.assign(c, { lama: sudah.get(norm(c.nama)) || null }))
       .sort((a, b) => !!a.lama - !!b.lama || (urutKel.indexOf(a.kelompok) + 1 || 99) - (urutKel.indexOf(b.kelompok) + 1 || 99) || a.nama.localeCompare(b.nama, "id"));
     const nBaru = semua.filter((c) => !c.lama).length, nLama = semua.length - nBaru;
+    semua.forEach((c) => {
+      if (c.lama) return;
+      c.mirip = ada.map((b) => ({ b, s: skor(c.nama, b.nama) + (b.kelompok && b.kelompok === c.kelompok ? 0.05 : 0) }))
+        .filter((x) => x.s >= 0.4).sort((x, y) => y.s - x.s).slice(0, 4);
+    });
     // UPLOAD ULANG = MENGGANTI: barang lama yang punya data dari DPA/kontrak yang diunggah ulang tetapi tidak ada lagi di file baru
     const [masukSemua, keluarSemua] = await Promise.all([App.db.semuaLengkap("masuk").catch(() => []), App.db.semuaLengkap("keluar").catch(() => [])]);
     const terpakai = new Set(masukSemua.concat(keluarSemua).map((r) => r.barang));
@@ -115,7 +126,7 @@
       if (opsi.jenis === "kontrak") d.kontrak = Object.fromEntries(Object.entries(b.kontrak || {}).filter(([k]) => k.split("|")[0] !== T() || /^man:/.test(k.split("|")[1] || "")));
       return d;
     };
-    const usang = ada.filter((b) => !namaCalon.has(norm(b.nama)) && (opsi.jenis === "dpa"
+    const usang = ada.filter((b) => !namaCalon.has(norm(b.nama)) && !(b.alias || []).some((a) => namaCalon.has(norm(a))) && (opsi.jenis === "dpa"
       ? Object.entries(b.dpa || {}).some(([k, e]) => kunciUsang(k, e))
       : opsi.jenis === "kontrak" && Object.keys(b.kontrak || {}).some((k) => k.split("|")[0] === T() && !/^man:/.test(k.split("|")[1] || ""))));
     const kosongSemua = (d) => !Object.keys(d.dpa || {}).length && !Object.keys(d.kontrak || {}).length;
@@ -133,13 +144,14 @@
         ${usang.length ? `<div class="pita">⚠ <b>${usang.length}</b> barang tidak ada lagi di ${opsi.jenis === "dpa" ? "DPA" : "Kontrak"} yang diunggah ulang — data ${opsi.jenis === "dpa" ? "DPA" : "kontrak"}-nya dihapus: <span class="kecil">${usang.slice(0, 12).map((b) => App.esc(b.nama)).join(" · ")}${usang.length > 12 ? " …" : ""}</span>
           ${bisaDihapus.length ? `<br><label class="centang-ringan"><input type="checkbox" data-hapus-usang checked> Hapus juga <b>${bisaDihapus.length}</b> barang itu dari Master Barang (tidak ada di DPA/kontrak lain dan belum dipakai di Barang Masuk/Keluar)</label>` : ""}</div>` : ""}
         ${semua.length ? `<div class="baris-alat"><button class="tombol kecil-btn" type="button" data-centang="1">☑ Centang semua</button><button class="tombol kecil-btn" type="button" data-centang="0">☐ Hapus centang</button><span class="kecil jml-centang"></span></div>
-        <div class="tabel-bungkus"><table class="edit-item"><thead><tr><th style="width:32px"></th><th>Nama barang</th><th style="width:220px">Kelompok</th><th style="width:90px">Satuan</th><th class="angka" style="width:120px">${kolH[0]}</th><th class="angka" style="width:80px">${kolH[1]}</th><th>Sumber</th></tr></thead><tbody>
+        <div class="tabel-bungkus"><table class="edit-item"><thead><tr><th style="width:32px"></th><th>Nama barang</th><th style="width:220px">Kelompok</th><th style="width:90px">Satuan</th><th class="angka" style="width:120px">${kolH[0]}</th><th class="angka" style="width:80px">${kolH[1]}</th><th style="width:230px">Samakan dengan barang yang ada</th><th>Sumber</th></tr></thead><tbody>
           ${semua.map((c, i) => { const r = ringkasEntri(opsi.jenis === "kontrak" ? Object.values(c.kontrak) : App.dpaBerlaku(c.dpa, T(), null)) || {}; const kunci = c.lama ? " disabled" : "";
             return `<tr data-i="${i}"><td class="tengah"><input type="checkbox" data-pakai${c.pakai && (c.kelompok || c.lama) ? " checked" : ""}></td>
             <td><input data-f="nama" value="${App.esc(c.lama ? c.lama.nama : c.nama)}"${kunci}>${c.lama ? '<div class="kecil">✅ sudah ada — diperbarui</div>' : ""}</td>
             <td><select data-f="kelompok"${kunci}>${opsiKel(c.lama ? c.lama.kelompok : c.kelompok)}</select></td>
             <td><input data-f="satuan" value="${App.esc(c.lama ? c.lama.satuan || "" : c.satuan || "")}" placeholder="Buah"${kunci}></td>
             <td class="angka">${r.h ? App.rp(Math.round(r.h * 100) / 100) : "-"}</td><td class="angka">${r.v ? App.rp(r.v) : "-"}</td>
+            <td>${c.lama ? '<span class="kecil">—</span>' : `<select data-gabung style="width:100%"><option value="">➕ Jadikan barang baru</option>${(c.mirip || []).map((x, j) => `<option value="${App.esc(x.b.id)}"${j === 0 && x.s >= 0.75 ? " selected" : ""}>↪ ${App.esc(x.b.nama)} (${Math.round(Math.min(1, x.s) * 100)}% mirip)</option>`).join("")}<option value="_pilih">🔍 Pilih barang lain…</option></select>`}</td>
             <td class="kecil">${App.esc(c.sumber.slice(0, 3).join("; ") + (c.sumber.length > 3 ? " … (+" + (c.sumber.length - 3) + ")" : ""))}${c.catatan ? `<br><span style="color:var(--bahaya)">${App.esc(c.catatan)}</span>` : ""}</td></tr>`; }).join("")}
         </tbody></table></div>` : '<p class="kosong">Tidak ada barang.</p>'}
       </div>
@@ -155,35 +167,64 @@
         const t = dlg.querySelector("[data-simpan]"); if (t) { t.textContent = "💾 Simpan " + n + " barang ke Master Barang"; t.disabled = !n && !opsi.bersihkan && !usang.length; }
       };
       dlg.querySelectorAll("[data-centang]").forEach((b) => (b.onclick = () => { dlg.querySelectorAll("[data-pakai]").forEach((c) => (c.checked = b.dataset.centang === "1")); hitung(); }));
+      const tandaiGabung = (sel) => {
+        const tr = sel.closest("tr"), gab = !!sel.value && sel.value !== "_pilih";
+        ["nama", "kelompok", "satuan"].forEach((f) => { const x = tr.querySelector(`[data-f="${f}"]`); if (x) x.disabled = gab; });
+        if (gab) tr.querySelector("[data-pakai]").checked = true;
+      };
       dlg.addEventListener("change", (e) => {
         if (e.target.matches('select[data-f="kelompok"]') && e.target.value) e.target.closest("tr").querySelector("[data-pakai]").checked = true;
+        if (e.target.matches("[data-gabung]")) {
+          if (e.target.value === "_pilih") {
+            // isi daftar lengkap barang (urut nama) ke pilihan
+            const sel = e.target;
+            ada.slice().sort((a, b) => String(a.nama).localeCompare(b.nama, "id")).forEach((b) => { if (![...sel.options].some((o) => o.value === b.id)) sel.add(new Option("↪ " + b.nama + " — " + (b.kelompok || ""), b.id)); });
+            sel.value = ""; App.toast("Daftar semua barang sudah dimuat di pilihan — pilih barangnya.", 4000);
+          }
+          tandaiGabung(e.target);
+        }
         hitung();
       });
+      dlg.querySelectorAll("[data-gabung]").forEach(tandaiGabung);
       hitung();
       const tSimpan = dlg.querySelector("[data-simpan]");
       if (tSimpan) tSimpan.onclick = async () => {
         const p = App.pengguna || {}, oleh = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : ""), kini = new Date().toISOString();
-        const daftar = new Map(), dipakai = new Set(sudah.keys());
+        const daftar = new Map(), dipakai = new Set(sudah.keys()), dibangun = new Set();
+        const gabungKe = (b0, c) => {
+          const doc = daftar.get(b0.id) || Object.assign({}, b0, { _oleh: oleh, _waktu: kini });
+          const nc = norm(c.nama);
+          if (nc !== norm(doc.nama) && !(doc.alias || []).some((a) => norm(a) === nc)) doc.alias = (doc.alias || []).concat([c.nama]);
+          pasangEntri(doc, c);
+          daftar.set(doc.id, doc);
+        };
         const pasangEntri = (doc, c) => {
           doc.dpa = Object.assign({}, doc.dpa || {});
           Object.keys(doc.dpa).forEach((k) => { if (k.split("|").length === 2 && (doc.dpa[k] || {}).j === "DPPA") { if (!doc.dpa[k + "|P"]) doc.dpa[k + "|P"] = doc.dpa[k]; delete doc.dpa[k]; } });
           Object.entries(c.dpa).forEach(([k, e]) => gabungEntri(doc.dpa, k, Object.assign({}, e, { f: "_" + e.f })));   // file baru menimpa simpanan lama
           if (opsi.jenis === "kontrak") {
-            // kontrak TA ini dibangun ulang dari data Kontrak saat ini
-            doc.kontrak = Object.fromEntries(Object.entries(doc.kontrak || {}).filter(([k]) => k.split("|")[0] !== T() || /^man:/.test(k.split("|")[1] || "")));   // isian manual dipertahankan
-            Object.assign(doc.kontrak, c.kontrak);
+            // kontrak TA ini dibangun ulang dari data Kontrak saat ini (sekali per barang — beberapa nama SP bisa digabung ke satu barang)
+            if (!dibangun.has(doc.id)) {
+              doc.kontrak = Object.fromEntries(Object.entries(doc.kontrak || {}).filter(([k]) => k.split("|")[0] !== T() || /^man:/.test(k.split("|")[1] || "")));   // isian manual dipertahankan
+              dibangun.add(doc.id);
+            }
+            Object.entries(c.kontrak).forEach(([k, e]) => gabungEntri(doc.kontrak, k, e));
           }
         };
         for (const tr of dlg.querySelectorAll("tbody tr")) {
           if (!tr.querySelector("[data-pakai]").checked) continue;
           const c = semua[Number(tr.dataset.i)];
-          if (c.lama) { const doc = Object.assign({}, c.lama, { _oleh: oleh, _waktu: kini }); pasangEntri(doc, c); daftar.set(doc.id, doc); continue; }
+          if (c.lama) { gabungKe(c.lama, c); continue; }
+          const selG = tr.querySelector("[data-gabung]");
+          const tujuan = selG && selG.value && selG.value !== "_pilih" ? ada.find((b) => b.id === selG.value) : null;
+          if (tujuan) { gabungKe(tujuan, c); continue; }
           const g = (f) => tr.querySelector(`[data-f="${f}"]`).value.trim();
           const nama = g("nama"), kelompok = g("kelompok");
           if (!nama) return App.toast("Ada barang dicentang tanpa nama.");
-          if (!kelompok) { tr.querySelector('[data-f="kelompok"]').focus(); return App.toast("“" + nama + "”: pilih kelompoknya dulu."); }
           const k = norm(nama);
-          if (dipakai.has(k)) continue;
+          // nama diketik sama dengan barang yang sudah ada / baris lain → digabung, tidak dobel
+          if (dipakai.has(k)) { const b0 = sudah.get(k) || [...daftar.values()].find((d) => norm(d.nama) === k); if (b0) gabungKe(b0, c); continue; }
+          if (!kelompok) { tr.querySelector('[data-f="kelompok"]').focus(); return App.toast("“" + nama + "”: pilih kelompoknya dulu."); }
           dipakai.add(k);
           const doc = { id: "brg_" + k.slice(0, 60), nama, kelompok, satuan: g("satuan") || "Buah", _sumber: c.sumber.slice(0, 5).join("; "),
             _oleh: oleh, _waktu: kini, _dibuatOleh: oleh, _dibuatWaktu: kini };
@@ -194,6 +235,7 @@
         const cHapus = dlg.querySelector("[data-hapus-usang]");
         const hapusIds = [];
         usang.forEach((b) => {
+          if (daftar.has(b.id)) return;   // sudah menerima data baru lewat "samakan dengan"
           if (cHapus && cHapus.checked && bisaDihapus.includes(b)) { hapusIds.push(b.id); return; }
           daftar.set(b.id, Object.assign(buangEntri(b), { _oleh: oleh, _waktu: kini }));
         });

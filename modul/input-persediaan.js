@@ -287,7 +287,8 @@ App.daftarModul({
       const s = st.sub;
       const ks = D.kontrak.filter((c) => c.kegiatan === s && (c.rincian || []).length);
       if (!ks.length) return App.toast("Belum ada kontrak dengan rincian barang untuk sub-kegiatan ini.", 6000);
-      const petaNama = new Map(D.barang.map((b) => [norm(b.nama), b]));
+      const petaNama = new Map();   // nama barang + nama lain (alias) di SP/DPA
+      D.barang.forEach((b) => { petaNama.set(norm(b.nama), b); (b.alias || []).forEach((a) => { if (!petaNama.has(norm(a))) petaNama.set(norm(a), b); }); });
       const bulanDari = (c) => Number(String(c.tglBast || c.tglSp || "").slice(5, 7)) || Number(st.bulan);
       const baris = [];
       ks.forEach((c) => (c.rincian || []).forEach((x, i) => {
