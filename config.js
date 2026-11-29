@@ -65,6 +65,7 @@ window.KONFIG = {
     ]},
 
     { judul: "Lainnya", ikon: "⚙️", modul: [
+        "monitoring",          // Admin: bidang / sub-kegiatan mana yang belum mengerjakan input persediaan
         "impor",
         "pengguna",
         "data",
