@@ -837,7 +837,8 @@
      dan bisa diganti di bilah atas. K.tahun = tahun yang sedang dibuka.
      ------------------------------------------------------------------ */
   const kunciSesiTahun = awalan + "tahun_sesi";
-  App.daftarTahun = () => {
+  // tahun bawaan: dari config (tahunAwal) sampai tahun depan
+  const rentangTahun = () => {
     const kini = new Date().getFullYear();
     const bawaan = K.tahunBawaan || K.tahun;
     const awal = Math.min(K.tahunAwal || bawaan - 1, bawaan);
@@ -846,6 +847,41 @@
     for (let t = akhir; t >= awal; t--) hasil.push(t);
     return hasil;
   };
+  // tahun tambahan dari Admin: disimpan di data "pengaturan/tahun" (berlaku untuk semua pengguna);
+  // salinannya di browser supaya sudah tampil di layar masuk sebelum login
+  const tahunTambahan = () => (coba.ambil("tahun_tambahan", []) || []).map(Number).filter((t) => t >= 2000 && t <= 2100);
+  App.daftarTahun = () => [...new Set(rentangTahun().concat(tahunTambahan()))].sort((a, b) => b - a);
+  async function muatTahunTambahan() {
+    try {
+      const r = (await App.db.semua("pengaturan")).find((x) => x.id === "tahun");
+      coba.taruh("tahun_tambahan", (r && r.daftar) || []);
+    } catch (e) { console.warn("Tahun tambahan:", e); }
+  }
+  async function kelolaTahun() {
+    const tambahan = tahunTambahan();
+    const h = await App.formDialog("Kelola tahun anggaran", [
+      { id: "info", label: "", tipe: "info", nilai: "Tahun bawaan: " + rentangTahun().slice().reverse().join(", ") + ". Tahun yang ditambah Admin muncul di pilihan tahun semua pengguna (layar masuk dan bilah atas). Menghapus centang hanya menyembunyikan tahun dari pilihan; datanya tetap tersimpan." },
+      ...(tambahan.length ? [{ id: "tetap", label: "Tahun tambahan (hapus centang untuk menyembunyikan)", tipe: "centang", pilihan: tambahan.map(String), nilai: tambahan.map(String) }] : []),
+      { id: "baru", label: "Tambah tahun anggaran", tipe: "number", nilai: "", petunjuk: "Contoh: " + (Math.max(...App.daftarTahun()) + 1) + " (kosongkan bila tidak menambah)" },
+    ], "Simpan");
+    if (!h) return;
+    let daftar = h.tetap ? h.tetap.map(Number) : tambahan;
+    if (h.baru) {
+      const baru = Number(h.baru);
+      if (!(baru >= 2000 && baru <= 2100) || !Number.isInteger(baru)) return App.toast("Tahun tidak valid (2000–2100).");
+      if (rentangTahun().includes(baru)) App.toast("Tahun " + baru + " sudah ada di pilihan bawaan.");
+      else daftar.push(baru);
+    }
+    daftar = [...new Set(daftar)].sort((a, b) => a - b);
+    try {
+      await App.db.simpan("pengaturan", { id: "tahun", daftar });
+      coba.taruh("tahun_tambahan", daftar);
+      pasangPilihTahun();
+      App.toast("✅ Pilihan tahun: " + App.daftarTahun().slice().reverse().join(", "), 6000);
+    } catch (x) {
+      App.toast(/permission|insufficient/i.test(x.message || "") ? "Hanya Admin yang boleh menambah tahun." : "Gagal menyimpan: " + x.message, 6000);
+    }
+  }
   function tahunTersimpan() {
     const t = Number(coba.ambil("tahun", 0));
     return App.daftarTahun().includes(t) ? t : K.tahunBawaan || K.tahun;
@@ -869,8 +905,9 @@
 
   function pasangPilihTahun() {
     const sel = document.getElementById("pilih-tahun");
-    sel.innerHTML = opsiTahun(K.tahun);
+    sel.innerHTML = opsiTahun(K.tahun) + (App.adalahAdmin() ? '<option value="_kelola">⚙ Tambah / kelola tahun…</option>' : "");
     sel.onchange = () => {
+      if (sel.value === "_kelola") { sel.value = String(K.tahun); kelolaTahun(); return; }
       simpanTahun(sel.value);
       App.toast("Membuka tahun anggaran " + sel.value + "…");
       setTimeout(() => location.reload(), 300);
@@ -1043,7 +1080,9 @@
       return;
     }
 
-    // tanyakan tahun anggaran setiap kali aplikasi dibuka (kecuali sudah dipilih di layar login)
+    // tahun tambahan dari Admin, lalu tanyakan tahun anggaran (kecuali sudah dipilih di layar login)
+    await muatTahunTambahan();
+    K.tahun = tahunTersimpan();
     if (!tahunSudahDipilih()) await tanyaTahun();
     pasangPilihTahun();
 
