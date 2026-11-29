@@ -511,7 +511,8 @@
           bag.push(c.ur); c.ur = "";
         }
         const nama = bag.join(" ").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim();
-        rek = { kode: b.kode, nama, kelompok: kelompokRekening(nama) };
+        const rp = b.it.filter((x) => /^Rp/i.test(x.t)).sort((p, q) => p.x - q.x);   // murni: [jumlah]; perubahan: [sebelum, setelah, bertambah/berkurang]
+        rek = { kode: b.kode, nama, kelompok: kelompokRekening(nama), jumlah: rp.length ? rupiah(((H.perubahan && rp[1]) || rp[0]).t) : null, item: [] };
         H.rekening.push(rek);
       }
       rekPada[i] = rek;
@@ -535,9 +536,12 @@
       const nama = teks.join(" ").replace(/Unit Utama\s*$/i, "").replace(/\s+/g, " ").trim() || judul;
       const kSat = blok.find((b) => b.sat), kHarga = blok.find((b) => b.harga != null);
       const r = rekPada[s];
-      if (!r || !r.kelompok) { H.lain++; return; }
-      H.item.push({ nama, jenis: judul, satuan: kSat ? kSat.sat : "", harga: kHarga ? kHarga.harga : null, volume: kHarga ? kHarga.vol : null,
-        rekening: r.kode, namaRekening: r.nama, kelompok: r.kelompok });
+      if (!r) { H.lain++; return; }
+      const it = { nama, jenis: judul, satuan: kSat ? kSat.sat : "", harga: kHarga ? kHarga.harga : null, volume: kHarga ? kHarga.vol : null,
+        rekening: r.kode, namaRekening: r.nama, kelompok: r.kelompok };
+      r.item.push(it);                                  // SEMUA belanja per rekening (untuk rincian DPA & SPJ)
+      if (!r.kelompok) { H.lain++; return; }            // bukan persediaan → tidak ke Master Barang
+      H.item.push(it);
     });
     if (!H.item.length && !H.lain) H.peringatan.push("Tidak ada baris “Spesifikasi” barang di " + namaFile + ".");
     return H;
@@ -571,15 +575,21 @@
       if (mAlo && H.alokasi == null) H.alokasi = App.angka(mAlo[1]);
       const mTgl = semua.match(/tanggal\s+(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/i);
       if (mTgl && !H.tanggal) { const b = BL.indexOf(mTgl[2].slice(0, 3).toLowerCase()); if (b >= 0) H.tanggal = `${mTgl[3]}-${String(b + 1).padStart(2, "0")}-${mTgl[1].padStart(2, "0")}`; }
-      if (/^\d+(\.\d+){5}$/.test(a)) { rek = { kode: a, nama: d, kelompok: kelompokRekening(d) }; H.rekening.push(rek); return; }
+      if (/^\d+(\.\d+){5}$/.test(a)) {
+        const nilai = r.filter((c) => /^Rp/i.test(String(c).trim())).map(uangX);   // murni: [jumlah]; perubahan: [sebelum, setelah, …]
+        rek = { kode: a, nama: d, kelompok: kelompokRekening(d), jumlah: nilai.length ? (H.perubahan && nilai.length > 1 ? nilai[1] : nilai[nilai.length - 1]) : null, item: [] };
+        H.rekening.push(rek); return;
+      }
       const mSpek = d.match(/^(.*?)\s*Spesifikasi\s*:\s*(.+)$/i);
       if (!mSpek || !rek) return;
-      if (!rek.kelompok) { H.lain++; return; }
       const nama = mSpek[2].replace(/Unit Utama\s*$/i, "").replace(/\s+/g, " ").trim() || mSpek[1];
       const vTeks = String(cKoef >= 0 ? r[cKoef] : "");
       const vol = typeof r[cKoef] === "number" ? r[cKoef] : App.angka((vTeks.match(/^[\d.,]+/) || [""])[0]);
-      H.item.push({ nama, jenis: mSpek[1].trim(), satuan: String(r[cSat] || "").replace(/\s+/g, " ").trim(), harga: uangX(r[cHarga]) || null, volume: vol || null,
-        rekening: rek.kode, namaRekening: rek.nama, kelompok: rek.kelompok });
+      const it = { nama, jenis: mSpek[1].trim(), satuan: String(r[cSat] || "").replace(/\s+/g, " ").trim(), harga: uangX(r[cHarga]) || null, volume: vol || null,
+        rekening: rek.kode, namaRekening: rek.nama, kelompok: rek.kelompok };
+      rek.item.push(it);                                // SEMUA belanja per rekening (untuk rincian DPA & SPJ)
+      if (!rek.kelompok) { H.lain++; return; }          // bukan persediaan → tidak ke Master Barang
+      H.item.push(it);
     });
     if (!H.item.length && !H.lain) H.peringatan.push("Tidak ada baris “Spesifikasi” barang di " + namaFile + ".");
     return H;
@@ -891,6 +901,40 @@
     return bacaSp(buf, file.name);
   };
 
+  /* TEBAK SUB-KEGIATAN dari isi SP: PDF Surat Pesanan tidak memuat kode sub-kegiatan, jadi nama barang di SP
+     dicocokkan dengan barang DPA tiap sub-kegiatan (Master Barang: nama, nama lain, spesifikasi DPA).
+     Sub-kegiatan dengan barang cocok terbanyak dipilih bila jelas unggul (≥ 2 barang & ≥ 30% item, tidak seri). */
+  App.penebakSub = async () => {
+    const barang = await App.db.semua("barang").catch(() => []);
+    const kegiatan = await App.db.semuaLengkap("kegiatan").catch(() => []);
+    const nrm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const kata = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length >= 2);
+    const angka = (s) => kata(s).filter((w) => /\d/.test(w)).sort().join(" ");
+    const idx = [];   // { n: nama ternormalisasi, k: kata, a: angka, subs: Set(kode sub) }
+    barang.forEach((b) => {
+      const subs = new Set(Object.keys(b.dpa || {}).map((k) => k.split("|")[1]).filter(Boolean));
+      if (!subs.size) return;
+      [b.nama].concat(b.alias || []).forEach((nm) => idx.push({ n: nrm(nm), k: new Set(kata(nm)), a: angka(nm), subs }));
+    });
+    const cocok = (nama) => {
+      const n = nrm(nama), A = new Set(kata(nama)), an = angka(nama);
+      const persis = idx.filter((x) => x.n === n);
+      if (persis.length) return persis;
+      return idx.filter((x) => { if (x.a !== an || !A.size) return false; let s = 0; A.forEach((w) => { if (x.k.has(w)) s++; }); return s / Math.max(A.size, x.k.size) >= 0.75; });
+    };
+    return (items, tahun) => {
+      const skor = {};
+      let n = 0;
+      (items || []).forEach((it) => { const hits = cocok(it.nama); if (!hits.length) return; n++; new Set(hits.flatMap((h) => [...h.subs])).forEach((s) => (skor[s] = (skor[s] || 0) + 1)); });
+      const urut = Object.entries(skor).sort((a, b) => b[1] - a[1]);
+      const total = (items || []).length;
+      const keg = (kode) => kegiatan.find((k) => k.kode === kode && (k.tahun == null || k.tahun == tahun)) || null;
+      const [top, kedua] = urut;
+      const yakin = top && top[1] >= 2 && top[1] >= total * 0.3 && (!kedua || top[1] > kedua[1]);
+      return { keg: yakin ? keg(top[0]) : null, cocok: top ? top[1] : 0, total, calon: urut.slice(0, 3).map(([kode, v]) => ({ kode, v, keg: keg(kode) })) };
+    };
+  };
+
   // opsi.kegiatan = id sub-kegiatan tujuan (upload dari halaman satu sub-kegiatan: semua SP masuk ke sana)
   // opsi.ingat    = { namaFile: { keg, paket } } pilihan yang sudah diubah, dipertahankan saat menambah file
   App.imporSp = async (files, opsi) => {
@@ -912,6 +956,7 @@
     const penyedia = await App.db.semua("penyedia").catch(() => []);
     const pejabat = await App.db.semua("penandatangan").catch(() => []);
     const ok = hasil.filter((h) => !h.gagal).sort((a, b) => a.adendum - b.adendum);   // SP dasar diproses sebelum adendum
+    const tebak = await App.penebakSub();
     const baris = ok.map((H) => {
       const id = "sp_" + idAman(H.noSp);
       const tahun = Number(String(H.tanggal).slice(0, 4)) || App.K.tahun;
@@ -920,12 +965,14 @@
       const kegTujuan = opsi.kegiatan ? kegiatan.find((k) => k.id === opsi.kegiatan) : null;
       const kegKode = H.kodeSub ? kegiatan.find((k) => k.kode === H.kodeSub && k.tahun == tahun) : null;
       const kegLama = lama && lama.kegiatan ? kegiatan.find((k) => k.id === lama.kegiatan) : null;
-      const keg = kegTujuan || kegKode || kegLama || null;
+      // tanpa kode di nama file → tebak dari barang DPA yang cocok
+      const tb = !kegTujuan && !kegKode && !kegLama ? tebak(H.item, tahun) : null;
+      const keg = kegTujuan || kegKode || kegLama || (tb && tb.keg) || null;
       const bedaKode = !!(kegTujuan && H.kodeSub && kegTujuan.kode !== H.kodeSub);
       const pny = H.penyedia.nama ? penyedia.find((p) => (H.penyedia.npwp && digit(p.npwp) && digit(p.npwp) === digit(H.penyedia.npwp)) || norm(p.nama) === norm(H.penyedia.nama)) : null;
       const ppk = H.ppk.nama ? pejabat.find((p) => norm(p.nama).startsWith(norm(H.ppk.nama))) : null;
       const adaDiBatch = H.adendum && ok.some((x) => !x.adendum && x.noSp === H.noSp);
-      return { H, id, tahun, lama, keg, bedaKode, pny, ppk, status: H.adendum ? (lama || adaDiBatch ? "Adendum → perbarui" : "Adendum (SP dasar belum ada)") : lama ? "Diperbarui" : "Baru" };
+      return { H, id, tahun, lama, keg, bedaKode, tb, pny, ppk, status: H.adendum ? (lama || adaDiBatch ? "Adendum → perbarui" : "Adendum (SP dasar belum ada)") : lama ? "Diperbarui" : "Baru" };
     });
 
     // SP yang sama terpilih dua kali (file berbeda nama) → tetap disimpan satu saja; beri tanda
@@ -947,7 +994,9 @@
         daftar.map((k) => `<option value="${App.esc(k.id)}"${k.id === sel ? " selected" : ""}>${App.esc(((k.kode ? k.kode + " " : "") + k.nama).trim())}</option>`).join("") + "</select>" +
         (b.bedaKode ? `<div style="color:var(--bahaya)">Kode di nama file: ${App.esc(b.H.kodeSub)} (berbeda)</div>` :
           !b.keg && b.H.kodeSub ? `<div style="color:var(--bahaya)">${App.esc(b.H.kodeSub)} belum ada di Sub-Kegiatan TA ${b.tahun}</div>` :
-          !b.keg ? '<div style="color:var(--bahaya)">Tidak ada kode di nama file — pilih di atas</div>' : "");
+          b.tb && b.tb.keg ? `<div style="color:var(--utama)">🔗 ditebak dari DPA: ${b.tb.cocok}/${b.tb.total} barang cocok — periksa</div>` :
+          b.tb && b.tb.calon.length ? `<div style="color:var(--bahaya)">Belum pasti — kemungkinan: ${b.tb.calon.map((c) => App.esc(c.kode) + " (" + c.v + " barang)").join(", ")}</div>` :
+          !b.keg ? '<div style="color:var(--bahaya)">Tidak ada kode di nama file &amp; barangnya tidak ada di DPA — pilih di atas</div>' : "");
     };
     dlg.innerHTML = `<div class="dialog-kepala">⤒ Impor Surat Pesanan e-Katalog → Kontrak${tujuan ? `<div class="kecil">Untuk sub-kegiatan: <b>${App.esc(((tujuan.kode || "") + " " + tujuan.nama).trim())}</b></div>` : ""}</div>
       <div class="dialog-isi" style="max-height:70vh">
@@ -1167,9 +1216,13 @@
   App.imporPaguRincian = async (daftarH) => {
     const T = App.K.tahun;
     const per = {};
+    const ringkasRinci = (H) => ({ tanggal: H.tanggal || "", namaFile: H.namaFile || "", jumlah: H.alokasi,
+      rekening: (H.rekening || []).map((r) => ({ kode: r.kode, nama: r.nama, kelompok: r.kelompok || "", jumlah: r.jumlah,
+        item: (r.item || []).map((x) => ({ n: x.nama, j: x.jenis || "", v: x.volume, s: x.satuan || "", h: x.harga })) })) });
     daftarH.filter((H) => H.subKode && H.alokasi != null).forEach((H) => {
-      const x = (per[H.subKode] = per[H.subKode] || { kode: H.subKode, nama: H.subNama });
-      if (H.perubahan) x.paguPerubahan = H.alokasi; else x.paguMurni = H.alokasi;
+      const x = (per[H.subKode] = per[H.subKode] || { kode: H.subKode, nama: H.subNama, rinci: {} });
+      if (H.perubahan) { x.paguPerubahan = H.alokasi; x.rinci.perubahan = ringkasRinci(H); }
+      else { x.paguMurni = H.alokasi; x.rinci.murni = ringkasRinci(H); }
     });
     const daftar = Object.values(per).sort((a, b) => a.kode.localeCompare(b.kode, "id", { numeric: true }));
     if (!daftar.length) return "";
@@ -1181,6 +1234,7 @@
     const data = daftar.map((s) => {
       const d = Object.assign({}, s.lama || { id: "dpa_" + s.kode.replace(/\D/g, "") + "_" + T, tahun: T, kode: s.kode, nama: s.nama, _dibuatOleh: o, _dibuatWaktu: kini, _sumber: "DPA Rincian Belanja" });
       delete d.lama;
+      d.rincianDpa = Object.assign({}, d.rincianDpa || {}, s.rinci);   // rincian belanja per rekening (murni / perubahan) — unggah ulang mengganti
       if (s.paguMurni != null) d.paguMurni = s.paguMurni;
       if (s.paguPerubahan != null) d.paguPerubahan = s.paguPerubahan;
       return Object.assign(d, { _oleh: o, _waktu: kini });
@@ -1217,6 +1271,7 @@
           </div>
           <p class="kecil">File dibaca di browser Anda; data baru tersimpan setelah Anda menyetujui di jendela periksa. PDF harus hasil cetak aplikasi (berisi teks), bukan hasil scan. Untuk folder, file yang bukan salah satu jenis di atas dilewati.</p>
         </div>
+        <div class="cocok-kontrak"></div>
         <div class="log-upload"></div>
         <div class="hasil-periksa"></div>`;
 
@@ -1303,7 +1358,55 @@
         tulisStatus("");
         catat(hasil);
         App.db.lupakan();
+        tampilCocok();
       }
+      /* Kontrak yang belum punya sub-kegiatan (mis. nama file SP tanpa kode) → cocokkan dengan DPA lewat barangnya */
+      async function tampilCocok() {
+        const box = el.querySelector(".cocok-kontrak");
+        if (!box) return;
+        const [kontrak, kegiatan] = await Promise.all([App.db.semua("kontrak").catch(() => []), App.db.semua("kegiatan").catch(() => [])]);
+        const adaKeg = new Set(kegiatan.map((k) => k.id));
+        const tanpa = kontrak.filter((c) => (!c.kegiatan || !adaKeg.has(c.kegiatan)) && (c.rincian || []).length);
+        box.innerHTML = tanpa.length ? `<div class="pita">🔗 <b>${tanpa.length} kontrak belum punya sub-kegiatan</b> sehingga belum tersambung ke DPA (biasanya karena nama file SP tanpa kode sub-kegiatan).
+          <button class="tombol kecil-btn" type="button" data-cocok>Cocokkan dengan DPA</button></div>` : "";
+        const tb = box.querySelector("[data-cocok]");
+        if (tb) tb.onclick = () => cocokkan(tanpa, kegiatan);
+      }
+      async function cocokkan(tanpa, kegiatan) {
+        const tebak = await App.penebakSub();
+        const urut = kegiatan.filter((k) => App.kegBoleh(k)).sort((a, b) => String(a.kode || "~").localeCompare(String(b.kode || "~"), "id", { numeric: true }));
+        const baris = tanpa.map((c) => ({ c, tb: tebak(c.rincian, c.tahun || App.K.tahun) }));
+        const dlg = document.createElement("dialog");
+        dlg.style.width = "min(1000px, calc(100vw - 24px))";
+        dlg.innerHTML = `<div class="dialog-kepala">🔗 Cocokkan kontrak dengan sub-kegiatan DPA</div>
+          <div class="dialog-isi" style="max-height:70vh"><p class="kecil">Sub-kegiatan ditebak dari barang kontrak yang sama dengan barang di DPA (Master Barang). Periksa, ubah bila perlu, lalu Simpan — Master Barang ikut disinkronkan.</p>
+          <div class="tabel-bungkus"><table class="edit-item"><thead><tr><th>No. SP / Paket</th><th class="angka">Nilai (Rp)</th><th class="angka">Item</th><th style="width:360px">Sub-kegiatan</th></tr></thead><tbody>
+          ${baris.map((b, i) => `<tr><td class="kecil"><b>${App.esc(b.c.noSp || "-")}</b><br>${App.esc(b.c.paket || "")}</td><td class="angka">${App.rp(b.c.nilai || 0)}</td><td class="angka">${(b.c.rincian || []).length}</td>
+            <td><select data-i="${i}" style="width:100%"><option value="">— pilih sub-kegiatan —</option>${urut.map((k) => `<option value="${App.esc(k.id)}"${b.tb.keg && b.tb.keg.id === k.id ? " selected" : ""}>${App.esc(((k.kode ? k.kode + " " : "") + k.nama).trim())}</option>`).join("")}</select>
+              <div class="kecil">${b.tb.keg ? `🔗 ${b.tb.cocok}/${b.tb.total} barang cocok dengan DPA sub-kegiatan ini` : b.tb.calon.length ? "Belum pasti — kemungkinan: " + b.tb.calon.map((x) => App.esc(x.kode) + " (" + x.v + ")").join(", ") : "Barangnya tidak ada di DPA — pilih manual"}</div></td></tr>`).join("")}
+          </tbody></table></div></div>
+          <div class="dialog-kaki"><span style="flex:1"></span><button class="tombol" type="button" data-tutup>Tutup</button><button class="tombol utama" type="button" data-ok>💾 Simpan</button></div>`;
+        document.body.appendChild(dlg);
+        dlg.addEventListener("close", () => dlg.remove());
+        dlg.querySelector("[data-tutup]").onclick = () => dlg.close();
+        dlg.querySelector("[data-ok]").onclick = async (e) => {
+          const p = App.pengguna || {}, o = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : ""), kini = new Date().toISOString();
+          const ubah = [...dlg.querySelectorAll("select[data-i]")].filter((s) => s.value).map((s) => Object.assign({}, baris[Number(s.dataset.i)].c, { kegiatan: s.value, _oleh: o, _waktu: kini }));
+          if (!ubah.length) return App.toast("Belum ada sub-kegiatan yang dipilih.");
+          e.target.disabled = true;
+          try {
+            await App.db.simpanBanyak("kontrak", ubah);
+            App.db.lupakan("kontrak");
+            dlg.close();
+            App.toast("✅ " + ubah.length + " kontrak tersambung ke sub-kegiatan. Menyinkronkan Master Barang…", 5000);
+            if (App.imporBarangKontrak) await App.imporBarangKontrak({ tanpaSegar: true });
+            tampilCocok();
+          } catch (x) { e.target.disabled = false; App.toast("Gagal menyimpan: " + x.message, 7000); }
+        };
+        dlg.showModal();
+      }
+      tampilCocok();
+
       const fFile = el.querySelector(".file-impor"), fFolder = el.querySelector(".folder-impor");
       el.querySelector("[data-pilih-file]").onclick = () => fFile.click();
       el.querySelector("[data-pilih-folder]").onclick = () => fFolder.click();
