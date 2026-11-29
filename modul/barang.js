@@ -395,7 +395,7 @@
         urut: (a, b) => urutKel.indexOf(a.kelompok) - urutKel.indexOf(b.kelompok) || String(a.nama).localeCompare(b.nama, "id"),
         alatTambahan: (bilah, ctx) => {
           if (!ctx.bisaTulis) return;
-          bilah.innerHTML = '<button class="tombol utama" type="button" data-dpa>⤒ Ambil dari DPA (PDF)</button><input type="file" accept=".pdf" multiple hidden>' +
+          bilah.innerHTML = '<button class="tombol utama" type="button" data-dpa title="PDF atau Excel DPA / DPA Perubahan Rincian Belanja per sub-kegiatan">⤒ Ambil dari DPA (PDF / Excel)</button><input type="file" accept=".pdf,.xlsx,.xls" multiple hidden>' +
             '<button class="tombol" type="button" data-sp-pdf>⤒ Ambil dari PDF SP</button><input type="file" accept=".pdf" multiple hidden data-file-sp>' +
             '<button class="tombol" type="button" data-kontrak title="Dari kontrak yang sudah ada di menu Kontrak">⤒ Ambil dari data Kontrak</button>' +
             '<button class="tombol bahaya" type="button" data-hapus-banyak>🗑 Hapus banyak…</button>';

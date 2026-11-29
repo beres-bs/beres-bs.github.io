@@ -538,7 +538,49 @@
     if (!H.item.length && !H.lain) H.peringatan.push("Tidak ada baris “Spesifikasi” barang di " + namaFile + ".");
     return H;
   }
+  /* DPA / DPPA Rincian Belanja versi EXCEL (unduhan SIPD per sub-kegiatan): satu baris per barang —
+     kolom Uraian "… Spesifikasi: <nama>", Koefisien/Volume, Satuan, Harga (Perubahan: kolom "Setelah" = yang terakhir). */
+  async function bacaDpaRincianExcel(buffer, namaFile) {
+    await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+    const wb = XLSX.read(buffer, { type: "array" });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: "" });
+    const teksAwal = rows.slice(0, 12).map((r) => r.join(" ")).join(" ");
+    if (!/RINCIAN BELANJA/i.test(teksAwal)) throw new Error("Bukan Excel DPA Rincian Belanja SKPD.");
+    const H = { namaFile, perubahan: /PERUBAHAN|DPPA/i.test(teksAwal), subKode: "", subNama: "", item: [], rekening: [], lain: 0, peringatan: [], tanggal: "" };
+    const uangX = (v) => (typeof v === "number" ? v : App.angka(String(v || "").replace(/^Rp\s*/i, "").trim()));
+    const BL = ["jan", "feb", "mar", "apr", "mei", "jun", "jul", "agu", "sep", "okt", "nov", "des"];
+    // kolom dari baris judul (Koefisien / Satuan / Harga); DPA Perubahan punya dua set → pakai yang terakhir ("Setelah")
+    let cKoef = -1, cSat = -1, cHarga = -1, cUraian = 3;
+    for (const r of rows) {
+      const idx = (re) => r.map((c, i) => (re.test(String(c).trim()) ? i : -1)).filter((i) => i >= 0);
+      const s = idx(/^Satuan$/i), h = idx(/^Harga$/i), k = idx(/^Koefisien/i), u = idx(/^Uraian$/i);
+      if (s.length && h.length) { cSat = s[s.length - 1]; cHarga = h[h.length - 1]; if (k.length) cKoef = k[k.length - 1]; if (u.length) cUraian = u[0]; break; }
+    }
+    if (cSat < 0) throw new Error("Kolom Satuan / Harga tidak ditemukan di " + namaFile + ".");
+    let rek = null;
+    rows.forEach((r) => {
+      const a = String(r[0] || "").trim(), d = String(r[cUraian] || "").replace(/\s+/g, " ").trim();
+      const semua = r.join(" ");
+      const mSub = semua.match(/Sub Kegiatan\s*:\s*([\d.]+)\s*-\s*(.+)$/i);
+      if (mSub && !H.subKode) { H.subKode = mSub[1]; H.subNama = mSub[2].trim(); return; }
+      const mTgl = semua.match(/tanggal\s+(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/i);
+      if (mTgl && !H.tanggal) { const b = BL.indexOf(mTgl[2].slice(0, 3).toLowerCase()); if (b >= 0) H.tanggal = `${mTgl[3]}-${String(b + 1).padStart(2, "0")}-${mTgl[1].padStart(2, "0")}`; }
+      if (/^\d+(\.\d+){5}$/.test(a)) { rek = { kode: a, nama: d, kelompok: kelompokRekening(d) }; H.rekening.push(rek); return; }
+      const mSpek = d.match(/^(.*?)\s*Spesifikasi\s*:\s*(.+)$/i);
+      if (!mSpek || !rek) return;
+      if (!rek.kelompok) { H.lain++; return; }
+      const nama = mSpek[2].replace(/Unit Utama\s*$/i, "").replace(/\s+/g, " ").trim() || mSpek[1];
+      const vTeks = String(cKoef >= 0 ? r[cKoef] : "");
+      const vol = typeof r[cKoef] === "number" ? r[cKoef] : App.angka((vTeks.match(/^[\d.,]+/) || [""])[0]);
+      H.item.push({ nama, jenis: mSpek[1].trim(), satuan: String(r[cSat] || "").replace(/\s+/g, " ").trim(), harga: uangX(r[cHarga]) || null, volume: vol || null,
+        rekening: rek.kode, namaRekening: rek.nama, kelompok: rek.kelompok });
+    });
+    if (!H.item.length && !H.lain) H.peringatan.push("Tidak ada baris “Spesifikasi” barang di " + namaFile + ".");
+    return H;
+  }
+
   App.bacaDpaRincian = async (file) => {
+    if (/\.xlsx?$/i.test(file.name)) return bacaDpaRincianExcel(await file.arrayBuffer(), file.name);
     const buf = await file.arrayBuffer();
     const j = await jenisPdf(buf);
     if (j !== "dparinci") throw new Error(j === "dpa" ? "Ini Rekap Belanja DPA — untuk nama barang pakai PDF DPA RINCIAN BELANJA per sub-kegiatan." : "Bukan PDF DPA Rincian Belanja SKPD (atau hasil scan).");
