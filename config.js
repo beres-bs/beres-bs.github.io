@@ -48,6 +48,7 @@ window.KONFIG = {
             "input-persediaan",    // satu layar per sub-kegiatan: target DPA/kontrak, saldo awal, masuk & keluar
             "persediaan-subkeg",   // barang persediaan per sub-kegiatan
             "rekap",
+            "cek-realisasi",       // cek kesesuaian Barang Masuk dengan SPJ Fungsional / LRA (unggah Excel SIPD oleh Admin)
             "laporan-persediaan",  // laporan per sub-kegiatan / rincian / rekap: bulanan, triwulan, semester, akhir tahun, s.d.; stock opname
             "cetak-persediaan",    // cetak Rincian & Rekap per bulan (format lama: file REKAP PERSEDIAAN)
         ]},
@@ -93,7 +94,7 @@ window.KONFIG = {
     "Pimpinan":                  { lihat: ["SPJ", "Anggaran", "Barang"], tulis: [] },
   },
   // Menu yang HANYA boleh diubah Admin (peran lain tetap bisa melihat & memilihnya di Barang Masuk/Keluar)
-  hanyaAdmin: ["barang"],   // Master Barang Persediaan
+  hanyaAdmin: ["barang", "cek-realisasi"],   // Master Barang Persediaan; unggah SPJ Fungsional / LRA
 
   // Login memakai NIP. Di belakang layar NIP diubah menjadi NIP@domainLogin
   // (tidak perlu domain asli, cukup jangan diubah setelah ada pengguna).
@@ -112,7 +113,7 @@ window.KONFIG = {
     "Alat Listrik",
   ],
   // Kode rekening belanja tiap kelompok (untuk laporan per sub-kegiatan), penulisan sama dengan DPA SIPD 2026.
-  // 0024–0030 & 0036 sudah dicocokkan dengan PDF DPA Rincian Belanja; Alat Listrik & Suku Cadang belum ada di DPA → periksa.
+  // Semua kode sudah dicocokkan dengan DPA Rincian Belanja dan LRA SIPD 2026 (Suku Cadang 00013, Alat Listrik 00031).
   rekeningKelompok: {
     "Alat Tulis Kantor": "5.1.02.01.001.00024",
     "Kertas dan Cover": "5.1.02.01.001.00025",
@@ -122,7 +123,7 @@ window.KONFIG = {
     "Perabot Kantor": "5.1.02.01.001.00030",
     "Alat Listrik": "5.1.02.01.001.00031",
     "Alat/Bahan untuk Kegiatan Kantor Lainnya": "5.1.02.01.001.00036",
-    "Suku Cadang Alat Angkutan": "",
+    "Suku Cadang Alat Angkutan": "5.1.02.01.001.00013",
   },
   // Bidang (pengelompokan sub-kegiatan di laporan & pembagian kerja akun per bidang)
   bidang: [
