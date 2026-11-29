@@ -1009,6 +1009,8 @@
         App.toast("✅ " + Object.keys(jadi).length + " kontrak diimpor" + (Object.keys(penyediaBaru).length ? ", " + Object.keys(penyediaBaru).length + " penyedia baru" : "") +
           (lain ? ". " + lain + " SP bertanggal tahun lain — buka TA-nya untuk melihat." : "."), 7000);
         App.segarkan();
+        // lanjutan dari pemanggil, mis. Master Barang: ambil barang dari kontrak yang baru diimpor
+        if (opsi.sesudah) setTimeout(() => opsi.sesudah(Object.values(jadi)), 400);
       } catch (e) {
         console.error(e);
         tOk.disabled = false;

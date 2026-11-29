@@ -354,13 +354,18 @@
         alatTambahan: (bilah, ctx) => {
           if (!ctx.bisaTulis) return;
           bilah.innerHTML = '<button class="tombol utama" type="button" data-dpa>⤒ Ambil dari DPA (PDF)</button><input type="file" accept=".pdf" multiple hidden>' +
-            '<button class="tombol" type="button" data-kontrak>⤒ Ambil dari Kontrak</button>' +
+            '<button class="tombol" type="button" data-sp-pdf>⤒ Ambil dari PDF SP</button><input type="file" accept=".pdf" multiple hidden data-file-sp>' +
+            '<button class="tombol" type="button" data-kontrak title="Dari kontrak yang sudah ada di menu Kontrak">⤒ Ambil dari data Kontrak</button>' +
             '<button class="tombol bahaya" type="button" data-hapus-banyak>🗑 Hapus banyak…</button>';
           bilah.querySelector("[data-hapus-banyak]").onclick = async () => { if (await hapusBanyak()) App.segarkan(); };
           const f = bilah.querySelector("input");
           bilah.querySelector("[data-dpa]").onclick = () => f.click();
           f.onchange = async () => { const fs = [...f.files]; f.value = ""; if (fs.length) await App.imporBarangDpa(fs); };
           bilah.querySelector("[data-kontrak]").onclick = () => App.imporBarangKontrak();
+          // PDF Surat Pesanan: diimpor dulu sebagai Kontrak (pilih sub-kegiatannya), lalu barangnya diambil ke Master Barang
+          const fSp = bilah.querySelector("[data-file-sp]");
+          bilah.querySelector("[data-sp-pdf]").onclick = () => (App.imporSp ? fSp.click() : App.toast("Modul Impor Data belum aktif (config.js).", 6000));
+          fSp.onchange = async () => { const fs = [...fSp.files]; fSp.value = ""; if (fs.length) await App.imporSp(fs, { sesudah: () => App.imporBarangKontrak() }); };
         },
         async sebelumHapus(id) {
           const pakai = (await App.db.semua("masuk")).some((r) => r.barang === id) || (await App.db.semua("keluar")).some((r) => r.barang === id);
