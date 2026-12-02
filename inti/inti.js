@@ -191,12 +191,12 @@
   App.kegBoleh = (k) => !k || App.bidangBoleh(App.bidangSubKeg(k));
   App.pitaBidang = () => { const s = App.bidangSaya(); return s ? '<div class="pita pita-bidang">Menampilkan data bidang: <b>' + App.esc(s.join(", ")) + "</b></div>" : ""; };
 
-  // Pilihan sub-kegiatan tahun berjalan: "kode rekening + nama" di form, nama singkat di tabel
+  // Pilihan sub-kegiatan tahun berjalan: selalu "kode + nama lengkap" seperti di DPA (form dan tabel)
   App.pilihSubKegiatan = async () =>
     (await App.db.semua("kegiatan"))
       .filter((k) => (k.tahun == null || k.tahun == K.tahun) && App.kegBoleh(k))
       .sort((a, b) => String(a.kode || "~" + a.nama).localeCompare(String(b.kode || "~" + b.nama), "id", { numeric: true }))
-      .map((k) => ({ nilai: k.id, label: ((k.kode ? k.kode + " " : "") + k.nama).trim(), pendek: k.singkatan || k.nama }));
+      .map((k) => ({ nilai: k.id, label: ((k.kode ? k.kode + " " : "") + k.nama).trim() }));
 
   // Kotak pilihan yang bisa DICARI. wadah = <div class="pilih-cari"><input><div class="pilih-cari-daftar"></div></div>
   // pilihan = [{ nilai, label }]. Setiap kata yang diketik harus ada di label (urutan bebas):

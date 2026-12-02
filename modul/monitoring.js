@@ -107,7 +107,7 @@ App.daftarModul({
       const tanpaSub = D.kontrak.filter((c) => !c.kegiatan || !D.petaKeg[c.kegiatan]).length;
       const masukTanpaSub = D.masuk.filter((r) => r.jenis !== "Saldo awal" && (!r.kegiatan || !D.petaKeg[r.kegiatan])).length;
       el.querySelector(".wadah-cetak").innerHTML = `
-        ${tanpaSub || masukTanpaSub ? `<div class="pita tak-cetak">⚠ ${tanpaSub ? `<b>${tanpaSub}</b> kontrak belum dipilih sub-kegiatannya (<a href="#/kontrak-ekatalog">Kontrak e-Katalog</a>). ` : ""}${masukTanpaSub ? `<b>${masukTanpaSub}</b> Barang Masuk (pembelian) tanpa sub-kegiatan (<a href="#/masuk">Barang Masuk</a>).` : ""}</div>` : ""}
+        ${tanpaSub || masukTanpaSub ? `<div class="pita tak-cetak">⚠ ${tanpaSub ? `<b>${tanpaSub}</b> kontrak belum dipilih sub-kegiatannya (<a href="#/kontrak-ekatalog">Kontrak e-Katalog</a>). ` : ""}${masukTanpaSub ? `<b>${masukTanpaSub}</b> Barang Masuk (pembelian) tanpa sub-kegiatan (<a href="#/persediaan-sub">Persediaan per Sub-Kegiatan</a>).` : ""}</div>` : ""}
         <section class="lembar-cetak" data-nama="Monitoring">
           <div class="ctk-judul">MONITORING INPUT PERSEDIAAN PER BIDANG<br>S.D. ${App.esc(BLN[m - 1].toUpperCase())} ${T}</div>
           <p class="kecil"><b>A. Ringkasan per bidang</b> (sub-kegiatan yang punya barang persediaan di DPA, kontrak, atau pembelian)</p>
@@ -116,7 +116,7 @@ App.daftarModul({
           <p class="kecil" style="margin-top:12px"><b>B. Rincian per sub-kegiatan</b>${st.masalah ? " — hanya yang 🔴 / 🟠" : ""}</p>
           <table class="ctk-tabel"><thead><tr><th>Sub-kegiatan</th><th>Kontrak</th><th>Rincian kontrak</th><th>Barang Masuk</th><th>Pemakaian</th><th>Realisasi</th><th>Terakhir diinput</th><th>Lapor ${App.esc(BLN[m - 1])}</th><th></th><th>Keterangan</th></tr></thead>
             <tbody>${rS || '<tr><td colspan="10" class="kosong">Tidak ada data sesuai saringan.</td></tr>'}</tbody></table>
-          <div class="ctk-catatan">🔴 kontrak (bertanggal s.d. akhir bulan) sudah ada tetapi Barang Masuk belum diinput · 🟠 rincian kontrak kosong / Barang Masuk belum sesuai nilai kontrak${adaKeluar ? " / pemakaian belum diinput" : ""} · 🟡 ada barang persediaan di DPA tetapi belum ada kontrak/pembelian · 🟢 sudah diinput. Lapor bulan: ✅ ada barang masuk/keluar · ∅ dinyatakan nihil (tombol ∅ Nihil di Barang Masuk / Keluar) · ⏳ belum ada transaksi maupun pernyataan nihil. Realisasi = nilai Barang Masuk Jan s.d. bulan ini dibanding nilai kontrak (atau DPA bila belum ada kontrak).</div>
+          <div class="ctk-catatan">🔴 kontrak (bertanggal s.d. akhir bulan) sudah ada tetapi Barang Masuk belum diinput · 🟠 rincian kontrak kosong / Barang Masuk belum sesuai nilai kontrak${adaKeluar ? " / pemakaian belum diinput" : ""} · 🟡 ada barang persediaan di DPA tetapi belum ada kontrak/pembelian · 🟢 sudah diinput. Lapor bulan: ✅ ada barang masuk/keluar · ∅ dinyatakan nihil (tombol ∅ Nihil di Persediaan per Sub-Kegiatan) · ⏳ belum ada transaksi maupun pernyataan nihil. Realisasi = nilai Barang Masuk Jan s.d. bulan ini dibanding nilai kontrak (atau DPA bila belum ada kontrak).</div>
         </section>`;
       document.getElementById("kop-cetak").innerHTML = "";
     }

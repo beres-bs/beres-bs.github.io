@@ -24,7 +24,9 @@ App.daftarModul({
     const labelKeg = (k) => (k ? (k.kode ? k.kode + " " : "") + k.nama : "(Tanpa sub-kegiatan)");
     const pagu = (k) => (k ? (Number(k.paguPerubahan) || Number(k.paguMurni) || 0) : 0);
     const bisaUbah = App.adalahAdmin();                   // menu Anggaran: hanya Admin yang menambah / mengubah / menghapus
-    const bisaImpor = false;   // SP diunggah lewat menu Pusat Upload (satu tempat upload)
+    // Upload SP PER SUB-KEGIATAN (Admin): tombol "⤒ Upload SP" di baris sub-kegiatan → semua file masuk ke sub-kegiatan itu.
+    // Satu file = satu SP; No. SP berbeda di sub-kegiatan yang sama = kontrak tambahan / baru (tidak menimpa).
+    const bisaImpor = App.adalahAdmin();
     if (st.semuaSub == null) st.semuaSub = bisaUbah;   // Admin: tampilkan semua sub-kegiatan supaya bisa upload SP ke yang belum punya
     const A = bisaImpor ? '<td class="tak-cetak aksi"></td>' : "";   // sel kosong kolom tombol
     const tUpload = (kid) => bisaImpor ? `<td class="tak-cetak aksi"><button class="tombol kecil-btn" data-upload-keg="${App.esc(kid)}" title="Upload PDF Surat Pesanan untuk sub-kegiatan ini">⤒ Upload SP</button></td>` : "";
@@ -59,7 +61,7 @@ App.daftarModul({
       const tanpa = perKeg._tanpa || [];
       if (tanpa.length) {
         const v = nilai(tanpa); tN += v; tSp += tanpa.length;
-        tb += `<tr class="baris-klik minus" data-keg="_tanpa"><td></td><td>⚠ SP tanpa sub-kegiatan (klik untuk memilih sub-kegiatannya lewat tombol Ubah)</td><td></td><td></td><td class="angka">${tanpa.length}</td><td class="angka"><b>${n(v)}</b></td><td></td><td></td>${A}</tr>`;
+        tb += `<tr class="baris-klik minus" data-keg="_tanpa"><td></td><td>⚠ <b>${tanpa.length} SP belum punya sub-kegiatan</b> — klik di sini untuk memilihkan sub-kegiatannya (nama file SP tanpa kode sub-kegiatan)</td><td></td><td></td><td class="angka">${tanpa.length}</td><td class="angka"><b>${n(v)}</b></td><td></td><td></td>${A}</tr>`;
       }
       if (!tb) tb = `<tr><td colspan="${bisaImpor ? 9 : 8}" class="kosong">Belum ada Surat Pesanan e-Katalog di TA ${T}. ${bisaImpor ? "Klik “⤒ Upload SP” di baris sub-kegiatannya." : ""}</td></tr>`;
       tb += `<tr class="ctk-tebal ctk-jumlah"><td></td><td>JUMLAH</td><td class="angka">${n(tPm)}</td><td class="angka">${n(tPp)}</td><td class="angka">${tSp || "-"}</td><td class="angka">${n(tN)}</td><td></td><td></td>${A}</tr>`;
@@ -75,8 +77,14 @@ App.daftarModul({
       const k = petaKeg[kid];
       const sp = (perKeg[kid] || []).slice().sort((a, b) => String(a.tglSp || "").localeCompare(String(b.tglSp || "")));
       const total = sp.reduce((s, c) => s + (Number(c.nilai) || 0), 0), pg = pagu(k);
+      const TANPA = kid === "_tanpa" && bisaUbah;
+      const opsiKeg = TANPA ? '<option value="">— pilih sub-kegiatan —</option>' + keg.slice().sort((a, b) => String(a.kode || "~").localeCompare(String(b.kode || "~"), "id", { numeric: true }))
+        .map((x) => `<option value="${App.esc(x.id)}">${App.esc(labelKeg(x))}</option>`).join("") : "";
+      // No. SP berbeda di sub-kegiatan yang sama = kontrak tambahan / baru
+      const ket = (c, i) => (kid === "_tanpa" ? `<select data-set-keg="${App.esc(c.id)}" style="max-width:320px"${TANPA ? "" : " disabled"}>${opsiKeg}</select><div class="kecil">📄 ${App.esc(String(c._sumber || "").replace(/^(Adendum )?SP /, ""))}</div>`
+        : (i === 0 ? "SP awal" : `SP tambahan ke-${i + 1}`) + (c.noAdendum ? " · diadendum" : ""));
       const tb = sp.map((c, i) => `<tr class="baris-klik" data-sp="${App.esc(c.id)}" title="Klik untuk rincian item"><td class="tengah">${i + 1}</td>
-          <td class="kecil">${App.esc(c.noSp || "-")}${c.noAdendum ? "<br>Adendum: " + App.esc(c.noAdendum) : ""}</td><td>${App.esc(c.tglSp || "")}</td>
+          <td class="kecil">${App.esc(c.noSp || "-")}${c.noAdendum ? "<br>Adendum: " + App.esc(c.noAdendum) : ""}<div class="kecil">${ket(c, i)}</div></td><td>${App.esc(c.tglSp || "")}</td>
           <td>${App.esc(c.paket || "")}</td><td>${App.esc((petaPny[c.penyedia] || {}).nama || "")}</td><td class="angka">${(c.rincian || []).length || "-"}</td>
           <td class="angka">${c.noAdendum ? n(c.nilaiAwal) : ""}</td><td class="angka"><b>${n(c.nilai)}</b></td><td>${App.esc(c.status || "")}</td>
           ${bisaUbah ? `<td class="tak-cetak aksi" style="white-space:nowrap"><button class="tombol kecil-btn" data-ubah-sp="${App.esc(c.id)}">Ubah</button> <button class="tombol kecil-btn bahaya" data-hapus-sp="${App.esc(c.id)}">Hapus</button></td>` : ""}</tr>`).join("") ||
@@ -88,8 +96,10 @@ App.daftarModul({
           ${k ? `<tr><td>Pagu DPA / Perubahan</td><td>: Rp ${App.rp(k.paguMurni || 0)} / Rp ${App.rp(k.paguPerubahan || 0)}</td></tr>` : ""}
           ${pg ? `<tr><td>Nilai kontrak / Sisa pagu</td><td>: Rp ${App.rp(total)} / <b>Rp ${App.rp(pg - total)}</b> (${(total / pg * 100).toFixed(1).replace(".", ",")}%)</td></tr>` : ""}
         </tbody></table>
+        ${TANPA ? `<div class="pita tak-cetak">Pilih sub-kegiatan tiap SP di bawah (kolom No. Surat Pesanan), lalu klik <button class="tombol utama kecil-btn" type="button" data-simpan-keg>💾 Simpan sub-kegiatan</button>. Lain kali beri nama file SP dengan kode sub-kegiatannya, atau unggah lewat tombol “⤒ Upload SP” di baris sub-kegiatan.</div>` : ""}
         <table class="ctk-tabel"><thead><tr><th>No</th><th>No. Surat Pesanan</th><th>Tanggal</th><th>Paket</th><th>Penyedia</th><th>Item</th><th>Nilai Awal (sebelum adendum)</th><th>Nilai (Rp)</th><th>Status</th>${bisaUbah ? '<th class="tak-cetak aksi"></th>' : ""}</tr></thead>
-          <tbody>${tb}<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="6">JUMLAH</td><td class="angka">${n(total)}</td><td></td>${bisaUbah ? '<td class="tak-cetak aksi"></td>' : ""}</tr></tbody></table></section>`;
+          <tbody>${tb}<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="6">JUMLAH</td><td class="angka">${n(total)}</td><td></td>${bisaUbah ? '<td class="tak-cetak aksi"></td>' : ""}</tr></tbody></table>
+        ${kid !== "_tanpa" && sp.length > 1 ? `<p class="kecil">${sp.length} Surat Pesanan dengan nomor berbeda = kontrak awal + tambahan / baru; semuanya dijumlahkan terhadap pagu.</p>` : ""}</section>`;
     }
 
     // klik SP → jendela rincian barang/jasa (Admin: langsung tambah / ubah / hapus item, atau isi dari PDF SP)
@@ -218,7 +228,7 @@ App.daftarModul({
       el.querySelector(".wadah-cetak").innerHTML = st.pilih ? daftarSp(st.pilih) : ringkasan();
       el.querySelector("[data-kembali]").hidden = !st.pilih;
       const ti = el.querySelector("[data-impor]");
-      if (ti) ti.textContent = st.pilih && st.pilih !== "_tanpa" ? "⤒ Upload SP untuk sub-kegiatan ini (PDF)" : "⤒ Impor SP e-Katalog (PDF)";
+      if (ti) ti.textContent = st.pilih && st.pilih !== "_tanpa" ? "⤒ Upload SP untuk sub-kegiatan ini (PDF)" : "⤒ Upload SP (sub-kegiatan dari kode di nama file)";
       document.getElementById("kop-cetak").innerHTML = "";
     }
 
@@ -242,7 +252,7 @@ App.daftarModul({
       <p class="ket">Surat Pesanan e-Katalog per sub-kegiatan, dibandingkan dengan pagu DPA / DPA Perubahan. Klik sub-kegiatan untuk daftar SP, klik SP untuk rincian barang/jasanya.${bisaImpor ? " <b>Upload per sub-kegiatan:</b> klik “⤒ Upload SP” di baris sub-kegiatannya, lalu pilih file PDF SP-nya (boleh beberapa sekaligus, satu file = satu belanja/kontrak)." : ""}</p>
       <div class="tak-cetak">${App.pitaBidang()}</div>
       <div class="kartu tak-cetak"><div class="baris-alat">
-        ${bisaUbah ? '<a class="tombol utama" href="#/impor" style="text-decoration:none">⤒ Upload SP di Pusat Upload</a>' : ""}
+        ${bisaImpor ? '<button class="tombol utama" type="button" data-impor>⤒ Upload SP</button><input type="file" accept=".pdf" multiple hidden data-file>' : ""}
         ${bisaUbah ? '<button class="tombol" data-tambah-sp>＋ Tambah SP</button>' : ""}
         <label class="centang-ringan"><input type="checkbox" class="s-semua"${st.semuaSub ? " checked" : ""}> Tampilkan semua sub-kegiatan</label>
         <button class="tombol" data-kembali hidden>← Kembali ke rekap</button>
@@ -257,14 +267,31 @@ App.daftarModul({
     const upload = (kid) => { tujuanUpload = kid && kid !== "_tanpa" ? kid : ""; f.click(); };
     if (bisaImpor) {
       el.querySelector("[data-impor]").onclick = () => upload(st.pilih);
-      f.onchange = async () => { const fs = [...f.files]; f.value = ""; if (fs.length) await App.imporSp(fs, tujuanUpload ? { kegiatan: tujuanUpload } : {}); };
+      // sesudah impor: barang SP disinkronkan ke Master Barang (seperti Pusat Upload), lalu halaman disegarkan
+      const sesudah = async () => { App.db.lupakan(); await App.segarkan(); if (App.imporBarangKontrak) App.imporBarangKontrak({ tanpaSegar: true }).catch((e) => console.error(e)); };
+      f.onchange = async () => { const fs = [...f.files]; f.value = ""; if (fs.length) await App.imporSp(fs, Object.assign(tujuanUpload ? { kegiatan: tujuanUpload } : {}, { sesudah })); };
     }
     if (bisaUbah) el.querySelector("[data-tambah-sp]").onclick = () => formSp(null);
     el.querySelector(".s-semua").onchange = (e) => { st.semuaSub = e.target.checked; gambar(); };
     el.querySelector("[data-kembali]").onclick = () => { st.pilih = ""; gambar(); };
     el.querySelector("[data-cetak]").onclick = () => window.print();
     el.querySelector("[data-excel]").onclick = () => keExcel().catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
-    el.querySelector(".wadah-cetak").onclick = (e) => {
+    el.querySelector(".wadah-cetak").onclick = async (e) => {
+      if (e.target.closest("select")) return;   // pilihan sub-kegiatan SP tanpa sub-kegiatan
+      if (e.target.closest("[data-simpan-keg]")) {
+        const pilih = [...el.querySelectorAll("[data-set-keg]")].filter((s) => s.value);
+        if (!pilih.length) return App.toast("Pilih dulu sub-kegiatan untuk minimal satu SP.", 5000);
+        try {
+          await App.db.simpanBanyak("kontrak", pilih.map((s) => Object.assign({}, ekat.find((x) => x.id === s.dataset.setKeg), { kegiatan: s.value })));
+          App.db.lupakan("kontrak");
+          App.toast(`✅ ${pilih.length} SP dipindahkan ke sub-kegiatannya.`, 5000);
+          if (pilih.length === (perKeg._tanpa || []).length) st.pilih = "";
+          try { sessionStorage.setItem("kontrak_ekatalog", JSON.stringify(st)); } catch (x) {}
+          await App.segarkan();
+          if (App.imporBarangKontrak) App.imporBarangKontrak({ tanpaSegar: true }).catch(() => {});   // barang SP ikut ke sub-kegiatan barunya di Master Barang
+        } catch (x) { App.toast("Gagal menyimpan: " + x.message, 6000); }
+        return;
+      }
       const up = e.target.closest("[data-upload-keg]");
       if (up) return upload(up.dataset.uploadKeg);
       const ub = e.target.closest("[data-ubah-sp]"), hp = e.target.closest("[data-hapus-sp]");

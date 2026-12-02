@@ -747,7 +747,15 @@
       item: [], total: null, totalLama: null, kodeSub: (String(namaFile).match(KODE_SUB) || [""])[0], paket: paketDariNamaFile(namaFile), peringatan: [] };
     const semuaItem = [];
     for (let n = 1; n <= pdf.numPages; n++) {
-      const its = await itemHalaman(pdf, n);
+      const its0 = await itemHalaman(pdf, n);
+      // sebagian SP (mis. adendum makan minum) menulis "Rp" dan angkanya sebagai dua teks terpisah → gabungkan
+      const pakai = new Set();
+      its0.forEach((i) => {
+        if (i.t !== "Rp") return;
+        const a = its0.filter((j) => !pakai.has(j) && Math.abs(j.y - i.y) <= 1.5 && j.x > i.x && j.x - i.x <= 30 && /^[\d.,]+$/.test(j.t)).sort((p, q) => p.x - q.x)[0];
+        if (a) { i.t = "Rp" + a.t; i.w = a.x + (a.w || 0) - i.x; pakai.add(a); }
+      });
+      const its = its0.filter((j) => !pakai.has(j));
       its.forEach((i) => (i.hal = n));
       semuaItem.push(its);
     }
@@ -821,7 +829,9 @@
           const angka = baris.filter((i) => i.x > 500 && /^[\d.,]+$/.test(i.t)).sort((a, b) => a.x - b.x);
           if (!nama || !angka.length || /ongkos kirim/i.test(nama)) return;
           const baru = App.angka(angka[angka.length - 1].t), lama = angka.length > 1 ? App.angka(angka[0].t) : baru;
-          H.item.push({ nama: nama, jumlah: baru, jumlahLama: lama, satuan: "", harga: uangSp(h.t), ppn: "" });
+          // satuan dari garis di bawahnya: "395,00 kotak 250,00 kotak"
+          const gSat = its.filter((i) => i.y < h.y - 3 && i.y > h.y - 18 && i.x < 200 && !/^[\d.,]+$/.test(i.t) && !/^Rp/.test(i.t)).sort((a, b) => b.y - a.y || b.x - a.x)[0];
+          H.item.push({ nama: nama, jumlah: baru, jumlahLama: lama, satuan: gSat && gSat.t.length < 20 ? gSat.t : "", harga: uangSp(h.t), ppn: "" });
         });
         const lTotal = its.find((i) => /^Total Harga$/i.test(i.t));
         if (lTotal && H.total == null) {
@@ -853,12 +863,12 @@
       const cocokNama = !cocokKode && lama.find((k) => !k.kode && norm(k.nama) === norm(s.nama));
       return Object.assign({}, s, { _lama: cocokKode || cocokNama || null, _status: cocokKode ? "Diperbarui" : cocokNama ? "Diperbarui (cocok nama)" : "Baru" });
     });
-    // Impor ulang = GANTI: sub-kegiatan dari DPA/katalog sebelumnya yang tidak ada lagi di dokumen ini dihapus,
-    // kecuali yang sudah dipakai di Barang Masuk / Kontrak (dipertahankan supaya data itu tidak rusak).
+    // Impor ulang = GANTI, DPA adalah acuan: SEMUA sub-kegiatan tahun ini yang tidak ada di dokumen dihapus
+    // (juga yang dibuat manual / dari katalog / dari DPA Rincian), kecuali yang sudah dipakai di
+    // Barang Masuk / Keluar / Kontrak (dipertahankan supaya data itu tidak rusak; diberi peringatan).
     const tetap = new Set(baris.map((b) => (b._lama ? b._lama.id : "dpa_" + idAman(b.kode) + "_" + tahun)));
-    const dariImpor = (k) => String(k.id).startsWith("dpa_") || /^(DPA|Katalog DPA|Disalin)/.test(k._sumber || "");
-    const dipakai = new Set([].concat(await App.db.semua("masuk").catch(() => []), await App.db.semua("kontrak").catch(() => [])).map((r) => r.kegiatan).filter(Boolean));
-    const calon = lama.filter((k) => dariImpor(k) && !tetap.has(k.id));
+    const dipakai = new Set([].concat(await App.db.semua("masuk").catch(() => []), await App.db.semua("keluar").catch(() => []), await App.db.semua("kontrak").catch(() => [])).map((r) => r.kegiatan).filter(Boolean));
+    const calon = lama.filter((k) => k.tahun == tahun && !tetap.has(k.id));
     return { baris: baris, tahun: tahun, hapus: calon.filter((k) => !dipakai.has(k.id)), tertahan: calon.filter((k) => dipakai.has(k.id)) };
   }
   // Simpan ke Sub-Kegiatan: pagu murni (DPA / kolom "Sebelum"), pagu perubahan (kolom "Setelah"); nama singkat dipertahankan
@@ -885,6 +895,12 @@
     await App.db.simpanBanyak("kegiatan", data);
     if (rencana.hapus && rencana.hapus.length) await App.db.hapusBanyak("kegiatan", rencana.hapus.map((k) => k.id));
     App.db.lupakan("kegiatan");
+    // ringkasan dokumen (untuk pencocokan di menu Sub-Kegiatan: jumlah sub-kegiatan & total pagu harus sama dengan dokumen)
+    const jumlah = (f) => H.sub.reduce((t, s) => t + (s[f] || 0), 0);
+    await App.db.simpan("pengaturan", { id: "dpa_" + rencana.tahun + "_" + (P ? "perubahan" : "murni"), jenis: H.jenis, tahun: rencana.tahun, namaFile: H.namaFile, nomor: H.nomor || "",
+      jumlahSub: H.sub.length, kode: H.sub.map((s) => s.kode), totalMurni: jumlah("paguMurni"), totalPerubahan: P ? jumlah("paguPerubahan") : null,
+      totalDokumen: (H.totalProgram || []).slice(), _oleh: oleh, _waktu: kini }).catch(() => {});
+    App.db.lupakan("pengaturan");
     return data;
   }
 
@@ -923,7 +939,7 @@
     const pejabat = await App.db.semua("penandatangan").catch(() => []);
     const ok = hasil.filter((h) => !h.gagal).sort((a, b) => a.adendum - b.adendum);   // SP dasar diproses sebelum adendum
     const baris = ok.map((H) => {
-      const id = "sp_" + idAman(H.noSp);
+      const id = H.noSp ? "sp_" + idAman(H.noSp) : "spf_" + idAman(H.namaFile);   // No. SP berbeda = kontrak berbeda (tambahan / baru)
       const tahun = Number(String(H.tanggal).slice(0, 4)) || App.K.tahun;
       const lama = kontrakLama.find((k) => k.id === id || (k.noSp && k.noSp === H.noSp));
       // sub-kegiatan: tujuan upload > KODE DI NAMA FILE > yang sudah tersimpan sebelumnya (tidak ditebak otomatis)
@@ -1033,7 +1049,7 @@
           const lama = jadi[b.id] || b.lama || null;
           const d = Object.assign({}, lama || {}, {
             id: b.id, tahun: b.tahun,
-            paket: dlg.querySelector('[data-paket="' + i + '"]').value.trim() || H.paket,
+            paket: (H.adendum && lama && lama.paket) || dlg.querySelector('[data-paket="' + i + '"]').value.trim() || H.paket,   // adendum tidak mengganti nama paket
             kegiatan: dlg.querySelector('[data-keg="' + i + '"]').value || "",
             noSp: H.noSp, metode: "e-Katalog",
             _sumber: (H.adendum ? "Adendum SP " : "SP ") + H.namaFile, _impor: kini, _oleh: oleh, _waktu: kini,
@@ -1088,6 +1104,7 @@
      ===================================================================== */
   const rekKelompok = () => { const m = {}; Object.entries(App.K.rekeningKelompok || {}).forEach(([kel, kode]) => { if (kode) m[kode] = kel; }); return m; };
   const uangR = (v) => (typeof v === "number" ? v : App.angka(String(v || "").replace(/^Rp\s*/i, "").trim()));
+  const RE_RP = /^Rp\s*-?[\d.,]/;   // nilai rupiah ("RPJMD …" bukan nilai)
   async function barisRealisasi(file) {
     const buf = await file.arrayBuffer();
     if (/\.xlsx?$/i.test(file.name)) {
@@ -1104,10 +1121,43 @@
       if (n === 1) teks = its.slice().sort((a, b) => b.y - a.y || a.x - b.x).map((i) => i.t).join(" ");
       const grup = [];
       its.forEach((i) => { let g = grup.find((x) => Math.abs(x.y - i.y) <= 2); if (!g) grup.push((g = { y: i.y, it: [] })); g.it.push(i); });
+      const baris = [];
       grup.sort((a, b) => b.y - a.y).forEach((g) => {
         g.it.sort((a, b) => a.x - b.x);
         const kode = g.it.find((i) => i.x < 30 && /^\d+(\.\d+)*$/.test(i.t));
-        if (kode) rows.push([kode.t, ""].concat(g.it.filter((i) => /^Rp/i.test(i.t)).map((i) => i.t)));
+        if (kode) baris.push({ y: g.y, kode: kode.t, rp: g.it.filter((i) => RE_RP.test(i.t)).map((i) => i.t), nama: [] });
+      });
+      // uraian: tulisan di antara kolom kode dan kolom Rp pertama; bisa terbungkus di atas/bawah baris kode
+      // (rata tengah vertikal, sampai 4 garis) → diberikan ke baris kode terdekat (≤ 16 pt)
+      const xRp = Math.min(...its.filter((i) => RE_RP.test(i.t)).map((i) => i.x)) - 3;
+      // judul tabel (berulang tiap halaman) tidak ikut: semua tulisan mulai baris judul ke atas dibuang
+      const yJudul = Math.min(...its.filter((i) => /^(Kode Akun|Kode Rekening|Uraian|Nama Akun)$/i.test(i.t)).map((i) => i.y));
+      const yNomor = its.filter((i) => i.t === "1" && i.x < 40 && i.y < yJudul && i.y > yJudul - 30).map((i) => i.y)[0];
+      const yAtas = (yNomor != null ? yNomor : yJudul) - 2;
+      const tulisan = its.filter((i) => i.x >= 40 && i.x < xRp && i.y < yAtas && !RE_RP.test(i.t) && !/^[\d.,]+%$/.test(i.t) && !/^\d+$/.test(i.t));
+      // tulisan di atas sel baris kode pertama yang TIDAK bersambung dengan sel itu (jarak garis > 11 pt)
+      // = sambungan uraian baris terakhir halaman sebelumnya (sel terpotong pergantian halaman)
+      const pertama = baris[0];
+      let batasAtas = Infinity;
+      if (pertama) {
+        const ys = [...new Set(tulisan.map((i) => Math.round(i.y)))].sort((a, b) => a - b);   // naik (bawah → atas)
+        let k = ys.findIndex((y) => Math.abs(y - pertama.y) <= 6);
+        if (k >= 0) { while (k + 1 < ys.length && ys[k + 1] - ys[k] <= 11) k++; batasAtas = ys[k] + 1; }
+      }
+      if (baris.length) tulisan.forEach((i) => {
+        if (i.y > batasAtas) {
+          if (i.y < pertama.y + 30 && rows.length) { const r = rows[rows.length - 1]; r[1] = (/-$/.test(r[1]) ? r[1] + i.t : r[1] + " " + i.t).trim(); }
+          return;
+        }
+        const b = baris.reduce((p, q) => (Math.abs(q.y - i.y) < Math.abs(p.y - i.y) ? q : p));
+        if (Math.abs(b.y - i.y) <= 16) b.nama.push(i);
+      });
+      baris.forEach((b) => {
+        // gabung per garis; garis yang berakhir "-" disambung tanpa spasi (kata terpotong: "Perundang-" + "undangan")
+        const garis = [];
+        b.nama.sort((p, q) => q.y - p.y || p.x - q.x).forEach((i) => { const g = garis[garis.length - 1]; if (g && Math.abs(g.y - i.y) <= 1.5) g.t += " " + i.t; else garis.push({ y: i.y, t: i.t }); });
+        const nama = garis.reduce((s, g) => (!s ? g.t : /-$/.test(s) ? s + g.t : s + " " + g.t), "").replace(/\s+/g, " ").trim();
+        rows.push([b.kode, nama].concat(b.rp));
       });
     }
     return { teks, rows };
@@ -1120,10 +1170,15 @@
       const bulan = mB ? BLN.findIndex((b) => b.toLowerCase() === mB[1].toLowerCase()) + 1 : 0;
       if (!bulan) throw new Error("Bulan SPJ Fungsional tidak terbaca.");
       const data = {}, subs = {};   // data = rekening persediaan saja (Cek Kesesuaian SPJ); subs = SEMUA belanja per sub-kegiatan (menu Anggaran)
+      // baris = SEMUA baris berkode persis seperti laporan (OPD, program, kegiatan, sub-kegiatan, akun), 12 nilai:
+      // [anggaran, LS Gaji s.d. lalu/ini/s.d., LS B&J s.d. lalu/ini/s.d., UP/GU/TU s.d. lalu/ini/s.d., jumlah s.d., sisa]
+      const baris = [];
       let sub = null, total = null;
       const nilai = (r) => ({ pagu: uangR(r[2]), bulan: uangR(r[4]) + uangR(r[7]) + uangR(r[10]), sd: uangR(r[12]) });
       rows.forEach((r) => {
         const kode = String(r[0] || "").trim(), nama = String(r[1] || "").trim();
+        // (bukan baris nomor kolom "1 | 2 | 3 …")
+        if (/^\d+(\.\d+)*$/.test(kode) && r.length >= 4 && !/^\d+$/.test(nama)) { const v = []; for (let i = 2; i < 14; i++) v.push(uangR(r[i]) || 0); baris.push({ k: kode, n: nama, v }); }
         if (kode === "5" && !total) { total = nilai(r); return; }                          // total OPD (baris pertama "5 BELANJA DAERAH")
         if (/^\d\.\d{2}\.\d{2}\.\d\.\d{2}\.\d{4}$/.test(kode)) { sub = kode; subs[sub] = Object.assign({ n: nama, rek: {} }, nilai(r)); return; }   // sub-kegiatan
         if (/^\d\.\d{2}\.\d{2}(\.\d\.\d{2})?$/.test(kode)) { sub = null; return; }       // program / kegiatan
@@ -1133,7 +1188,7 @@
         if (!kel) return;
         ((data[sub] = data[sub] || {})[kode] = Object.assign({ kel }, nilai(r)));
       });
-      return { jenis: "fungsional", tahun: Number(mT && mT[1]) || T, bulan, data, subs, total };
+      return { jenis: "fungsional", tahun: Number(mT && mT[1]) || T, bulan, data, subs, total, baris };
     }
     if (/REALISASI ANGGARAN/i.test(teks)) {
       const mP = teks.match(/Periode:\s*(\d{4})-(\d{2})-\d{2}\s*s\.?\s*d\.?\s*(\d{4})-(\d{2})-\d{2}/i);
@@ -1177,8 +1232,8 @@
       "\n" + (P ? "Pagu sebelum perubahan: Rp " : "Pagu DPA: Rp ") + App.rp(sM) + cek(sM, tp[0]) +
       (P ? "\nPagu setelah perubahan: Rp " + App.rp(sP) + cek(sP, tp[1]) : "") +
       (H.peringatan.length ? "\n\nPerlu dicek: " + H.peringatan.join("; ") : "") +
-      (R.hapus.length ? "\n\n🗑 " + R.hapus.length + " sub-kegiatan impor lama yang tidak ada di dokumen ini akan dihapus." : "") +
-      (R.tertahan.length ? "\n⚠ " + R.tertahan.length + " sub-kegiatan lama tidak ada di dokumen ini tetapi tetap disimpan (sudah dipakai di Barang Masuk/Kontrak)." : "") +
+      (R.hapus.length ? "\n\n🗑 " + R.hapus.length + " sub-kegiatan di aplikasi TIDAK ada di dokumen ini → dihapus:\n" + R.hapus.slice(0, 8).map((k) => "   • " + ((k.kode || "") + " " + (k.nama || "")).trim()).join("\n") + (R.hapus.length > 8 ? "\n   …" : "") : "") +
+      (R.tertahan.length ? "\n⚠ " + R.tertahan.length + " sub-kegiatan tidak ada di dokumen ini tetapi tetap disimpan karena sudah dipakai di Barang Masuk/Keluar/Kontrak:\n" + R.tertahan.slice(0, 8).map((k) => "   • " + ((k.kode || "") + " " + (k.nama || "")).trim()).join("\n") : "") +
       "\n\nTerapkan pagu ini ke Sub-Kegiatan?";
     if (!confirm(pesan)) return "Dibatalkan: " + file.name;
     const data = await terapkanDpa(H, R);

@@ -14,10 +14,11 @@ App.daftarModul({
       const kontrak = tahunIni(await App.db.semua("kontrak"));
       kartu.push(["🧾 Kontrak " + K.tahun, App.rp(kontrak.length), "Nilai Rp " + App.rp(kontrak.reduce((s, r) => s + (r.nilai || 0), 0)), "spj-kontrak"]);
     }
-    if (ada("masuk")) {
+    const idMasuk = ["persediaan-sub", "masuk"].find(ada);
+    if (idMasuk) {
       const masuk = tahunIni(await App.db.semua("masuk"));
       const bln = masuk.reduce((m, r) => Math.max(m, r.bulan || 0), 0);
-      kartu.push(["⬇️ Persediaan masuk " + K.tahun, "Rp " + App.rp(masuk.reduce((s, r) => s + (r.jumlah || 0) * (r.harga || 0), 0)), "Terakhir terisi: " + (bln ? App.BULAN[bln - 1] : "—"), "masuk"]);
+      kartu.push(["⬇️ Persediaan masuk " + K.tahun, "Rp " + App.rp(masuk.reduce((s, r) => s + (r.jumlah || 0) * (r.harga || 0), 0)), "Terakhir terisi: " + (bln ? App.BULAN[bln - 1] : "—"), idMasuk]);
     }
     if (ada("barang")) {
       kartu.push(["🏷️ Jenis barang persediaan", App.rp((await App.db.semua("barang")).length), "di Master Barang", "barang"]);

@@ -1,0 +1,58 @@
+/* Modul (Persediaan): Persediaan per Sub-Kegiatan — SATU halaman agar tidak salah input / salah cetak:
+     1. pilih sub-kegiatan & bulan
+     2. tab 📥 Barang Masuk (pembelian) · 📤 Barang Keluar (pemakaian) · 🖨 Cetak Laporan
+   Barang Masuk / Keluar memakai layar App.layarTransaksi (inti/transaksi.js) dalam mode tertanam;
+   Cetak Laporan memakai menu Laporan Persediaan (per sub-kegiatan, bulanan) untuk sub-kegiatan & bulan yang sama. */
+App.daftarModul({
+  id: "persediaan-sub",
+  judul: "Persediaan per Sub-Kegiatan",
+  ikon: "🗂️",
+  koleksi: ["masuk", "keluar", "nihil"],
+  perTahun: true,
+  async tampil(el) {
+    const T = App.K.tahun;
+    const pilihSub = await App.pilihSubKegiatan();
+    const st = { sub: "", bulan: App.bulanIni(), tab: "masuk" };
+    try { Object.assign(st, JSON.parse(sessionStorage.getItem("transaksi_sub") || "{}"), JSON.parse(sessionStorage.getItem("persediaan_sub_tab") || "{}")); } catch (e) {}
+    if (!pilihSub.some((x) => x.nilai === st.sub)) st.sub = (pilihSub[0] || {}).nilai || "";
+    const TAB = [["masuk", "📥 Barang Masuk (Pembelian)"], ["keluar", "📤 Barang Keluar (Pemakaian)"], ["laporan", "🖨 Cetak Laporan"]];
+
+    el.innerHTML = `
+      <h1>Persediaan per Sub-Kegiatan</h1>
+      <p class="ket">Langkah: <b>1.</b> pilih sub-kegiatan &amp; bulan → <b>2.</b> isi Barang Masuk (pembelian, sesuai BAST/BASTHP) dan Barang Keluar (pemakaian) → <b>3.</b> cetak laporannya. Semua untuk sub-kegiatan &amp; bulan yang sama, jadi tidak tertukar.</p>
+      ${App.pitaBidang()}
+      <div class="kartu tak-cetak">
+        <div class="baris-alat">
+          <label style="flex:1;min-width:320px"><b>1. Sub-kegiatan</b> <span class="pilih-cari pilih-sub" style="display:block"><input class="c-sub" value="${App.esc((pilihSub.find((x) => x.nilai === st.sub) || {}).label || "")}" placeholder="🔍 Ketik kode atau nama…" autocomplete="off"><div class="pilih-cari-daftar" hidden></div></span></label>
+          <label><b>Bulan</b> <select class="c-bulan">${App.pilihanBulan().map((b) => `<option value="${b.nilai}"${b.nilai == st.bulan ? " selected" : ""}>${b.label}</option>`).join("")}</select></label>
+        </div>
+        <div class="baris-alat tab-persediaan" style="margin-top:6px"><b>2.</b> ${TAB.map(([k, t]) => `<button class="tombol" type="button" data-tab="${k}">${t}</button>`).join("")}</div>
+      </div>
+      <div class="wadah-tab"></div>`;
+    const wadah = el.querySelector(".wadah-tab");
+
+    async function gambar() {
+      try { sessionStorage.setItem("transaksi_sub", JSON.stringify({ sub: st.sub, bulan: st.bulan })); sessionStorage.setItem("persediaan_sub_tab", JSON.stringify({ tab: st.tab })); } catch (e) {}
+      el.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("utama", b.dataset.tab === st.tab));
+      if (!st.sub) { wadah.innerHTML = '<div class="pita">Belum ada sub-kegiatan TA ' + T + '. Admin perlu mengunggah Rekap Belanja DPA di Pusat Upload.</div>'; return; }
+      wadah.innerHTML = '<p class="kecil">Memuat…</p>';
+      try {
+        if (st.tab === "laporan") {
+          App._laporanTertanam = { sub: st.sub, bulan: st.bulan };
+          await App.modul["laporan-persediaan"].tampil(wadah);
+        } else {
+          await App.muatSkrip("inti/transaksi.js");
+          await App.layarTransaksi(wadah, st.tab, { sub: st.sub, bulan: st.bulan, idModul: "persediaan-sub", tertanam: true });
+        }
+      } catch (e) { console.error(e); wadah.innerHTML = '<div class="pita">Gagal memuat: ' + App.esc(e.message) + "</div>"; }
+    }
+    App.pasangCari(el.querySelector(".pilih-sub"), pilihSub);
+    el.querySelector(".c-sub").addEventListener("change", (e) => {
+      const x = pilihSub.find((o) => o.label === e.target.value);
+      if (x && x.nilai !== st.sub) { st.sub = x.nilai; gambar(); }
+    });
+    el.querySelector(".c-bulan").onchange = (e) => { st.bulan = Number(e.target.value); gambar(); };
+    el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { st.tab = b.dataset.tab; gambar(); }));
+    await gambar();
+  },
+});

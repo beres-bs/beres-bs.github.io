@@ -5,11 +5,13 @@
   let kontrakPer = {};
   let ttdList = [];   // penandatangan (untuk kolom PPTK otomatis)
   const nilaiKontrak = (r) => (kontrakPer[r.id] || []).reduce((s, c) => s + (Number(c.nilai) || 0), 0);
-  const paguAktif = (r) => Number(r.paguPerubahan) || Number(r.paguMurni) || 0;
+  // pagu berlaku = DPA Perubahan bila sudah ada (termasuk 0 = dihapus di perubahan), selain itu DPA Murni
+  const adaP = (r) => r.paguPerubahan != null && r.paguPerubahan !== "";
+  const paguAktif = (r) => (adaP(r) ? Number(r.paguPerubahan) || 0 : Number(r.paguMurni) || 0);
   const KOLOM = [
-    { key: "kode", label: "Kode sub-kegiatan", tipe: "teks", petunjuk: "Contoh: 5.01.01.2.06.0001" },
-    { key: "nama", label: "Nama sub-kegiatan", tipe: "teks", wajib: true },
-    { key: "singkatan", label: "Nama singkat", tipe: "teks", petunjuk: "Contoh: Logistik, Litbang, Dok PD (dipakai di pilihan & rekap)" },
+    { key: "kode", label: "Kode sub-kegiatan", tipe: "teks", petunjuk: "Contoh: 5.01.01.2.06.0001 (sama dengan DPA)" },
+    { key: "nama", label: "Nama sub-kegiatan (lengkap sesuai DPA)", tipe: "teks", wajib: true },
+    { key: "singkatan", label: "Nama singkat (opsional)", tipe: "teks", sembunyiDiTabel: true, petunjuk: "Tidak dipakai di laporan — laporan selalu memakai kode + nama lengkap sesuai DPA." },
     { key: "bidang", label: "Bidang", tipe: "pilih", pilihan: () => App.K.bidang || [], petunjuk: "Untuk pengelompokan laporan persediaan per sub-kegiatan" },
     { key: "pptkOtomatis", label: "PPTK", tipe: "teks", hitung: (r) => (App.pptkDari(r.id, { penandatangan: ttdList, kegiatan: [r], kontrak: Object.values(kontrakPer).flat() }) || {}).nama || "" },
     { key: "pptk", label: "PPTK (isian khusus)", tipe: "pilih", sembunyiDiTabel: true, petunjuk: "Biasanya kosongkan saja: PPTK diambil dari menu Penandatangan (centang sub-kegiatan pada data PPTK, atau bidang PPTK). Isi di sini hanya bila ingin menetapkan khusus.",
@@ -17,8 +19,9 @@
     { key: "kegiatan", label: "Kegiatan", tipe: "teks", sembunyiDiTabel: true },
     { key: "program", label: "Program", tipe: "teks", sembunyiDiTabel: true },
     { key: "sumberDana", label: "Sumber dana", tipe: "teks", sembunyiDiTabel: true },
-    { key: "paguMurni", label: "Pagu DPA (Rp)", tipe: "rupiah" },
-    { key: "paguPerubahan", label: "Pagu DPA Perubahan (Rp)", tipe: "rupiah" },
+    { key: "paguMurni", label: "Pagu DPA Murni (Rp)", tipe: "rupiah" },
+    { key: "paguPerubahan", label: "Pagu DPA Perubahan (Rp)", tipe: "rupiah", petunjuk: "Kosongkan bila belum ada DPA Perubahan." },
+    { key: "paguBerlaku", label: "Pagu berlaku (Rp)", tipe: "rupiah", hitung: paguAktif },
     { key: "jmlKontrak", label: "Kontrak", tipe: "angka", hitung: (r) => (kontrakPer[r.id] || []).length },
     { key: "nilaiKontrak", label: "Nilai kontrak (Rp)", tipe: "rupiah", hitung: nilaiKontrak },
     { key: "sisaPagu", label: "Sisa pagu (Rp)", tipe: "rupiah", hitung: (r) => paguAktif(r) - nilaiKontrak(r) },
@@ -61,7 +64,7 @@
     dlg.innerHTML = `<div class="dialog-kepala">📑 ${App.esc((k.kode ? k.kode + " " : "") + k.nama)}</div>
       <div class="dialog-isi">
         <div class="ringkas">
-          <div class="kartu"><div class="kecil">Pagu ${k.paguPerubahan ? "DPA Perubahan" : "DPA"}</div><div class="angka-besar">Rp ${rp(pg)}</div></div>
+          <div class="kartu"><div class="kecil">Pagu ${adaP(k) ? "DPA Perubahan" : "DPA Murni"}</div><div class="angka-besar">Rp ${rp(pg)}</div></div>
           <div class="kartu"><div class="kecil">${daftar.length} kontrak</div><div class="angka-besar">Rp ${rp(total)}</div></div>
           <div class="kartu"><div class="kecil">Sisa pagu</div><div class="angka-besar"${pg - total < 0 ? ' style="color:var(--bahaya)"' : ""}>Rp ${pg ? App.rp(pg - total) : "-"}</div></div>
         </div>
@@ -179,6 +182,87 @@
           return true;
         },
       });
+      await kartuDpa(el);
     },
   });
+
+  /* Kartu di atas tabel: (1) pencocokan dengan dokumen Rekap Belanja DPA / DPA Perubahan yang terakhir diunggah,
+     (2) tampilan seperti dokumen DPA: Program → Kegiatan → Sub-Kegiatan (kode + nama lengkap) dengan pagu. */
+  async function kartuDpa(el) {
+    const T = App.K.tahun, ADMIN = App.adalahAdmin();
+    const semua = (await App.db.semua("kegiatan").catch(() => [])).filter((k) => k.tahun == T);
+    const peng = await App.db.semua("pengaturan").catch(() => []);
+    const dok = { murni: peng.find((p) => p.id === "dpa_" + T + "_murni"), perubahan: peng.find((p) => p.id === "dpa_" + T + "_perubahan") };
+    const rp = (v) => App.rp(Math.round(v || 0));
+    const urutKode = (a, b) => String(a.kode || "~" + a.nama).localeCompare(String(b.kode || "~" + b.nama), "id", { numeric: true });
+    // --- pencocokan ---
+    const baris = [];
+    let lebih = [];
+    const acuan = dok.perubahan || dok.murni;
+    if (!acuan) baris.push(`⚠ Belum ada <b>Rekap Belanja DPA</b> TA ${T} yang diunggah. ${ADMIN ? 'Unggah PDF "Rekap Belanja" DPA (dan DPA Perubahan) di <a href="#/impor">Pusat Upload</a> agar kode, nama, dan pagu sama persis dengan dokumen.' : ""}`);
+    [["murni", "DPA Murni", "paguMurni", "totalMurni"], ["perubahan", "DPA Perubahan", "paguPerubahan", "totalPerubahan"]].forEach(([v, nm, f, ft]) => {
+      const d = dok[v];
+      if (!d) return;
+      const kodeDok = new Set(d.kode || []);
+      const ada = semua.filter((k) => kodeDok.has(k.kode));
+      const kurang = (d.kode || []).filter((kd) => !semua.some((k) => k.kode === kd));
+      const sApp = ada.reduce((t, k) => t + (Number(k[f]) || 0), 0);
+      const ok = !kurang.length && Math.abs(sApp - (d[ft] || 0)) < 1;
+      baris.push(`${ok ? "✅" : "⚠"} <b>${nm}</b> (${App.esc(d.namaFile || "")}${d.nomor ? " · " + App.esc(d.nomor) : ""}): dokumen ${d.jumlahSub} sub-kegiatan, Rp ${rp(d[ft])} — di aplikasi ${ada.length} sub-kegiatan, Rp ${rp(sApp)}` +
+        (kurang.length ? ` · <b>${kurang.length} belum ada di aplikasi</b> (${kurang.slice(0, 4).map(App.esc).join(", ")}${kurang.length > 4 ? "…" : ""}) — unggah ulang dokumennya` : "") +
+        (!kurang.length && !ok ? " · pagu berbeda: unggah ulang dokumennya di Pusat Upload" : ""));
+    });
+    if (acuan) {
+      const kodeDok = new Set(acuan.kode || []);
+      lebih = semua.filter((k) => !kodeDok.has(k.kode)).sort(urutKode);
+      if (lebih.length) baris.push(`⚠ <b>${lebih.length} sub-kegiatan di aplikasi tidak ada di ${dok.perubahan ? "DPA Perubahan" : "DPA"}</b>: ${lebih.slice(0, 5).map((k) => App.esc(((k.kode || "") + " " + k.nama).trim())).join("; ")}${lebih.length > 5 ? "; …" : ""}` +
+        (ADMIN ? ` <button class="tombol bahaya kecil-btn" type="button" data-hapus-lebih>🗑 Hapus yang tidak ada di DPA</button>` : ""));
+    }
+    // --- tampilan seperti dokumen DPA ---
+    const lihat = semua.filter((k) => App.kegBoleh(k)).sort(urutKode);
+    const segmen = (kode, n) => String(kode || "").split(".").slice(0, n).join(".");
+    const namaDari = (teks) => String(teks || "").replace(/^[\d.]+\s*/, "").trim();
+    const namaProg = {}, namaKeg = {};
+    semua.forEach((k) => {
+      const kp = String(k.program || "").match(/^([\d.]+)\s/), kk = String(k.kegiatan || "").match(/^([\d.]+)\s/);
+      if (kp && !namaProg[kp[1]]) namaProg[kp[1]] = namaDari(k.program);
+      if (kk && !namaKeg[kk[1]]) namaKeg[kk[1]] = namaDari(k.kegiatan);
+    });
+    const P = !!dok.perubahan || lihat.some(adaP);
+    const tot = (rs) => ({ m: rs.reduce((t, k) => t + (Number(k.paguMurni) || 0), 0), p: rs.reduce((t, k) => t + (adaP(k) ? Number(k.paguPerubahan) || 0 : Number(k.paguMurni) || 0), 0) });
+    const sel = (x) => `<td class="angka">${rp(x.m)}</td>${P ? `<td class="angka">${rp(x.p)}</td><td class="angka">${x.p - x.m ? (x.p - x.m < 0 ? "(" + rp(-(x.p - x.m)) + ")" : rp(x.p - x.m)) : "-"}</td>` : ""}`;
+    let html = "", progLalu = null, kegLalu = null;
+    const excel = [["Kode", "Uraian", "Pagu DPA Murni"].concat(P ? ["Pagu DPA Perubahan", "Bertambah/(Berkurang)"] : [])];
+    const tambahX = (kode, ur, x) => excel.push([kode, ur, x.m].concat(P ? [x.p, x.p - x.m] : []));
+    lihat.forEach((k) => {
+      const kp = k.kode ? segmen(k.kode, 3) : "", kk = k.kode ? segmen(k.kode, 5) : "";
+      if (kp && kp !== progLalu) { const x = tot(lihat.filter((s) => segmen(s.kode, 3) === kp)); html += `<tr class="total"><td>${App.esc(kp)}</td><td>${App.esc(namaProg[kp] || "")}</td>${sel(x)}</tr>`; tambahX(kp, namaProg[kp] || "", x); progLalu = kp; }
+      if (kk && kk !== kegLalu) { const x = tot(lihat.filter((s) => segmen(s.kode, 5) === kk)); html += `<tr class="subtotal"><td>${App.esc(kk)}</td><td>${App.esc(namaKeg[kk] || "")}</td>${sel(x)}</tr>`; tambahX(kk, namaKeg[kk] || "", x); kegLalu = kk; }
+      const x = tot([k]);
+      html += `<tr><td style="padding-left:18px">${App.esc(k.kode || "(tanpa kode)")}</td><td>${App.esc(k.nama || "")}</td>${sel(x)}</tr>`;
+      tambahX(k.kode || "", k.nama || "", x);
+    });
+    const xt = tot(lihat);
+    tambahX("", "JUMLAH", xt);
+    const kartu = document.createElement("div");
+    kartu.className = "kartu tak-cetak";
+    kartu.innerHTML = `<div class="kecil" style="line-height:1.7">${baris.join("<br>")}</div>
+      <details style="margin-top:6px"><summary><b>📑 Tampilan seperti dokumen DPA</b> — Program → Kegiatan → Sub-Kegiatan (kode &amp; nama lengkap)</summary>
+        <div class="baris-alat" style="margin-top:6px"><button class="tombol" type="button" data-excel-dpa>⤓ Excel</button></div>
+        <div class="tabel-bungkus"><table><thead><tr><th>Kode</th><th>Program / Kegiatan / Sub-Kegiatan</th><th class="angka">Pagu DPA Murni (Rp)</th>${P ? '<th class="angka">Pagu DPA Perubahan (Rp)</th><th class="angka">Bertambah / (Berkurang)</th>' : ""}</tr></thead>
+        <tbody>${html || `<tr><td colspan="5" class="kosong">Belum ada sub-kegiatan.</td></tr>`}</tbody>
+        <tfoot><tr class="total"><td colspan="2">JUMLAH${App.bidangSaya() ? " (bidang Anda)" : ""}</td>${sel(xt)}</tr></tfoot></table></div></details>`;
+    const wadah = el.querySelector(".kartu");
+    wadah.parentNode.insertBefore(kartu, wadah);
+    kartu.querySelector("[data-excel-dpa]").onclick = () => App.keExcel("Sub-Kegiatan DPA TA " + T + ".xlsx", [{ nama: "DPA " + T, baris: excel, lebar: [22, 70, 18, 18, 18] }]).catch((e) => App.toast("Gagal: " + e.message, 5000));
+    const th = kartu.querySelector("[data-hapus-lebih]");
+    if (th) th.onclick = async () => {
+      const pakai = new Set([].concat(await App.db.semua("masuk").catch(() => []), await App.db.semua("keluar").catch(() => []), await App.db.semua("kontrak").catch(() => [])).map((r) => r.kegiatan).filter(Boolean));
+      const bisa = lebih.filter((k) => !pakai.has(k.id)), tahan = lebih.filter((k) => pakai.has(k.id));
+      if (!bisa.length) return App.toast("Semua sub-kegiatan itu sudah dipakai di Barang Masuk/Keluar/Kontrak — pindahkan dulu datanya ke sub-kegiatan yang benar.", 7000);
+      if (!confirm(`Hapus ${bisa.length} sub-kegiatan yang tidak ada di DPA?\n\n${bisa.slice(0, 12).map((k) => "• " + ((k.kode || "") + " " + k.nama).trim()).join("\n")}${bisa.length > 12 ? "\n…" : ""}${tahan.length ? `\n\n${tahan.length} lainnya tetap disimpan karena sudah dipakai.` : ""}`)) return;
+      try { await App.db.hapusBanyak("kegiatan", bisa.map((k) => k.id)); App.db.lupakan("kegiatan"); App.toast(`✅ ${bisa.length} sub-kegiatan dihapus.`, 5000); App.segarkan(); }
+      catch (e) { App.toast("Gagal: " + e.message, 6000); }
+    };
+  }
 })();

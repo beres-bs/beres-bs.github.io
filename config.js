@@ -44,9 +44,8 @@ window.KONFIG = {
     { judul: "Barang", ikon: "📦", sub: [
         { judul: "Persediaan", ikon: "🗃️", modul: [
             "barang",              // Master Barang (Admin)
-            "masuk",               // Barang Masuk = pembelian, per sub-kegiatan per bulan (sesuai BAST)
-            "keluar",              // Barang Keluar = pemakaian, per sub-kegiatan per bulan
-            "laporan-persediaan",  // Cetak Laporan: per sub-kegiatan per bulan (operator); triwulan / akhir tahun / s.d. / rincian / rekap (Admin)
+            "persediaan-sub",      // pilih sub-kegiatan & bulan → tab Barang Masuk (pembelian, BAST per rekening) · Barang Keluar (pemakaian) · Cetak Laporan
+            "laporan-persediaan",  // Cetak Laporan Persediaan: per sub-kegiatan per bulan (operator); triwulan / akhir tahun / s.d. / rincian / rekap (Admin)
             "cek-realisasi",       // cek kesesuaian Barang Masuk dengan SPJ Fungsional / LRA (Admin)
             "cetak-persediaan",    // Rincian & Rekap seluruh OPD per bulan (Admin)
         ]},

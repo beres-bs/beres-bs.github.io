@@ -113,7 +113,7 @@
     const ambil = (barangId, harga, sub) => {
       const k = barangId + "|" + (Number(harga) || 0) + "|" + sub;
       return lot[k] || (lot[k] = { kunci: k, barangId, barang: P.barangDari(D, barangId), harga: Number(harga) || 0, sub,
-        saldo: 0, awal: 0, beli: 0, pakai: 0, beliKum: 0, pertama: 99, ket: [] });
+        saldo: 0, awal: 0, beli: 0, pakai: 0, beliKum: 0, pertama: 99, ket: [], bast: [] });
     };
     const subAda = (r) => !!(r.kegiatan && D.petaKeg[r.kegiatan]);
     for (let m = 1; m <= sampai; m++) {
@@ -125,7 +125,15 @@
         l.pertama = Math.min(l.pertama, m);
         l.saldo += j;
         if (saldoAwalTahun(r)) { if (dlm) l.awal += j; }
-        else { l.beliKum += j; if (dlm) { l.beli += j; if (r.sumber && !l.ket.includes(r.sumber)) l.ket.push(r.sumber); } }
+        else {
+          l.beliKum += j;
+          if (dlm) {
+            l.beli += j;
+            if (r.sumber && !l.ket.includes(r.sumber)) l.ket.push(r.sumber);
+            const bs = P.teksBast(r);
+            if (bs && !l.bast.includes(bs)) l.bast.push(bs);
+          }
+        }
       });
       if (habis) {
         Object.values(lot).forEach((l) => { if (dlm) l.pakai += l.saldo; l.saldo = 0; });
@@ -147,6 +155,34 @@
       });
     }
     return Object.values(lot).map((l) => Object.assign(l, { sisa: l.awal + l.beli - l.pakai }));
+  };
+
+  // "No. BAST 12/BAST/2026 · 05-03-2026" dari Barang Masuk (diisi per rekening belanja saat input pembelian)
+  P.teksBast = (r) => {
+    if (!r || !r.noBast) return "";
+    const t = String(r.tglBast || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return r.noBast + (t ? " · " + t[3] + "-" + t[2] + "-" + t[1] : "");
+  };
+  const BENDA_POS = "Benda Pos";   // rekening belanja tanpa kontrak (dibeli langsung sesuai DPA)
+  P.bendaPos = (b) => (b && b.kelompok) === BENDA_POS;
+  // sub-kegiatan sudah punya kontrak (barang kontrak yang berlaku s.d. batas)?
+  P.punyaKontrak = (D, subId, batas) => {
+    const c = D._punyaK || (D._punyaK = {}), k = subId + "|" + (batas || "");
+    if (c[k] == null) c[k] = D.barang.some((b) => { const t = P.targetBarang(D, b, subId, "kontrak", batas); return t && t.v; });
+    return c[k];
+  };
+  /* Barang yang TAMPIL untuk sub-kegiatan (pilihan Barang Masuk & laporan tanpa pengendalian):
+     - sudah ada kontrak → barang kontrak (barang DPA disembunyikan), KECUALI rekening Benda Pos (tanpa kontrak → tetap dari DPA)
+     - belum ada kontrak → barang DPA
+     Mengembalikan target {v, h, dari:"kontrak"|"dpa"} atau null. */
+  P.targetTampil = (D, b, subId, batas) => {
+    if (P.punyaKontrak(D, subId, batas)) {
+      const tk = P.targetBarang(D, b, subId, "kontrak", batas);
+      if (tk && tk.v) return Object.assign(tk, { dari: "kontrak" });
+      if (!P.bendaPos(b)) return null;
+    }
+    const td = P.targetBarang(D, b, subId, "dpa", batas);
+    return td && td.v ? Object.assign(td, { dari: "dpa" }) : null;
   };
 
   // Target volume & harga barang dari DPA atau Kontrak (Master Barang) untuk satu sub-kegiatan (subId) atau semua (null)
@@ -185,12 +221,11 @@
     const bd = App.bidangSubKeg(D.petaKeg[sub]);
     return cakupan === "_saya" ? (App.bidangSaya() || []).includes(bd) : bd === cakupan;
   };
-  // label sub-kegiatan untuk kolom "Sumber": "5.01.01.2.06.0004 Logistik" (kode lengkap + nama singkat bila ada)
+  // label sub-kegiatan: kode + nama lengkap seperti di DPA
   P.labelSub = (D, sub) => {
     if (sub === "_tanpa") return "Saldo awal / tanpa sub-kegiatan";
     const k = D.petaKeg[sub] || {};
-    const kode = String(k.kode || "");
-    return ((kode || "") + " " + (k.singkatan || (kode ? "" : k.nama || ""))).trim();
+    return ((k.kode ? k.kode + " " : "") + (k.nama || "")).trim();
   };
   // gabungkan lot per sub-kegiatan menjadi lot barang + harga, dengan daftar sumber sub-kegiatan (subs)
   P.gabungLot = (lots) => {
