@@ -393,6 +393,8 @@
   async function jenisPdf(buffer) {
     const pdf = await bukaPdf(buffer);
     const teks = (await itemHalaman(pdf, 1)).map((i) => i.t).join(" ");
+    // RKA = rencana (sebelum APBD ditetapkan), bukan dasar pelaksanaan → tidak dibaca sebagai DPA
+    if (/RENCANA\s+KERJA\s+DAN\s+ANGGARAN/i.test(teks) && !/DOKUMEN\s+PELAKSANAAN\s+ANGGARAN/i.test(teks)) return "rka";
     if (/Rekapitulasi Dokumen Pelaksanaan Belanja/i.test(teks)) return "dpa";
     if (/RINCIAN BELANJA SKPD/i.test(teks)) return "dparinci";
     if (/No\. Surat Pesanan/i.test(teks)) return "sp";
@@ -400,6 +402,8 @@
     return "lain";
   }
   const rupiah = (t) => App.angka(String(t).replace(/^Rp/i, ""));
+  const PESAN_RKA = "Ini RKA (Rencana Kerja dan Anggaran) — dokumen usulan sebelum APBD ditetapkan, bukan dasar pelaksanaan. Unggah DPA / DPA Perubahan.";
+  const adalahRka = (teks) => /RENCANA\s+KERJA\s+DAN\s+ANGGARAN/i.test(teks) && !/DOKUMEN\s+PELAKSANAAN\s+ANGGARAN/i.test(teks);
 
   /* =====================================================================
      DPA / DPPA RINCIAN BELANJA per sub-kegiatan (SIPD, formulir "DPA RINCIAN BELANJA SKPD")
@@ -558,6 +562,7 @@
     const wb = XLSX.read(buffer, { type: "array" });
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: "" });
     const teksAwal = rows.slice(0, 12).map((r) => r.join(" ")).join(" ");
+    if (adalahRka(teksAwal)) throw new Error(PESAN_RKA);
     if (!/RINCIAN BELANJA/i.test(teksAwal)) throw new Error("Bukan Excel DPA Rincian Belanja SKPD.");
     const H = { namaFile, perubahan: /PERUBAHAN|DPPA/i.test(teksAwal), subKode: "", subNama: "", item: [], rekening: [], lain: 0, peringatan: [], tanggal: "" };
     const uangX = (v) => (typeof v === "number" ? v : App.angka(String(v || "").replace(/^Rp\s*/i, "").trim()));
@@ -604,6 +609,7 @@
     if (/\.xlsx?$/i.test(file.name)) return bacaDpaRincianExcel(await file.arrayBuffer(), file.name);
     const buf = await file.arrayBuffer();
     const j = await jenisPdf(buf);
+    if (j === "rka") throw new Error(PESAN_RKA);
     if (j !== "dparinci") throw new Error(j === "dpa" ? "Ini Rekap Belanja DPA — untuk nama barang pakai PDF DPA RINCIAN BELANJA per sub-kegiatan." : "Bukan PDF DPA Rincian Belanja SKPD (atau hasil scan).");
     return bacaDpaRincian(buf, file.name);
   };
@@ -1321,6 +1327,7 @@
         if (/\.pdf$/i.test(f.name)) {
           const buf = await f.arrayBuffer();
           const j = await jenisPdf(buf);
+          if (j === "rka") return { j: "lain", buf, galat: PESAN_RKA };
           if (j !== "lain") return { j, buf };
           const teks = (await itemHalaman(await bukaPdf(buf), 1)).map((i) => i.t).join(" ");
           if (/SPJ\s*FUNGSIONAL|PERTANGGUNGJAWABAN|REALISASI ANGGARAN/i.test(teks)) return { j: "realisasi", buf };
@@ -1330,6 +1337,7 @@
         const buf = await f.arrayBuffer();
         const wb = XLSX.read(buf, { type: "array", sheetRows: 15 });
         const teks = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" }).map((r) => r.join(" ")).join(" ");
+        if (adalahRka(teks)) return { j: "lain", buf, galat: PESAN_RKA };
         if (/RINCIAN BELANJA/i.test(teks)) return { j: "dparinci", buf };
         if (/SPJ\s*FUNGSIONAL|PERTANGGUNGJAWABAN|REALISASI ANGGARAN/i.test(teks)) return { j: "realisasi", buf };
         if (/KARTU INVENTARIS|KIB|INVENTARIS BARANG/i.test(teks) || /KIB/i.test(f.name)) return { j: "kib", buf };
