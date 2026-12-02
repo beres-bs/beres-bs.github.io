@@ -443,6 +443,11 @@
         const rSub = rows.find((r) => r.it[0] && /^Sub Kegiatan$/i.test(r.it[0].t));
         const kode = rSub && rSub.it.find((i) => /^\d+(\.\d+){4,}$/.test(i.t));
         if (kode) { H.subKode = kode.t; H.subNama = rSub.it.filter((i) => i.x > kode.x && i.t !== "-").map((i) => i.t).join(" ").replace(/^-\s*/, "").trim(); }
+        else if (rSub) {
+          // sebagian file menulis kode & nama menyatu: ": 5.01.01.2.02.0001 - Penyediaan Gaji dan Tunjangan ASN"
+          const m = rSub.it.slice(1).map((i) => i.t).join(" ").match(/(\d+(?:\.\d+){4,})\s*-\s*(.+)$/);
+          if (m) { H.subKode = m[1]; H.subNama = m[2].trim(); }
+        }
         // "Alokasi Tahun : RpX" = pagu sub-kegiatan (DPA Perubahan: pagu setelah perubahan)
         const rAlo = rows.find((r) => r.it[0] && /^Alokasi Tahun$/i.test(r.it[0].t));
         const vAlo = rAlo && rAlo.it.find((i) => /^Rp/i.test(i.t));
@@ -898,7 +903,9 @@
     // ringkasan dokumen (untuk pencocokan di menu Sub-Kegiatan: jumlah sub-kegiatan & total pagu harus sama dengan dokumen)
     const jumlah = (f) => H.sub.reduce((t, s) => t + (s[f] || 0), 0);
     await App.db.simpan("pengaturan", { id: "dpa_" + rencana.tahun + "_" + (P ? "perubahan" : "murni"), jenis: H.jenis, tahun: rencana.tahun, namaFile: H.namaFile, nomor: H.nomor || "",
-      jumlahSub: H.sub.length, kode: H.sub.map((s) => s.kode), totalMurni: jumlah("paguMurni"), totalPerubahan: P ? jumlah("paguPerubahan") : null,
+      jumlahSub: H.sub.length, kode: H.sub.map((s) => s.kode),
+      pagu: Object.fromEntries(H.sub.map((s) => [s.kode, (P ? s.paguPerubahan : s.paguMurni) || 0])),   // pagu per sub-kegiatan menurut Rekap (acuan kelengkapan rincian)
+      totalMurni: jumlah("paguMurni"), totalPerubahan: P ? jumlah("paguPerubahan") : null,
       totalDokumen: (H.totalProgram || []).slice(), _oleh: oleh, _waktu: kini }).catch(() => {});
     App.db.lupakan("pengaturan");
     return data;

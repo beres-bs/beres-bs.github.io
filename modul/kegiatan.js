@@ -244,9 +244,43 @@
     });
     const xt = tot(lihat);
     tambahX("", "JUMLAH", xt);
+
+    // --- kelengkapan rincian DPA per sub-kegiatan: rincian (per rekening & per item) sudah diunggah dan jumlah rekening = pagu Rekap ---
+    const adaVersiP = !!dok.perubahan || lihat.some(adaP);
+    const VERSI = [["murni", "DPA Murni", "paguMurni"]].concat(adaVersiP ? [["perubahan", "DPA Perubahan", "paguPerubahan"]] : []);
+    const cekRinci = (k, v, f) => {
+      const d = dok[v];
+      const acu = d && d.pagu && d.pagu[k.kode] != null ? Number(d.pagu[k.kode]) : v === "murni" ? Number(k.paguMurni) || 0 : adaP(k) ? Number(k.paguPerubahan) || 0 : null;
+      const r = (k.rincianDpa || {})[v];
+      const rek = (r && r.rekening) || [];
+      const jml = rek.reduce((t, x) => t + (Number(x.jumlah) || 0), 0), item = rek.reduce((t, x) => t + (x.item || []).length, 0);
+      let s, ket = "";
+      if (acu == null) s = "na";
+      else if (!r) s = acu ? "belum" : "nol";
+      else if (!rek.length) { s = "beda"; ket = "rekening tidak terbaca"; }
+      else if (Math.abs(jml - acu) >= 1) { s = "beda"; ket = "selisih Rp " + App.rp(Math.round(jml - acu)) + (r.jumlah != null && Math.abs(jml - r.jumlah) >= 1 ? " (sebagian rincian tidak terbaca)" : r.jumlah != null && Math.abs(r.jumlah - acu) >= 1 ? " (pagu file rincian ≠ Rekap)" : ""); }
+      else s = "ok";
+      return { s, acu, jml, nRek: rek.length, item, file: r ? r.namaFile || "" : "", ket };
+    };
+    const IKON = { ok: "✅", beda: "⚠", belum: "⏳", nol: "–", na: "" };
+    const hasilK = lihat.map((k) => ({ k, v: Object.fromEntries(VERSI.map(([v, , f]) => [v, cekRinci(k, v, f)])) }));
+    const hitungS = (v, s) => hasilK.filter((h) => h.v[v].s === s).length;
+    const ringkasK = VERSI.map(([v, nm]) => `<b>${nm}</b>: ✅ ${hitungS(v, "ok")} lengkap · ⚠ ${hitungS(v, "beda")} beda · ⏳ ${hitungS(v, "belum")} belum diunggah${hitungS(v, "nol") ? " · – " + hitungS(v, "nol") + " pagu 0" : ""} (dari ${hasilK.length})`).join("<br>");
+    const masalahK = hasilK.filter((h) => VERSI.some(([v]) => ["beda", "belum"].includes(h.v[v].s)));
+    const selK = (c) => `<td class="angka">${c.acu == null ? "" : rp(c.acu)}</td><td class="angka">${c.nRek ? rp(c.jml) : "-"}</td><td class="kecil">${c.nRek ? c.nRek + " rek · " + c.item + " item" : ""}</td><td class="kecil" title="${App.esc(c.file)}">${IKON[c.s]} ${App.esc(c.ket || (c.s === "belum" ? "belum diunggah" : c.s === "nol" ? "pagu 0" : ""))}</td>`;
+    const barisK = (hs) => hs.map((h) => `<tr><td>${App.esc(h.k.kode || "")}</td><td>${App.esc(h.k.nama || "")}</td>${VERSI.map(([v]) => selK(h.v[v])).join("")}</tr>`).join("");
+    const excelK = [["Kode", "Sub-kegiatan"].concat(...VERSI.map(([, nm]) => ["Pagu " + nm + " (Rekap)", "Jumlah rincian " + nm, "Rekening", "Item", "Status " + nm, "File"]))]
+      .concat(hasilK.map((h) => [h.k.kode || "", h.k.nama || ""].concat(...VERSI.map(([v]) => { const c = h.v[v]; return [c.acu == null ? "" : c.acu, c.nRek ? c.jml : "", c.nRek, c.item, { ok: "lengkap", beda: "BEDA " + c.ket, belum: "BELUM DIUNGGAH", nol: "pagu 0", na: "" }[c.s], c.file]; }))));
+    const htmlKelengkapan = `<details style="margin-top:6px"${masalahK.length ? " open" : ""}><summary><b>📋 Kelengkapan rincian DPA</b> (per rekening &amp; per barang) — ${masalahK.length ? `<span style="color:var(--bahaya)">${masalahK.length} sub-kegiatan perlu dilengkapi</span>` : "✅ semua lengkap"}</summary>
+        <div class="kecil" style="margin:6px 0;line-height:1.7">${ringkasK}<br>✅ = jumlah semua rekening di file DPA Rincian sama dengan pagu di Rekap Belanja. ${ADMIN ? 'Lengkapi lewat <a href="#/impor">Pusat Upload</a> → <b>📁 Pilih folder</b> berisi file DPA Rincian Belanja per sub-kegiatan (PDF atau Excel dari SIPD; bukan PDF hasil scan).' : "Minta Admin mengunggah file DPA Rincian Belanja yang kurang."}</div>
+        <div class="baris-alat"><label class="centang-ringan"><input type="checkbox" class="k-masalah" checked> hanya yang ⚠ / ⏳</label><button class="tombol" type="button" data-excel-kel>⤓ Excel</button></div>
+        <div class="tabel-bungkus"><table><thead><tr><th rowspan="2">Kode</th><th rowspan="2">Sub-kegiatan</th>${VERSI.map(([, nm]) => `<th colspan="4" class="tengah">${nm}</th>`).join("")}</tr>
+          <tr>${VERSI.map(() => '<th class="angka">Pagu (Rekap)</th><th class="angka">Jumlah rincian</th><th>Isi</th><th>Status</th>').join("")}</tr></thead>
+          <tbody class="tb-kel">${barisK(masalahK) || `<tr><td colspan="${2 + VERSI.length * 4}" class="kosong">✅ Semua sub-kegiatan sudah lengkap.</td></tr>`}</tbody></table></div></details>`;
+
     const kartu = document.createElement("div");
     kartu.className = "kartu tak-cetak";
-    kartu.innerHTML = `<div class="kecil" style="line-height:1.7">${baris.join("<br>")}</div>
+    kartu.innerHTML = `<div class="kecil" style="line-height:1.7">${baris.join("<br>")}</div>${lihat.length ? htmlKelengkapan : ""}
       <details style="margin-top:6px"><summary><b>📑 Tampilan seperti dokumen DPA</b> — Program → Kegiatan → Sub-Kegiatan (kode &amp; nama lengkap)</summary>
         <div class="baris-alat" style="margin-top:6px"><button class="tombol" type="button" data-excel-dpa>⤓ Excel</button></div>
         <div class="tabel-bungkus"><table><thead><tr><th>Kode</th><th>Program / Kegiatan / Sub-Kegiatan</th><th class="angka">Pagu DPA Murni (Rp)</th>${P ? '<th class="angka">Pagu DPA Perubahan (Rp)</th><th class="angka">Bertambah / (Berkurang)</th>' : ""}</tr></thead>
@@ -254,7 +288,11 @@
         <tfoot><tr class="total"><td colspan="2">JUMLAH${App.bidangSaya() ? " (bidang Anda)" : ""}</td>${sel(xt)}</tr></tfoot></table></div></details>`;
     const wadah = el.querySelector(".kartu");
     wadah.parentNode.insertBefore(kartu, wadah);
-    kartu.querySelector("[data-excel-dpa]").onclick = () => App.keExcel("Sub-Kegiatan DPA TA " + T + ".xlsx", [{ nama: "DPA " + T, baris: excel, lebar: [22, 70, 18, 18, 18] }]).catch((e) => App.toast("Gagal: " + e.message, 5000));
+    const kM = kartu.querySelector(".k-masalah");
+    if (kM) kM.onchange = () => { kartu.querySelector(".tb-kel").innerHTML = barisK(kM.checked ? masalahK : hasilK) || `<tr><td colspan="${2 + VERSI.length * 4}" class="kosong">✅ Semua sub-kegiatan sudah lengkap.</td></tr>`; };
+    const kX = kartu.querySelector("[data-excel-kel]");
+    if (kX) kX.onclick = () => App.keExcel("Kelengkapan Rincian DPA TA " + T + ".xlsx", [{ nama: "Kelengkapan", baris: excelK, lebar: [22, 60].concat(...VERSI.map(() => [16, 16, 9, 9, 30, 40])) }]).catch((e) => App.toast("Gagal: " + e.message, 5000));
+    kartu.querySelector("[data-excel-dpa]").onclick =() => App.keExcel("Sub-Kegiatan DPA TA " + T + ".xlsx", [{ nama: "DPA " + T, baris: excel, lebar: [22, 70, 18, 18, 18] }]).catch((e) => App.toast("Gagal: " + e.message, 5000));
     const th = kartu.querySelector("[data-hapus-lebih]");
     if (th) th.onclick = async () => {
       const pakai = new Set([].concat(await App.db.semua("masuk").catch(() => []), await App.db.semua("keluar").catch(() => []), await App.db.semua("kontrak").catch(() => [])).map((r) => r.kegiatan).filter(Boolean));
