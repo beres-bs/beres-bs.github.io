@@ -59,6 +59,8 @@ App.daftarModul({
         if (st.tab === "kontrol") await tabKontrol(wadah);
         else if (st.tab === "laporan") {
           App._laporanTertanam = { sub: st.sub, bulan: st.bulan };
+          // modul laporan tidak lagi ada di menu → dimuat saat tab ini dibuka
+          if (!App.modul["laporan-persediaan"]) await App.muatSkrip("modul/laporan-persediaan.js");
           await App.modul["laporan-persediaan"].tampil(wadah);
         } else {
           await App.muatSkrip("inti/transaksi.js");

@@ -45,9 +45,9 @@ window.KONFIG = {
     { judul: "Barang", ikon: "📦", sub: [
         { judul: "Persediaan", ikon: "🗃️", modul: [
             "barang",              // Master Barang (Admin)
-            "persediaan-sub",      // pilih sub-kegiatan & bulan → tab Barang Masuk (pembelian, BAST per rekening) · Barang Keluar (pemakaian) · Cetak Laporan
-            "laporan-persediaan",  // Cetak Laporan Persediaan: per sub-kegiatan per bulan (operator); triwulan / akhir tahun / s.d. / rincian / rekap (Admin)
-            "cek-realisasi",       // cek kesesuaian Barang Masuk dengan SPJ Fungsional / LRA (Admin)
+            "persediaan-sub",      // pilih sub-kegiatan & bulan → tab Barang Masuk (pembelian, BAST per rekening) · Barang Keluar (pemakaian) · Cetak Laporan · Kontrol DPA & Kontrak
+                                   // (menu terpisah "Cetak Laporan Persediaan" dihapus — cetak laporan ada di tab sub-kegiatan)
+            "cek-realisasi",       // Cek Kesesuaian SPJ: Barang Masuk vs SPJ Fungsional / LRA (operator: bidangnya; upload SPJ hanya Admin)
             "cetak-persediaan",    // Rincian & Rekap seluruh OPD per bulan (Admin)
         ]},
         { judul: "KIR", ikon: "🚪", modul: [
@@ -97,7 +97,7 @@ window.KONFIG = {
   // Menu yang HANYA boleh diubah Admin (peran lain tetap bisa melihat & memilihnya di Barang Masuk/Keluar)
   hanyaAdmin: ["barang", "cek-realisasi"],   // Master Barang Persediaan; unggah SPJ Fungsional / LRA
   // Menu yang HANYA terlihat oleh Admin
-  hanyaAdminLihat: ["cetak-persediaan", "cek-realisasi", "monitoring", "hapus-upload"],
+  hanyaAdminLihat: ["cetak-persediaan", "monitoring", "hapus-upload"],
 
   // Login memakai NIP. Di belakang layar NIP diubah menjadi NIP@domainLogin
   // (tidak perlu domain asli, cukup jangan diubah setelah ada pengguna).
