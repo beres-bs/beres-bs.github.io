@@ -276,6 +276,7 @@ App.daftarModul({
           const tujuan = m || Number(H.bulan);   // "Semua bulan" → bulan dari isi file
           if (m && Number(H.bulan) !== m && !confirm(`${f.name}: isi file ${NAMA[H.jenis]} bulan ${BLN[H.bulan - 1]}, sedangkan bulan yang dipilih ${BLN[m - 1]}.\n\nSimpan sebagai ${BLN[m - 1]}?\n(Batal = lewati file ini)`)) { hasil.push("⏭ " + f.name + " dilewati"); continue; }
           const lama = cari(H.jenis, tujuan);
+          if (lama && !confirm(`${f.name}\n\n♻ ${NAMA[H.jenis]} ${BLN[tujuan - 1]} ${T} SUDAH ADA:\n   file ${lama.namaFile || "-"}\n   diunggah ${lama._oleh || ""} ${App.waktu(lama._waktu) || ""}\n\nTimpa dengan file baru ini?\n(Batal = lewati file ini)`)) { hasil.push("⏭ " + f.name + " dilewati (data lama dipertahankan)"); continue; }
           const d = await App.simpanRealisasi(H, f.name, tujuan);
           hasil.push(`✅ ${f.name}: ${NAMA[d.jenis]} ${BLN[tujuan - 1]}${lama ? " (mengganti file sebelumnya)" : ""}`);
         } catch (e) { hasil.push("❌ " + f.name + ": " + e.message); }

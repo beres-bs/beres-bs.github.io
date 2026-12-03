@@ -1231,10 +1231,12 @@
   };
 
   /* Pagu Sub-Kegiatan dari PDF Rekap Belanja DPA / DPA Perubahan (satu file, dengan konfirmasi) */
-  App.imporPaguRekap = async (file, buf) => {
+  // siap = { H, R, tanpaTanya } bila sudah dibaca & disetujui di jendela "Periksa sebelum disimpan" (Pusat Upload)
+  App.imporPaguRekap = async (file, buf, siap) => {
     const T = App.K.tahun;
-    const H = await bacaDpa(buf, file.name);
-    const R = await rencanakanDpa(H);
+    const H = (siap && siap.H) || await bacaDpa(buf, file.name);
+    const R = (siap && siap.R) || await rencanakanDpa(H);
+    if (siap && siap.tanpaTanya) { const data = await terapkanDpa(H, R); App.db.lupakan("kegiatan"); return "✅ " + file.name + ": pagu " + H.jenis + " → " + data.length + " sub-kegiatan."; }
     const P = H.jenis === "DPA Perubahan";
     const sM = H.sub.reduce((t, s) => t + (s.paguMurni || 0), 0), sP = H.sub.reduce((t, s) => t + (s.paguPerubahan || 0), 0);
     const tp = H.totalProgram || [];
@@ -1256,7 +1258,10 @@
   };
 
   /* Pagu Sub-Kegiatan dari DPA Rincian per sub-kegiatan ("Alokasi Tahun"): murni → Pagu DPA, Perubahan → Pagu Perubahan */
-  App.imporPaguRincian = async (daftarH) => {
+  App.rencanakanDpa = rencanakanDpa;
+  App.bacaDpaRekap = bacaDpa;
+  App.imporPaguRincian = async (daftarH, opsi) => {
+    opsi = opsi || {};
     const T = App.K.tahun;
     const per = {};
     const ringkasRinci = (H) => ({ tanggal: H.tanggal || "", namaFile: H.namaFile || "", jumlah: H.alokasi,
@@ -1279,7 +1284,7 @@
     const ada = await App.db.semua("kegiatan");
     daftar.forEach((s) => (s.lama = ada.find((k) => k.kode === s.kode) || null));
     const teks = daftar.slice(0, 15).map((s) => `${s.lama ? "↻" : "＋"} ${s.kode} ${s.nama}: ${s.paguMurni != null ? "DPA Rp " + App.rp(s.paguMurni) : ""}${s.paguPerubahan != null ? " Perubahan Rp " + App.rp(s.paguPerubahan) : ""}`).join("\n");
-    if (!confirm(`Pagu dari DPA Rincian Belanja — ${daftar.length} sub-kegiatan (${daftar.filter((s) => s.lama).length} diperbarui, ${daftar.filter((s) => !s.lama).length} baru):\n\n${teks}${daftar.length > 15 ? "\n…" : ""}\n\nTerapkan ke Sub-Kegiatan?`)) return "Dibatalkan: pagu dari DPA Rincian.";
+    if (!opsi.tanpaTanya && !confirm(`Pagu dari DPA Rincian Belanja — ${daftar.length} sub-kegiatan (${daftar.filter((s) => s.lama).length} diperbarui, ${daftar.filter((s) => !s.lama).length} baru):\n\n${teks}${daftar.length > 15 ? "\n…" : ""}\n\nTerapkan ke Sub-Kegiatan?`)) return "Dibatalkan: pagu dari DPA Rincian.";
     const p = App.pengguna || {}, o = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : ""), kini = new Date().toISOString();
     const data = daftar.map((s) => {
       const d = Object.assign({}, s.lama || { id: "dpa_" + s.kode.replace(/\D/g, "") + "_" + T, tahun: T, kode: s.kode, nama: s.nama, _dibuatOleh: o, _dibuatWaktu: kini, _sumber: "DPA Rincian Belanja" });
@@ -1362,14 +1367,17 @@
           tulisStatus(`Mengenali ${++ke}/${files.length}: ${f.name}…`);
           try { const r = await jenisFile(f); (kel[r.j] || kel.lain).push(Object.assign({ f }, r)); } catch (x) { kel.lain.push({ f, galat: x.message }); }
         }
-        const hasil = [`📂 ${files.length} file: ${kel.dpa.length} Rekap DPA · ${kel.dparinci.length} DPA Rincian · ${kel.sp.length} SP · ${kel.realisasi.length} SPJ Fungsional/LRA · ${kel.kib.length} KIB${kel.lain.length ? " · " + kel.lain.length + " lainnya (dilewati)" : ""}`];
+        // ---- PERIKSA SEBELUM DISIMPAN: baca isi, cocokkan dengan data yang sudah ada (baru / menimpa / ditolak) ----
+        const periksaOk = await periksaDulu(kel);
+        if (!periksaOk) { tulisStatus(""); catat(["Dibatalkan — tidak ada data yang disimpan."]); return; }
+        const hasil = [`📂 ${files.length} file: ${kel.dpa.length} Rekap DPA · ${kel.dparinci.length} DPA Rincian · ${kel.sp.length} SP · ${kel.realisasi.length} SPJ Fungsional/LRA · ${kel.kib.length} KIB${kel.lain.length ? " · " + kel.lain.length + " ditolak / tidak dipilih" : ""}`];
         catat(hasil);
         try {
           // 1) SPJ Fungsional & LRA → Cek Kesesuaian SPJ
           for (const x of kel.realisasi) {
-            tulisStatus("Membaca " + x.f.name + "…");
+            tulisStatus("Menyimpan " + x.f.name + "…");
             try {
-              const H0 = await App.bacaRealisasi(x.f);
+              const H0 = x.H || await App.bacaRealisasi(x.f);
               const H = await App.simpanRealisasi(H0, x.f.name, el.querySelector(".bulan-real").value);
               const nama = App.NAMA_REALISASI[H.jenis];
               hasil.push(`✅ ${App.esc(x.f.name)}: ${nama} ${App.BULAN[H.bulan - 1]} ${H.tahun}${H.bulanFile ? ` (isi file: ${App.BULAN[H.bulanFile - 1]} — disimpan sesuai bulan pilihan)` : ""}${H.jenis === "fungsional" ? " · " + Object.keys(H.subs || {}).length + " sub-kegiatan" : ""}${H.tahun != App.K.tahun ? ` ⚠ tahun file ${H.tahun} ≠ tahun aktif ${App.K.tahun}` : ""} → <a href="#/realisasi-anggaran">Anggaran → Realisasi LRA &amp; Fungsional</a> · <a href="#/cek-realisasi">Cek Kesesuaian SPJ</a>`);
@@ -1377,12 +1385,11 @@
             catat(hasil);
           }
           // 2) Rekap Belanja DPA → pagu Sub-Kegiatan
-          for (const x of kel.dpa) { tulisStatus("Membaca " + x.f.name + "…"); hasil.push(App.esc(await App.imporPaguRekap(x.f, x.buf))); catat(hasil); }
+          for (const x of kel.dpa) { tulisStatus("Menyimpan " + x.f.name + "…"); hasil.push(App.esc(await App.imporPaguRekap(x.f, x.buf, { H: x.H, R: x.R, tanpaTanya: true }))); catat(hasil); }
           // 3) DPA Rincian → pagu sub-kegiatan + Master Barang
           if (kel.dparinci.length) {
-            const Hs = [];
-            for (const x of kel.dparinci) { tulisStatus("Membaca " + x.f.name + "…"); try { Hs.push(await App.bacaDpaRincian(x.f)); } catch (e) { hasil.push("❌ " + App.esc(x.f.name) + ": " + App.esc(e.message)); } }
-            const pesan = await App.imporPaguRincian(Hs);
+            const Hs = kel.dparinci.map((x) => x.H).filter(Boolean);
+            const pesan = await App.imporPaguRincian(Hs, { tanpaTanya: true });
             if (pesan) hasil.push(App.esc(pesan));
             catat(hasil);
             if (App.imporBarangDpa) { tulisStatus("Master Barang dari DPA…"); await App.imporBarangDpa(kel.dparinci.map((x) => x.f), { tanpaSegar: true }); hasil.push("✅ Master Barang diperbarui dari " + kel.dparinci.length + " DPA Rincian."); }
@@ -1412,6 +1419,124 @@
         catat(hasil);
         App.db.lupakan();
         tampilCocok();
+      }
+      /* Jendela "Periksa sebelum disimpan": tiap file dibaca dulu, lalu ditampilkan
+         🆕 baru · ♻ MENIMPA data lama (file lama, oleh, kapan) · ⛔ ditolak (alasan) · ⚠ peringatan (tahun / bulan beda, dobel).
+         Pengguna mencentang file yang jadi disimpan. Hasil baca disimpan di x.H agar tidak dibaca ulang. */
+      async function periksaDulu(kel) {
+        const T = App.K.tahun, BLN = App.BULAN, bulanPilih = Number(el.querySelector(".bulan-real").value) || 0;
+        const [realLama, peng, kegLama] = await Promise.all([App.db.semua("realisasi").catch(() => []), App.db.semua("pengaturan").catch(() => []), App.db.semua("kegiatan").catch(() => [])]);
+        const infoLama = (nama, oleh, waktu) => `${App.esc(nama || "-")}${oleh || waktu ? " · " + App.esc(oleh || "") + " " + App.esc(App.waktu(waktu) || "") : ""}`;
+        const baris = [];   // { x, kel, jenis, tujuan, status: baru|timpa|tolak|cek, ket, peringatan[] }
+        const tambah = (o) => baris.push(Object.assign({ peringatan: [] }, o));
+        let ke = 0;
+        const total = kel.realisasi.length + kel.dpa.length + kel.dparinci.length;
+        // SPJ Fungsional / LRA
+        const kunciReal = {};
+        for (const x of kel.realisasi) {
+          tulisStatus(`Membaca isi ${++ke}/${total}: ${x.f.name}…`);
+          try {
+            x.H = await App.bacaRealisasi(x.f);
+            const bln = bulanPilih || Number(x.H.bulan), id = `${x.H.jenis}_${x.H.tahun}_${bln}`;
+            const lama = realLama.find((r) => r.id === id);
+            const b = { peringatan: [], x, kel: "realisasi", jenis: App.NAMA_REALISASI[x.H.jenis] + " " + BLN[bln - 1] + " " + x.H.tahun, tujuan: "Realisasi LRA & Fungsional",
+              status: lama ? "timpa" : "baru", ket: lama ? "Menggantikan " + App.NAMA_REALISASI[x.H.jenis] + " " + BLN[bln - 1] + " yang sudah ada: " + infoLama(lama.namaFile, lama._oleh, lama._waktu) : "" };
+            if (x.H.tahun != T) b.peringatan.push(`tahun file ${x.H.tahun} ≠ tahun anggaran yang dibuka (${T})`);
+            if (bulanPilih && bulanPilih !== Number(x.H.bulan)) b.peringatan.push(`isi file bulan ${BLN[x.H.bulan - 1]}, disimpan sebagai ${BLN[bulanPilih - 1]} (pilihan Bulan LRA / Fungsional)`);
+            if (kunciReal[id]) { kunciReal[id].peringatan.push("dobel dengan " + x.f.name + " — yang dipakai file yang terakhir"); b.peringatan.push("dobel dengan " + kunciReal[id].x.f.name); }
+            kunciReal[id] = b;
+            tambah(b);
+          } catch (e) { tambah({ x, kel: "lain", jenis: "SPJ Fungsional / LRA?", status: "tolak", ket: e.message }); }
+        }
+        // Rekap Belanja DPA / DPA Perubahan
+        for (const x of kel.dpa) {
+          tulisStatus(`Membaca isi ${++ke}/${total}: ${x.f.name}…`);
+          try {
+            x.H = await App.bacaDpaRekap(x.buf, x.f.name);
+            x.R = await App.rencanakanDpa(x.H);
+            const P = x.H.jenis === "DPA Perubahan", v = P ? "perubahan" : "murni";
+            const lama = peng.find((p) => p.id === "dpa_" + x.R.tahun + "_" + v);
+            const tot = x.H.sub.reduce((t, s) => t + ((P ? s.paguPerubahan : s.paguMurni) || 0), 0), tp = (x.H.totalProgram || [])[P ? 1 : 0];
+            const b = { peringatan: [], x, kel: "dpa", jenis: "Rekap Belanja " + x.H.jenis + " " + x.R.tahun, tujuan: "Sub-Kegiatan & Pagu DPA",
+              status: lama ? "timpa" : "baru", ket: `${x.H.sub.length} sub-kegiatan, Rp ${App.rp(tot)}${tp != null ? (Math.abs(tot - tp) < 1 ? " ✓ cocok total dokumen" : " ⚠ beda total dokumen") : ""}` + (lama ? "<br>Menggantikan rekap " + (P ? "Perubahan" : "Murni") + " lama: " + infoLama(lama.namaFile, lama._oleh, lama._waktu) : "") };
+            if (x.R.tahun != T) b.peringatan.push(`tahun dokumen ${x.R.tahun} ≠ tahun anggaran yang dibuka (${T})`);
+            if (x.R.hapus.length) b.peringatan.push(`${x.R.hapus.length} sub-kegiatan di aplikasi tidak ada di dokumen → dihapus: ${x.R.hapus.slice(0, 4).map((k) => App.esc(((k.kode || "") + " " + k.nama).trim())).join("; ")}${x.R.hapus.length > 4 ? "; …" : ""}`);
+            if (x.R.tertahan.length) b.peringatan.push(`${x.R.tertahan.length} sub-kegiatan tidak ada di dokumen tetapi tetap disimpan (sudah dipakai transaksi)`);
+            tambah(b);
+          } catch (e) { tambah({ x, kel: "lain", jenis: "Rekap Belanja DPA?", status: "tolak", ket: e.message }); }
+        }
+        // DPA / DPA Perubahan Rincian Belanja per sub-kegiatan
+        const kunciRinci = {};
+        for (const x of kel.dparinci) {
+          tulisStatus(`Membaca isi ${++ke}/${total}: ${x.f.name}…`);
+          try {
+            x.H = await App.bacaDpaRincian(x.f);
+            const v = x.H.perubahan ? "perubahan" : "murni", nmV = x.H.perubahan ? "DPA Perubahan" : "DPA Murni";
+            const jumlah = (x.H.rekening || []).reduce((t, r) => t + (Number(r.jumlah) || 0), 0);
+            if (!x.H.subKode) { tambah({ x, kel: "lain", jenis: "Rincian " + nmV, status: "tolak", ket: "kode sub-kegiatan tidak terbaca di file ini" }); x.H = null; continue; }
+            const k = kegLama.find((s) => s.kode === x.H.subKode), lama = k && (k.rincianDpa || {})[v];
+            const b = { peringatan: [], x, kel: "dparinci", jenis: "Rincian " + nmV + " · " + App.esc(x.H.subKode), tujuan: "Sub-Kegiatan (rincian per rekening) · Master Barang",
+              status: lama ? "timpa" : "baru", ket: `${App.esc(x.H.subNama || "")} — ${(x.H.rekening || []).length} rekening, Rp ${App.rp(x.H.alokasi != null ? x.H.alokasi : jumlah)}` + (lama ? "<br>Menggantikan rincian lama: " + infoLama(lama.namaFile, k._oleh, k._waktu) : "") };
+            const diRekapIni = kel.dpa.some((d) => d.H && d.H.sub.some((s) => s.kode === x.H.subKode));
+            if (!k && !diRekapIni) b.peringatan.push("sub-kegiatan ini belum ada di aplikasi — akan dibuat baru (unggah Rekap Belanja DPA dulu agar sesuai dokumen)");
+            if (x.H.alokasi != null && Math.abs(jumlah - x.H.alokasi) >= 1) b.peringatan.push(`jumlah rekening Rp ${App.rp(jumlah)} ≠ pagu file Rp ${App.rp(x.H.alokasi)} (sebagian rincian tidak terbaca?)`);
+            const kk = x.H.subKode + "|" + v;
+            if (kunciRinci[kk]) { kunciRinci[kk].peringatan.push("dobel dengan " + x.f.name + " — yang dipakai file yang terakhir"); b.peringatan.push("dobel dengan " + kunciRinci[kk].x.f.name); }
+            kunciRinci[kk] = b;
+            tambah(b);
+          } catch (e) { tambah({ x, kel: "lain", jenis: "DPA Rincian?", status: "tolak", ket: e.message }); }
+        }
+        kel.sp.forEach((x) => tambah({ x, kel: "sp", jenis: "Surat Pesanan e-Katalog", tujuan: "Kontrak · Kontrak e-Katalog · Master Barang", status: "cek", ket: "baru / diperbarui / adendum ditampilkan di jendela SP berikutnya" }));
+        kel.kib.forEach((x, i) => tambah({ x, kel: "kib", jenis: "KIB", tujuan: "KIB · KIR", status: i ? "tolak" : "cek", ket: i ? "unggah file KIB satu per satu" : "diperiksa di panel di bawah sebelum diimpor" }));
+        kel.lain.forEach((x) => tambah({ x, kel: "lain", jenis: "—", status: "tolak", ket: x.galat || "bukan file yang dikenali (atau PDF hasil scan)" }));
+        tulisStatus("");
+        const LBL = { baru: "🆕 Baru", timpa: "♻ Menimpa data lama", tolak: "⛔ Ditolak", cek: "🔎 Diperiksa berikutnya" };
+        const n = (s) => baris.filter((b) => b.status === s).length;
+        return new Promise((selesai) => {
+          const dlg = document.createElement("dialog");
+          dlg.style.width = "min(1150px, calc(100vw - 24px))";
+          dlg.innerHTML = `<div class="dialog-kepala">🔎 Periksa sebelum disimpan — ${baris.length} file</div>
+            <div class="dialog-isi" style="max-height:72vh">
+              <p>🆕 <b>${n("baru")}</b> baru · ♻ <b>${n("timpa")}</b> menimpa data lama · ⛔ <b>${n("tolak")}</b> ditolak${n("cek") ? " · 🔎 " + n("cek") + " diperiksa di langkah berikutnya" : ""}.
+                ${n("timpa") ? '<br><span style="color:var(--bahaya)"><b>Perhatian:</b> file bertanda ♻ akan <b>menggantikan</b> data yang sudah ada. Hilangkan centangnya bila tidak ingin menimpa.</span>' : ""}</p>
+              <div class="tabel-bungkus"><table><thead><tr><th style="width:30px"><input type="checkbox" data-semua checked></th><th>File</th><th>Dikenali sebagai</th><th>Masuk ke</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>
+              ${baris.map((b, i) => `<tr${b.status === "timpa" ? ' style="background:var(--bahaya-lembut)"' : b.status === "tolak" ? ' class="redup"' : ""}>
+                <td class="tengah"><input type="checkbox" data-i="${i}"${b.status === "tolak" ? " disabled" : " checked"}></td>
+                <td class="kecil">${App.esc(b.x.f.name)}</td><td class="kecil">${b.jenis}</td><td class="kecil">${App.esc(b.tujuan || "—")}</td>
+                <td class="kecil" style="white-space:nowrap"><b>${LBL[b.status]}</b></td>
+                <td class="kecil">${b.ket ? (b.status === "tolak" ? App.esc(b.ket) : b.ket) : ""}${b.peringatan.length ? `<div style="color:var(--bahaya)">⚠ ${b.peringatan.join("<br>⚠ ")}</div>` : ""}</td></tr>`).join("")}
+              </tbody></table></div>
+            </div>
+            <div class="dialog-kaki"><span style="flex:1"></span><button class="tombol" type="button" data-batal>Batal</button><button class="tombol utama" type="button" data-ok>💾 Simpan yang dicentang</button></div>`;
+          document.body.appendChild(dlg);
+          let ok = false;
+          dlg.addEventListener("close", () => { dlg.remove(); selesai(ok); });
+          dlg.querySelector("[data-batal]").onclick = () => dlg.close();
+          dlg.querySelector("[data-semua]").onchange = (e) => dlg.querySelectorAll("[data-i]:not(:disabled)").forEach((c) => (c.checked = e.target.checked));
+          const tOk = dlg.querySelector("[data-ok]");
+          const segar = () => { const m = dlg.querySelectorAll("[data-i]:checked").length; tOk.disabled = !m; tOk.textContent = m ? `💾 Simpan ${m} file yang dicentang` : "Tidak ada yang dicentang"; };
+          dlg.querySelectorAll("[data-i]").forEach((c) => (c.onchange = segar));
+          segar();
+          tOk.onclick = () => {
+            const pakai = new Set([...dlg.querySelectorAll("[data-i]:checked")].map((c) => baris[Number(c.dataset.i)]));
+            const timpa = [...pakai].filter((b) => b.status === "timpa").length;
+            if (timpa && !confirm(`${timpa} file akan MENIMPA data yang sudah ada. Lanjutkan?`)) return;
+            // susun ulang kelompok: hanya yang dicentang; dobel → file terakhir
+            ["dpa", "dparinci", "sp", "realisasi", "kib"].forEach((k) => (kel[k] = []));
+            const dipakai = {};
+            baris.forEach((b) => {
+              if (!pakai.has(b) || b.kel === "lain") return;
+              const kunci = b.kel === "realisasi" ? "r|" + b.x.H.jenis + "|" + (bulanPilih || b.x.H.bulan) : b.kel === "dparinci" ? "d|" + b.x.H.subKode + "|" + (b.x.H.perubahan ? 1 : 0) : b.kel + "|" + b.x.f.name;
+              if (dipakai[kunci]) kel[b.kel].splice(kel[b.kel].indexOf(dipakai[kunci]), 1);
+              dipakai[kunci] = b.x;
+              kel[b.kel].push(b.x);
+            });
+            kel.lain = baris.filter((b) => b.kel === "lain" || !pakai.has(b)).map((b) => Object.assign(b.x, { galat: b.status === "tolak" ? b.ket : "tidak dicentang — tidak disimpan" }));
+            ok = true;
+            dlg.close();
+          };
+          dlg.showModal();
+        });
       }
       /* Kontrak yang belum punya sub-kegiatan (mis. nama file SP tanpa kode) → cocokkan dengan DPA lewat barangnya */
       async function tampilCocok() {
