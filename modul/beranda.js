@@ -11,7 +11,8 @@ App.daftarModul({
 
     const kartu = [];
     if (ada("spj-kontrak")) {
-      const kontrak = tahunIni(await App.db.semua("kontrak"));
+      const PNY = App.penyediaSaya();
+      const kontrak = tahunIni(await App.db.semua("kontrak")).filter((r) => PNY == null || r.penyedia === PNY);
       kartu.push(["🧾 Kontrak " + K.tahun, App.rp(kontrak.length), "Nilai Rp " + App.rp(kontrak.reduce((s, r) => s + (r.nilai || 0), 0)), "spj-kontrak"]);
     }
     const idMasuk = ["persediaan-sub", "masuk"].find(ada);

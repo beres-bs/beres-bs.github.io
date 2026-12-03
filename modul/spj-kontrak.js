@@ -40,6 +40,7 @@
     id: "spj-kontrak", judul: "Kontrak & Pencairan", ikon: "📑", koleksi: ["kontrak"], kolom: KOLOM, perTahun: true,
     async tampil(el) {
       const petaKeg = Object.fromEntries((await App.db.semua("kegiatan")).map((k) => [k.id, k]));
+      const PNY = App.penyediaSaya();
       // klik baris kontrak → rincian barang/jasa (tambah / ubah / hapus item, atau isi dari PDF SP)
       const bukaRincian = async (r) => {
         await App.muatSkrip("inti/rincian.js");
@@ -52,7 +53,8 @@
         // PPTK kosong → otomatis dari Penandatangan (sub-kegiatan / bidang PPTK)
         async sebelumSimpan(d) { if (!d.pptk && d.kegiatan) { const p = await App.pptkSub(d.kegiatan); if (p) d.pptk = p.id; } },
         judulKlik: "Klik untuk rincian barang / jasa kontrak ini",
-        saringBaris: (r) => !r.kegiatan || App.kegBoleh(petaKeg[r.kegiatan]),
+        // akun bidang: kontrak bidangnya; akun Penyedia: hanya kontrak perusahaannya sendiri
+        saringBaris: (r) => (!r.kegiatan || App.kegBoleh(petaKeg[r.kegiatan])) && (PNY == null || r.penyedia === PNY),
         judul: "Kontrak & Pencairan", judulSatuan: "Kontrak", koleksi: "kontrak", kolom: KOLOM,
         tetap: { tahun: App.K.tahun },
         keterangan: "Satu baris = satu paket per termin. Klik baris untuk rincian barang/jasanya (bisa ditambah, diubah, atau diisi dari PDF SP). Isi Penyedia dan Penandatangan dulu supaya tinggal dipilih. Cetak dokumen SPJ (Kwitansi, BAST, dst.) menyusul di tahap berikutnya.",
@@ -64,6 +66,7 @@
         },
         urut: (a, b) => String(b.tglSp || "").localeCompare(String(a.tglSp || "")),
       });
+      if (PNY != null) { el.insertAdjacentHTML("afterbegin", App.pitaPenyedia()); return; }
       const kosong = [];
       if (!(await App.db.semua("penyedia")).length) kosong.push('<a href="#/spj-penyedia">Penyedia</a>');
       if (!(await App.db.semua("penandatangan")).length) kosong.push('<a href="#/spj-penandatangan">Penandatangan</a>');

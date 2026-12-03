@@ -15,7 +15,9 @@
   App.daftarModul({
     id: "spj-penyedia", judul: "Penyedia", ikon: "🏪", koleksi: ["penyedia"], kolom: KOLOM,
     async tampil(el) {
+      const PNY = App.penyediaSaya();   // akun Penyedia: hanya data perusahaannya sendiri
       await App.crud(el, {
+        saringBaris: PNY == null ? undefined : (r) => r.id === PNY,
         judul: "Penyedia", judulSatuan: "Penyedia", koleksi: "penyedia", kolom: KOLOM,
         keterangan: "Data penyedia. Cukup diisi sekali, lalu tinggal dipilih saat mengisi Kontrak.",
         urut: (a, b) => String(a.nama).localeCompare(b.nama, "id"),
@@ -24,6 +26,7 @@
           return true;
         },
       });
+      if (PNY != null) el.insertAdjacentHTML("afterbegin", App.pitaPenyedia());
     },
   });
 })();

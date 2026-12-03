@@ -187,9 +187,16 @@
     const b = App.daftarPeranDari((App.pengguna || {}).bidang).filter(Boolean).map(App.namaBidang);
     return b.length ? b : null;
   };
+  // Akun peran "Penyedia": hanya melihat data penyedianya sendiri (anggota.penyedia = id di menu Penyedia).
+  // null = bukan akun penyedia (lihat semua); "-" = akun penyedia yang belum dihubungkan (tidak melihat apa pun).
+  App.penyediaSaya = () => {
+    if (App.adalahAdmin() || !App.peranSaya().includes("Penyedia")) return null;
+    return (App.pengguna || {}).penyedia || "-";
+  };
   App.bidangBoleh = (bd) => { const s = App.bidangSaya(); return !s || s.includes(bd); };
   App.kegBoleh = (k) => !k || App.bidangBoleh(App.bidangSubKeg(k));
   App.pitaBidang = () => { const s = App.bidangSaya(); return s ? '<div class="pita pita-bidang">Menampilkan data bidang: <b>' + App.esc(s.join(", ")) + "</b></div>" : ""; };
+  App.pitaPenyedia = () => { const s = App.penyediaSaya(); return s == null ? "" : s === "-" ? '<div class="pita">Akun penyedia ini belum dihubungkan ke data penyedia. Minta Admin memilih penyedianya di menu Pengguna → Ubah.</div>' : '<div class="pita pita-bidang">Menampilkan data perusahaan Anda saja.</div>'; };
 
   // Pilihan sub-kegiatan tahun berjalan: selalu "kode + nama lengkap" seperti di DPA (form dan tabel)
   App.pilihSubKegiatan = async () =>
@@ -247,7 +254,8 @@
       dlg.innerHTML = '<form method="dialog"><div class="dialog-kepala">' + App.esc(judul) + '</div><div class="dialog-isi">' +
         isian.map((f) => {
           let inp;
-          if (f.tipe === "pilih") inp = '<select id="fd_' + f.id + '">' + f.pilihan.map((p) => '<option' + (p === f.nilai ? " selected" : "") + ">" + App.esc(p) + "</option>").join("") + "</select>";
+          // pilihan: ["A","B"] atau [{ nilai, label }]
+          if (f.tipe === "pilih") inp = '<select id="fd_' + f.id + '">' + f.pilihan.map((p) => { const v = typeof p === "object" ? p.nilai : p, l = typeof p === "object" ? p.label : p; return '<option value="' + App.esc(v) + '"' + (v === f.nilai ? " selected" : "") + ">" + App.esc(l) + "</option>"; }).join("") + "</select>";
           else if (f.tipe === "info") inp = '<div class="kecil">' + f.nilai + "</div>";
           else if (f.tipe === "centang") {
             // pilihan: ["A","B"] atau [{ nilai, ket }]; nilai awal: daftar yang tercentang
@@ -533,6 +541,7 @@
     return hasil.filter(Boolean);
   }
   // modul di dalam menu besar ("Barang") atau sub-kategori ("Persediaan", "KIB", "KIR")
+  // juga boleh langsung nama modul (mis. "spj-kontrak") untuk peran yang hanya boleh membuka menu tertentu (Penyedia)
   const idDiGrup = (judul) => {
     const hasil = [];
     (K.menu || []).forEach((g) => {
@@ -540,6 +549,7 @@
       if (g.judul === judul) hasil.push(...idDariMenu([g]));
       (g.sub || []).forEach((s) => { if (s.judul === judul) hasil.push(...(s.modul || [])); });
     });
+    if (!hasil.length && idDariMenu(K.menu || []).includes(judul)) hasil.push(judul);
     return hasil;
   };
   function hakPeran(peran, jenis) {
@@ -1084,6 +1094,12 @@
         App.daftarPeran().map((x) => "<option" + (x === p.peran ? " selected" : "") + ">" + App.esc(x) + "</option>").join("") + "</select></label>" +
         '<label>Coba sebagai bidang:<select data-aksi="bidang"><option value="">Semua bidang</option>' +
         (K.bidang || []).filter((x) => x !== "Lainnya").map((x) => '<option value="' + App.esc(x) + '"' + (x === bdCoba ? " selected" : "") + ">" + App.esc(x) + "</option>").join("") + "</select></label>";
+      if (p.peran === "Penyedia") {
+        let pny = [];
+        try { pny = JSON.parse(localStorage.getItem(awalan + "penyedia") || "[]"); } catch (x) {}
+        menu += '<label>Coba sebagai penyedia:<select data-aksi="penyedia"><option value="">— pilih —</option>' +
+          pny.map((x) => '<option value="' + App.esc(x.id) + '"' + (x.id === p.penyedia ? " selected" : "") + ">" + App.esc(x.nama) + "</option>").join("") + "</select></label>";
+      }
     }
     el.innerHTML =
       '<button type="button" class="akun-tombol" aria-haspopup="true" aria-expanded="false">' +
@@ -1114,6 +1130,8 @@
     if (sel) sel.onchange = () => { try { sessionStorage.setItem(awalan + "coba_peran", sel.value); } catch (x) {} location.reload(); };
     const selB = el.querySelector('select[data-aksi="bidang"]');
     if (selB) selB.onchange = () => { try { sessionStorage.setItem(awalan + "coba_bidang", selB.value); } catch (x) {} location.reload(); };
+    const selP = el.querySelector('select[data-aksi="penyedia"]');
+    if (selP) selP.onchange = () => { try { sessionStorage.setItem(awalan + "coba_penyedia", selP.value); } catch (x) {} location.reload(); };
   }
 
   /* ------------------------------------------------------------------
@@ -1144,7 +1162,9 @@
       if (!(K.peran || {})[peran]) peran = App.daftarPeran()[0] || "Admin";
       let bidangCoba = "";
       try { bidangCoba = sessionStorage.getItem(awalan + "coba_bidang") || ""; } catch (x) {}
-      App.pengguna = { nama: "Mode coba", nip: "", peran: peran, bidang: bidangCoba ? [bidangCoba] : [] };
+      let pnyCoba = "";
+      try { pnyCoba = sessionStorage.getItem(awalan + "coba_penyedia") || ""; } catch (x) {}
+      App.pengguna = { nama: "Mode coba", nip: "", peran: peran, bidang: bidangCoba ? [bidangCoba] : [], penyedia: pnyCoba };
     }
     if (!App.peranSaya().length) {
       document.getElementById("layar-login").hidden = false;

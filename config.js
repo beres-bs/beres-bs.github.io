@@ -33,6 +33,7 @@ window.KONFIG = {
         "spj-kontrak",
         "spj-penyedia",
         "spj-penandatangan",
+        "spj-pegawai",         // Daftar Pegawai (nama, NIP, pangkat/golongan, jabatan, bidang) — untuk SPT / SPPD
     ]},
 
     { judul: "Anggaran", ikon: "💰", modul: [
@@ -77,8 +78,8 @@ window.KONFIG = {
      - lihat : menu besar yang boleh dibuka & dicetak
      - tulis : menu besar yang boleh ditambah / diubah / dihapus
      - "semua" = semua menu (termasuk Pengguna dan Data & Cadangan)
-     Isi dengan judul menu besar ("SPJ", "Barang", "Lainnya")
-     atau judul sub-kategori ("Persediaan", "KIB", "KIR").
+     Isi dengan judul menu besar ("SPJ", "Barang", "Lainnya"),
+     judul sub-kategori ("Persediaan", "KIB", "KIR"), atau nama menu satuan ("spj-kontrak").
      Peran baru boleh ditambah. Setelah mengubah bagian ini, Admin cukup
      masuk (login) sekali agar aturan keamanan server ikut diperbarui.    */
   peran: {
@@ -90,6 +91,8 @@ window.KONFIG = {
     "Operator Aset (KIB & KIR)": { lihat: ["KIB", "KIR"],                tulis: ["KIB", "KIR"] },
     "Operator SPJ & Barang":     { lihat: ["SPJ", "Anggaran", "Barang"], tulis: ["SPJ", "Barang"] },
     "Pimpinan":                  { lihat: ["SPJ", "Anggaran", "Barang"], tulis: [] },
+    // Penyedia (pihak luar): hanya melihat kontrak & data perusahaannya SENDIRI (dipilih Admin di menu Pengguna)
+    "Penyedia":                  { lihat: ["spj-kontrak", "spj-penyedia"], tulis: [] },
   },
   // Menu yang HANYA boleh diubah Admin (peran lain tetap bisa melihat & memilihnya di Barang Masuk/Keluar)
   hanyaAdmin: ["barang", "cek-realisasi"],   // Master Barang Persediaan; unggah SPJ Fungsional / LRA
