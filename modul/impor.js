@@ -453,9 +453,10 @@
           if (m) { H.subKode = m[1]; H.subNama = m[2].trim(); }
         }
         // "Alokasi Tahun : RpX" = pagu sub-kegiatan (DPA Perubahan: pagu setelah perubahan)
-        const rAlo = rows.find((r) => r.it[0] && /^Alokasi Tahun$/i.test(r.it[0].t));
-        const vAlo = rAlo && rAlo.it.find((i) => /^Rp/i.test(i.t));
-        if (vAlo) H.alokasi = rupiah(vAlo.t);
+        // (format SIPD Penatausahaan menulis ": Rp71.800.000,00" menyatu dengan titik dua)
+        const rAlo = rows.find((r) => r.it[0] && /^Alokasi Tahun\s*:?$/i.test(r.it[0].t));
+        const mAlo = rAlo && rAlo.it.slice(1).map((i) => i.t).join(" ").match(/Rp\s*([\d.,]+)/i);
+        if (mAlo) H.alokasi = App.angka(mAlo[1]);
       }
       // tanggal pengesahan ("Manna, tanggal 02 Januari 2026") → H.tanggal "2026-01-02"
       if (!H.tanggal) {
@@ -1261,6 +1262,13 @@
     const ringkasRinci = (H) => ({ tanggal: H.tanggal || "", namaFile: H.namaFile || "", jumlah: H.alokasi,
       rekening: (H.rekening || []).map((r) => ({ kode: r.kode, nama: r.nama, kelompok: r.kelompok || "", jumlah: r.jumlah,
         item: (r.item || []).map((x) => ({ n: x.nama, j: x.jenis || "", v: x.volume, s: x.satuan || "", h: x.harga })) })) });
+    // pagu tidak terbaca tetapi rekening ada → pakai jumlah rekening; tanpa kode sub-kegiatan → dilaporkan, tidak diam-diam dilewati
+    const lewat = [];
+    daftarH.forEach((H) => {
+      if (H.subKode && H.alokasi == null && (H.rekening || []).length) H.alokasi = H.rekening.reduce((t, r) => t + (Number(r.jumlah) || 0), 0);
+      if (!H.subKode || H.alokasi == null) lewat.push(H.namaFile + (!H.subKode ? " (kode sub-kegiatan tidak terbaca)" : " (pagu tidak terbaca)"));
+    });
+    if (lewat.length) App.toast("⚠ Dilewati: " + lewat.join("; "), 10000);
     daftarH.filter((H) => H.subKode && H.alokasi != null).forEach((H) => {
       const x = (per[H.subKode] = per[H.subKode] || { kode: H.subKode, nama: H.subNama, rinci: {} });
       if (H.perubahan) { x.paguPerubahan = H.alokasi; x.rinci.perubahan = ringkasRinci(H); }
