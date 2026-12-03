@@ -193,6 +193,75 @@
     if (App.adalahAdmin() || !App.peranSaya().includes("Penyedia")) return null;
     return (App.pengguna || {}).penyedia || "-";
   };
+  /* ------------------------------------------------------------------
+     PERSIAPAN CETAK (otomatis sebelum setiap cetak, dikembalikan sesudahnya)
+     1) Tanda tangan tidak boleh tercetak sendirian di halaman baru: baris JUMLAH (2 baris terakhir tabel),
+        catatan, dan blok tanda tangan disatukan dalam satu bagian tabel yang tidak boleh terpotong —
+        bila tidak muat, semuanya pindah bersama ke halaman berikutnya (kepala tabel ikut terulang).
+     2) Kaki halaman: "Halaman X dari Y" (gaya.css @page) + nama dokumen/sub-kegiatan di kiri bila
+        yang dicetak satu lembar (data-label).
+     ------------------------------------------------------------------ */
+  let pulihCetak = [];
+  App.siapkanCetak = () => {
+    if (pulihCetak.length) return;
+    const terlihat = [...document.querySelectorAll(".lembar-cetak")].filter((s) => s.offsetParent !== null || getComputedStyle(s).display !== "none").filter((s) => !s.classList.contains("sembunyi-cetak"));
+    // kaki kiri: label lembar bila hanya satu lembar dicetak
+    const label = terlihat.length === 1 ? terlihat[0].dataset.label || "" : "";
+    const g = document.createElement("style");
+    g.id = "gaya-kaki-cetak";
+    g.textContent = label ? `@page { @bottom-left { content: "${label.replace(/["\\]/g, "")}"; font-size: 8pt; font-family: Arial, sans-serif; color: #444; } }` : "";
+    document.head.appendChild(g);
+    pulihCetak.push(() => g.remove());
+    terlihat.forEach((sec) => {
+      const ttd = sec.querySelector(":scope .ttd, :scope .ctk-ttd");
+      if (!ttd) return;
+      const tabel = [...sec.querySelectorAll("table.ctk-tabel")].filter((t) => t.compareDocumentPosition(ttd) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
+      if (!tabel || !tabel.tBodies.length) return;
+      // simpul antara tabel dan tanda tangan (catatan) yang sejajar dengan tanda tangan
+      const simpul = [];
+      if (tabel.parentNode === ttd.parentNode) { for (let n = tabel.nextSibling; n && n !== ttd; n = n.nextSibling) simpul.push(n); }
+      simpul.push(ttd);
+      const tb = tabel.tBodies[tabel.tBodies.length - 1];
+      // ikut dipindah bersama tanda tangan: baris jumlah di akhir + minimal 2 baris isi (bukan baris tebal/subtotal)
+      const semuaBaris = [...tb.rows], baris = [];
+      let isi = 0;
+      for (let i = semuaBaris.length - 1; i >= 0 && isi < 2 && baris.length < 8; i--) {
+        baris.unshift(semuaBaris[i]);
+        if (!semuaBaris[i].classList.contains("ctk-tebal")) isi++;
+      }
+      const nKol = Math.max(...[...tabel.rows].map((r) => [...r.cells].reduce((t, c) => t + (c.colSpan || 1), 0)));
+      const tanda = document.createComment("ttd");
+      ttd.parentNode.insertBefore(tanda, ttd);
+      const blok = document.createElement("tbody");
+      blok.className = "blok-akhir";
+      baris.forEach((r) => blok.appendChild(r));
+      const tr = blok.insertRow(), td = tr.insertCell();
+      td.colSpan = nKol;
+      td.className = "sel-ttd";
+      simpul.forEach((n) => td.appendChild(n));
+      tabel.appendChild(blok);
+      pulihCetak.push(() => {
+        baris.forEach((r) => tb.appendChild(r));
+        simpul.forEach((n) => tanda.parentNode.insertBefore(n, tanda));
+        tanda.remove();
+        blok.remove();
+      });
+    });
+  };
+  App.pulihkanCetak = () => { pulihCetak.reverse().forEach((f) => { try { f(); } catch (e) { console.warn(e); } }); pulihCetak = []; };
+  window.addEventListener("beforeprint", () => App.siapkanCetak());
+  window.addEventListener("afterprint", () => App.pulihkanCetak());
+  // Cetak tiap lembar (mis. tiap sub-kegiatan) sebagai cetakan terpisah → nomor halaman mulai 1 untuk tiap lembar
+  App.cetakPerLembar = (wadah) => {
+    const ls = [...(wadah || document).querySelectorAll(".lembar-cetak")];
+    if (ls.length <= 1) return window.print();
+    if (!confirm(`Cetak ${ls.length} lembar satu per satu?\n\nJendela cetak akan muncul ${ls.length} kali (satu per sub-kegiatan / lembar), sehingga nomor halaman tiap lembar dimulai dari 1 ("Halaman 1 dari …"). Untuk menyimpan PDF, pilih "Save as PDF" tiap kali.`)) return;
+    ls.forEach((s, i) => {
+      ls.forEach((x, j) => x.classList.toggle("sembunyi-cetak", j !== i));
+      window.print();
+    });
+    ls.forEach((x) => x.classList.remove("sembunyi-cetak"));
+  };
   App.bidangBoleh = (bd) => { const s = App.bidangSaya(); return !s || s.includes(bd); };
   App.kegBoleh = (k) => !k || App.bidangBoleh(App.bidangSubKeg(k));
   App.pitaBidang = () => { const s = App.bidangSaya(); return s ? '<div class="pita pita-bidang">Menampilkan data bidang: <b>' + App.esc(s.join(", ")) + "</b></div>" : ""; };

@@ -108,7 +108,7 @@
     const kol = (a, b) => `<tr><td>${App.esc(a)}</td><td>: ${App.esc(b || "-")}</td></tr>`;
     const pj = o.pejabat || {}, pptk = o.pptk || {};
     const ttd = (atas, jab, x) => `<div class="ttd-kol"><div>${atas}</div><div>${App.esc(jab)}</div><div class="ttd-ruang"></div><div class="ttd-nama">${App.esc(x.nama || "(..................................)")}</div><div>${App.esc(x.nip ? "NIP. " + x.nip : "")}</div></div>`;
-    const html = `<section class="lembar-cetak" data-nama="Kontrol ${App.esc(String(k.kode || "").slice(-14))}">
+    const html = `<section class="lembar-cetak" data-nama="Kontrol ${App.esc(String(k.kode || "").slice(-14))}" data-label="${App.esc("Kontrol DPA & Kontrak/SP · " + ((k.kode ? k.kode + " " : "") + (k.nama || "")) + " · s.d. " + BLN[m - 1] + " " + T)}">
       <div class="ctk-judul">KONTROL PERSEDIAAN TERHADAP DPA DAN KONTRAK / SURAT PESANAN<br>S.D. BULAN ${App.esc(BLN[m - 1].toUpperCase())} ${T}</div>
       <table class="ctk-info"><tbody>${kol("Sub Kegiatan", (k.kode ? k.kode + " " : "") + (k.nama || ""))}${kol("Dasar DPA", versi ? (versi === "perubahan" ? "DPA Perubahan" : "DPA Murni") + (RD[versi].tanggal ? " (disahkan " + RD[versi].tanggal + ")" : "") : "belum ada rincian DPA")}${kol("SPJ Fungsional", fung ? "s.d. " + BLN[fung.bulan - 1] + " " + T : "belum diunggah")}</tbody></table>
       ${peringatanUmum.length ? `<div class="pita tak-cetak">${peringatanUmum.map(App.esc).join("<br>")}</div>` : ""}
