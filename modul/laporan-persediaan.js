@@ -22,13 +22,15 @@ App.daftarModul({
     const PNY = await App.db.semua("penyedia").catch(() => []);
     const petaTtd = Object.fromEntries(ttdSemua.map((p) => [p.id, p]));
     const T = D.tahun, BLN = App.BULAN, n = P.n, rek = K.rekeningKelompok || {};
-    const adaKeluar = D.keluar.length > 0;
     const st = { jenis: "tw", bulan: App.bulanIni(), tw: Math.ceil(App.bulanIni() / 3), smt: App.bulanIni() > 6 ? 2 : 1,
-      cakupan: "sub", sub: "_semua", kendali: "", habisPakai: !adaKeluar, kosong: false, bidang: null };
+      cakupan: "sub", sub: "_semua", kendali: "", habisPakai: false, sembunyiHabis: true, bidang: null };
     try { Object.assign(st, JSON.parse(sessionStorage.getItem("laporan_persediaan") || "{}")); } catch (e) {}
     st.bidang = P.bidangSah(st.bidang == null ? "" : st.bidang);   // rincian & rekap seluruh OPD hanya untuk Admin
     // Operator: cukup cetak per sub-kegiatan per bulan (sub-kegiatan & bulan mengikuti layar Barang Masuk / Keluar)
     const ADMIN = App.adalahAdmin();
+    // Pemakaian SELALU dari Barang Keluar untuk operator (pilihan "habis pakai" hanya untuk Admin, mis. rekap OPD
+    // yang tidak mencatat Barang Keluar)
+    if (!ADMIN) st.habisPakai = false;
     if (!ADMIN) {
       st.jenis = "bulan"; st.cakupan = "sub";
       try { const tx = JSON.parse(sessionStorage.getItem("transaksi_sub") || "{}"); if (tx.sub && !sessionStorage.getItem("laporan_persediaan")) { st.sub = tx.sub; st.bulan = Number(tx.bulan) || st.bulan; } } catch (e) {}
@@ -104,7 +106,9 @@ App.daftarModul({
           milik[0].kendali = { v: t.v, dibeli, sisa: t.v - dibeli, h: t.h };
         });
       }
-      if (!st.kosong) rows = rows.filter((r) => r.awal || r.beli || r.pakai || r.sisa || r.kendali || r.target);
+      // "Sembunyikan barang yang sudah habis": barang tanpa saldo & tanpa mutasi pada periode ini (habis di periode sebelumnya)
+      // tidak ditampilkan; barang DPA / kontrak sub-kegiatan (belum dibeli) tetap tampil
+      if (st.sembunyiHabis !== false) rows = rows.filter((r) => r.awal || r.beli || r.pakai || r.sisa || r.kendali || r.target);
       const urut = P.urutKelompok();
       const grup = {};
       rows.forEach((r) => (grup[r.barang.kelompok || "-"] = grup[r.barang.kelompok || "-"] || []).push(r));
@@ -170,6 +174,8 @@ App.daftarModul({
             ${kendali ? "<th>15</th><th>16</th><th>17=15−16</th><th>18=5×17</th><th>19</th>" : ""}</tr>
         </thead><tbody>${tb}</tbody></table>
         ${subId && semua.length && !semua.some((r) => r.awal || r.beli || r.pakai || r.sisa) && !nihilBln.length ? `<div class="pita tak-cetak">⚠ Barang Masuk / Keluar sub-kegiatan ini belum diinput untuk periode ini — barang dari DPA / kontrak ditampilkan dengan nilai 0. Input di menu <a href="#/persediaan-sub">Persediaan per Sub-Kegiatan</a> (tab Barang Masuk / Barang Keluar), atau nyatakan Nihil.</div>` : ""}
+        ${subId && !st.habisPakai && semua.some((r) => r.beli) && !D.keluar.some((k) => k.kegiatan === subId && Number(k.bulan) >= p.dari && Number(k.bulan) <= p.sampai)
+          ? `<div class="pita tak-cetak">ℹ Barang Keluar (pemakaian) periode ini belum diisi, jadi saldo akhir masih sama dengan stok. Bila barang sudah dipakai, isi di <a href="#/persediaan-sub">Persediaan per Sub-Kegiatan</a> → tab 📤 Barang Keluar (tombol “⇄ Sama dengan Barang Masuk” atau “⇄ Habiskan stok”).</div>` : ""}
         ${nihilBln.length ? `<div class="ctk-catatan"><b>Keterangan NIHIL:</b> tidak ada barang masuk dan barang keluar pada bulan ${nihilBln.map((x) => BLN[x - 1]).join(", ")} ${T}.</div>` : ""}
         <div class="ctk-catatan">Harga satuan = harga perolehan termasuk PPN. Masuk dicatat menurut tanggal barang diterima (BAST). ${kendali ? `Kolom 15–19 adalah pengendalian ${kN} (bukan bagian laporan persediaan): volume ${kN} yang berlaku per ${p.tglAkhir}${kendali === "kontrak" ? " (kontrak/adendum bertanggal sesudahnya belum dihitung)" : " (DPA Perubahan dipakai setelah tanggal pengesahannya)"}; "dibeli s.d. periode" = pembelian Januari s.d. akhir periode; kolom 19 = No. &amp; tanggal BAST pembelian periode ini.` : ""}</div>
         ${kaki(p, pptk)}</section>`;
@@ -234,7 +240,7 @@ App.daftarModul({
       let tb = "", no = 0, tot = 0;
       grup.forEach((g) => {
         tb += `<tr class="ctk-tebal"><td></td><td colspan="12">${App.esc(rek[g.kelompok] ? rek[g.kelompok] + "  " : "")}${App.esc(g.kelompok)}</td></tr>`;
-        g.rows.filter((r) => r.sisa || st.kosong).forEach((r) => {
+        g.rows.filter((r) => r.sisa || st.sembunyiHabis === false).forEach((r) => {
           tot += r.sisa * r.harga;
           tb += `<tr><td class="tengah">${++no}</td><td class="kecil">${App.esc(r.barang.kode || "")}</td><td>${App.esc(r.barang.nama)}</td><td>${App.esc(r.barang.satuan || "")}</td><td class="angka">${n(r.harga)}</td>
             <td class="angka">${n(r.sisa)}</td><td class="angka">${n(r.sisa * r.harga)}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
@@ -331,14 +337,14 @@ App.daftarModul({
           <span class="kecil">Pengendalian = semua barang DPA / kontrak + sisa volume + No. &amp; tanggal BAST.</span>
         </div>
         <div class="baris-alat">
-          <label class="centang-ringan"><input type="checkbox" class="c-habis"${st.habisPakai ? " checked" : ""}> Pemakaian = saldo + pembelian (habis pakai, tanpa Barang Keluar)</label>
-          <label class="centang-ringan"><input type="checkbox" class="c-kosong"${st.kosong ? " checked" : ""}> Tampilkan juga barang tanpa mutasi</label>
+          <label class="centang-ringan" title="Barang yang saldonya sudah 0 sebelum periode ini dan tidak ada pembelian / pemakaian pada periode ini"><input type="checkbox" class="c-sembunyi"${st.sembunyiHabis !== false ? " checked" : ""}> Sembunyikan barang yang sudah habis</label>
+          ${ADMIN ? `<label class="centang-ringan" title="Khusus Admin: untuk rekap bila Barang Keluar tidak dicatat"><input type="checkbox" class="c-habis"${st.habisPakai ? " checked" : ""}> Abaikan Barang Keluar — anggap semua barang habis dipakai di bulan dibeli (khusus Admin)</label>` : ""}
         </div>
         <div class="baris-alat">
           <button class="tombol utama" data-cetak>🖨 Cetak</button>
           <button class="tombol" data-pdf>⤓ PDF</button>
           <button class="tombol" data-excel>⤓ Excel</button>
-          <span class="kecil">${adaKeluar ? "Pemakaian diambil dari Barang Keluar." : "Barang Keluar belum diisi — sementara pemakaian dianggap sama dengan saldo + pembelian (sisa 0). Isi Barang Keluar agar saldo terbawa ke bulan berikutnya."}</span>
+          <span class="kecil">Pemakaian = Barang Keluar yang diinput; saldo akhir = saldo awal + pembelian − pemakaian (terbawa ke bulan berikutnya).</span>
         </div>
       </div>
       <div class="wadah-cetak"></div>`;
@@ -351,8 +357,8 @@ App.daftarModul({
     ikat(".c-bidang", "bidang", (x) => x.value);
     ikat(".c-sub", "sub", (x) => x.value);
     el.querySelectorAll("[data-kendali]").forEach((b) => (b.onclick = () => { st.kendali = b.dataset.kendali; gambar(); }));
-    ikat(".c-habis", "habisPakai", (x) => x.checked);
-    ikat(".c-kosong", "kosong", (x) => x.checked);
+    if (ADMIN) ikat(".c-habis", "habisPakai", (x) => x.checked);
+    ikat(".c-sembunyi", "sembunyiHabis", (x) => x.checked);
     // beberapa lembar (mis. semua sub-kegiatan) → dicetak satu per satu agar nomor halaman tiap sub-kegiatan mulai dari 1
     el.querySelector("[data-cetak]").onclick = () => App.cetakPerLembar(el.querySelector(".wadah-cetak"));
     // unduh langsung, tampilan sama dengan cetakan (tiap sub-kegiatan: halaman PDF sendiri / sheet Excel sendiri)

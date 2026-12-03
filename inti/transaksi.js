@@ -139,7 +139,7 @@
             ${MASUK ? (A.adaKontrak ? '<button class="tombol" type="button" data-kontrak>⤓ Input dari data kontrak</button>' : "") + (calonDpa.length ? `<button class="tombol" type="button" data-dpa>⤓ Input dari DPA${A.adaKontrak ? " (Benda Pos)" : ""}</button>` : "")
               : '<button class="tombol" type="button" data-sama>⇄ Sama dengan Barang Masuk</button><button class="tombol" type="button" data-habis title="Keluarkan seluruh stok (saldo awal bulan + masuk)">⇄ Habiskan stok</button>'}
             <button class="tombol" type="button" data-excel-up>⤒ Upload Excel${MASUK ? " BAST" : ""}</button><input type="file" accept=".xlsx,.xls" hidden data-file-x>
-            <a href="#" class="kecil" data-format>unduh format Excel</a>
+            <button class="tombol" type="button" data-format title="Format Excel berisi daftar barang sub-kegiatan ini — isi lalu unggah kembali">⤓ Format Excel</button>
             ${!nih ? `<button class="tombol" type="button" data-nihil>∅ Nihil bulan ${App.esc(BLN[m - 1])}</button>` : ""}
           </div>` : '<div class="pita">Peran Anda hanya melihat.</div>'}
           <div class="tabel-bungkus"><table class="edit-item tabel-trx"><thead><tr><th style="width:34px">No</th><th>Barang</th>${MASUK ? '<th style="width:130px">Jenis</th>' : ""}<th style="width:70px">Satuan</th><th class="angka" style="width:90px">Jumlah</th><th class="angka" style="width:120px">Harga satuan (Rp)<div class="kecil">+PPN</div></th><th class="angka" style="width:120px">Nilai (Rp)</th><th style="width:170px">${MASUK ? "SP / nota" : "Keterangan"}</th><th>Peringatan</th><th style="width:34px"></th></tr></thead>
@@ -178,7 +178,7 @@
       on("[data-simpan]", (e) => simpan(e.target));
       on("[data-nihil]", () => nyatakanNihil());
       on("[data-batal-nihil]", async () => { try { await App.db.hapus("nihil", nih.id); NIHIL = NIHIL.filter((x) => x.id !== nih.id); gambar(); } catch (x) { App.toast("Gagal: " + x.message, 6000); } });
-      on("[data-format]", (e) => { e.preventDefault(); unduhFormat(); });
+      on("[data-format]", (e) => { e.preventDefault(); unduhFormat().catch((x) => App.toast("Gagal membuat format Excel: " + x.message, 6000)); });
       const fx = wadah.querySelector("[data-file-x]");
       on("[data-excel-up]", () => fx.click());
       if (fx) fx.onchange = async () => { const f = fx.files[0]; fx.value = ""; if (f) { bacaIsian(); await unggahExcel(f); } };
@@ -278,6 +278,8 @@
         const r = (c.id && BARIS.find((x) => x.id === c.id)) || (ganti && BARIS.find((x) => x.barang === c.barang && r2(x.harga) === r2(c.harga)));
         if (r) Object.assign(r, { barang: c.barang, jumlah: c.jumlah, harga: c.harga || r.harga, ket: c.ket || r.ket });
         else BARIS.push({ id: c.id, asli: c.id ? D.masuk.find((x) => x.id === c.id) : undefined, barang: c.barang, jumlah: c.jumlah, harga: c.harga, ket: c.ket || "", jenisM: "Pembelian" });
+        // No. & tanggal BAST dari Excel → BAST rekening barang itu (bila belum diisi)
+        if (MASUK && c.noBast) { const kel = (D.petaBarang[c.barang] || {}).kelompok || ""; if (!BAST[kel] || !BAST[kel].no) BAST[kel] = { no: c.noBast, tgl: c.tglBast || "" }; }
         n++;
       });
       if (n) App.toast(`${n} barang masuk ke daftar — periksa lalu 💾 Simpan.`, 6000);
@@ -336,12 +338,65 @@
     }
 
     /* ---------- Excel ---------- */
+    /* Format Excel rapi untuk diisi lalu diunggah kembali (⤒ Upload Excel):
+       Masuk : barang yang boleh dibeli sub-kegiatan ini (barang kontrak; bila belum berkontrak barang DPA; Benda Pos dari DPA),
+               dikelompokkan per rekening, kolom No. & Tanggal BAST/BASTHP.
+       Keluar: barang yang ada stoknya bulan ini (harga = harga saat masuk). */
     async function unduhFormat() {
-      const A = acuan();
-      const baris = [["No", "Nama Barang", "Satuan", "Jumlah", "Harga Satuan", "Keterangan / No. BAST"]]
-        .concat(D.barang.filter((b) => A.peta[b.id]).map((b, i) => [i + 1, b.nama, b.satuan || "", "", r2((A.peta[b.id].kontrak || A.peta[b.id].dpa).h), ""]));
-      await App.keExcel(`Format ${MASUK ? "Barang Masuk (BAST)" : "Barang Keluar"} ${A.k.kode || ""}.xlsx`, [{ nama: MASUK ? "Barang Masuk" : "Barang Keluar", baris, lebar: [5, 50, 10, 10, 15, 30] }]);
+      const A = acuan(), m = Number(st.bulan), urut = P.urutKelompok();
+      let daftar;
+      if (MASUK) daftar = D.barang.filter((b) => A.peta[b.id] && A.peta[b.id].tampil).map((b) => ({ b, h: r2((A.peta[b.id].kontrak || A.peta[b.id].dpa).h) }));
+      else daftar = Object.entries(stok()).filter(([, v]) => v > 0).map(([k, v]) => { const [bid, h] = k.split("|"); return { b: D.petaBarang[bid] || { nama: bid }, h: Number(h), stok: v }; });
+      const posisi = (k) => { const i = urut.indexOf(k || ""); return i < 0 ? 99 : i; };
+      daftar.sort((x, y) => posisi(x.b.kelompok) - posisi(y.b.kelompok) || String(x.b.nama).localeCompare(y.b.nama, "id"));
+      await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js");
+      const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet(MASUK ? "Barang Masuk" : "Barang Keluar", { pageSetup: { paperSize: 14, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+      const kolom = MASUK ? ["No", "Kode Rekening", "Rekening", "Nama Barang", "Satuan", "Jumlah", "Harga Satuan (Rp, termasuk PPN)", "No. BAST / BASTHP", "Tanggal BAST (tgl-bln-thn)", "Keterangan (SP / nota)"]
+        : ["No", "Kode Rekening", "Rekening", "Nama Barang", "Satuan", "Stok", "Jumlah Keluar", "Harga Satuan (Rp)", "Keterangan"];
+      const lebar = MASUK ? [5, 22, 26, 46, 9, 10, 16, 24, 14, 26] : [5, 22, 26, 46, 9, 9, 12, 16, 30];
+      ws.columns = lebar.map((w) => ({ width: w }));
+      const n = kolom.length, garis = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
+      const judul = (r, t, opsi) => { ws.mergeCells(r, 1, r, n); const c = ws.getCell(r, 1); c.value = t; c.font = Object.assign({ name: "Arial", size: 10 }, opsi || {}); c.alignment = { wrapText: true, vertical: "top" }; };
+      judul(1, (MASUK ? "FORMAT BARANG MASUK (PEMBELIAN) — sesuai BAST / BASTHP" : "FORMAT BARANG KELUAR (PEMAKAIAN)"), { bold: true, size: 12 });
+      judul(2, "Sub Kegiatan : " + ((A.k.kode ? A.k.kode + " " : "") + (A.k.nama || "")) + "     ·     Bulan : " + BLN[m - 1] + " " + T, { bold: true });
+      judul(3, MASUK ? "Petunjuk: isi kolom Jumlah sesuai BAST (harga boleh diubah bila berbeda, termasuk PPN). No. & Tanggal BAST boleh diisi per baris — satu BAST boleh untuk beberapa rekening. Baris yang Jumlah-nya kosong tidak diambil. Jangan ubah judul kolom (baris 5), lalu unggah lewat tombol ⤒ Upload Excel BAST."
+        : "Petunjuk: isi kolom Jumlah Keluar (tidak boleh melebihi Stok). Baris yang Jumlah Keluar-nya kosong tidak diambil. Jangan ubah judul kolom (baris 5), lalu unggah lewat tombol ⤒ Upload Excel.", { italic: true, size: 9 });
+      ws.getRow(3).height = 30;
+      const hr = ws.getRow(5);
+      kolom.forEach((t, i) => { const c = hr.getCell(i + 1); c.value = t; c.font = { name: "Arial", size: 10, bold: true }; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8E8E8" } }; c.border = garis; });
+      hr.height = 30;
+      const rekKel = K.rekeningKelompok || {};
+      daftar.forEach((x, i) => {
+        const nilai = MASUK ? [i + 1, rekKel[x.b.kelompok] || "", x.b.kelompok || "", x.b.nama, x.b.satuan || "", null, x.h, "", "", ""] : [i + 1, rekKel[x.b.kelompok] || "", x.b.kelompok || "", x.b.nama, x.b.satuan || "", x.stok, null, x.h, ""];
+        const row = ws.getRow(6 + i);
+        nilai.forEach((v, j) => {
+          const c = row.getCell(j + 1); c.value = v; c.border = garis; c.font = { name: "Arial", size: 10 };
+          const isian = MASUK ? [5, 6, 7, 8, 9].includes(j) : [6, 8].includes(j);
+          if (isian) c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF8DC" } };   // kolom yang diisi
+          if (typeof v === "number" || (MASUK ? [5, 6] : [5, 6, 7]).includes(j)) { c.numFmt = j === (MASUK ? 6 : 7) ? "#,##0.##" : "#,##0.##"; c.alignment = { horizontal: "right" }; }
+          if (MASUK && j === 8) c.numFmt = "dd-mm-yyyy";
+        });
+      });
+      if (!daftar.length) judul(6, MASUK ? "(Sub-kegiatan ini belum punya barang kontrak / DPA — tulis sendiri nama barangnya di kolom Nama Barang.)" : "(Tidak ada stok bulan ini.)", { italic: true });
+      ws.views = [{ state: "frozen", ySplit: 5 }];
+      ws.pageSetup.printTitlesRow = "5:5";
+      const buf = await wb.xlsx.writeBuffer();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      a.download = `Format ${MASUK ? "Barang Masuk (BAST)" : "Barang Keluar"} ${A.k.kode || ""} ${BLN[m - 1]} ${T}.xlsx`;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
     }
+    // angka dari sel Excel: angka asli dipakai apa adanya; teks "1.250,5" dibaca format Indonesia
+    const angkaSel = (v) => (typeof v === "number" ? v : App.angka(String(v || "").replace(/^Rp\.?\s*/i, "")));
+    // tanggal dari sel Excel (tanggal asli / "05-03-2026" / "05/03/2026" / "2026-03-05") → "2026-03-05"
+    const tanggalSel = (v) => {
+      if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
+      if (typeof v === "number" && v > 20000) { const d = new Date(Math.round((v - 25569) * 86400000)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`; }
+      const s = String(v || "").trim();
+      let x = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (x) return `${x[1]}-${x[2].padStart(2, "0")}-${x[3].padStart(2, "0")}`;
+      x = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/); if (x) return `${x[3]}-${x[2].padStart(2, "0")}-${x[1].padStart(2, "0")}`;
+      return "";
+    };
     async function unggahExcel(f) {
       await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
@@ -349,15 +404,18 @@
       const hIdx = rows.findIndex((r) => r.some((c) => /nama|barang|uraian/i.test(String(c))) && r.some((c) => /jumlah|volume|qty|banyak/i.test(String(c))));
       if (hIdx < 0) return App.toast("Kolom Nama Barang & Jumlah tidak ditemukan. Gunakan “unduh format Excel”.", 7000);
       const H = rows[hIdx].map((c) => String(c));
-      const col = (re) => H.findIndex((c) => re.test(c));
-      const cN = col(/nama|barang|uraian/i), cJ = col(/jumlah|volume|qty|banyak/i), cH = col(/harga/i), cK = col(/ket|bast|nota/i);
+      const col = (re, bukan) => H.findIndex((c) => re.test(c) && !(bukan && bukan.test(c)));
+      const cN = col(/nama barang|^nama|uraian/i) >= 0 ? col(/nama barang|^nama|uraian/i) : col(/barang/i, /kode/i);
+      const cJ = MASUK ? col(/jumlah|volume|qty|banyak/i) : (col(/jumlah keluar|keluar/i) >= 0 ? col(/jumlah keluar|keluar/i) : col(/jumlah|volume|qty|banyak/i));
+      const cH = col(/harga/i), cB = col(/no\.?\s*bast|nomor bast|bast/i, /tanggal|tgl/i), cT = col(/tanggal|tgl/i), cK = col(/ket|nota/i, /bast/i);
       const calon = [];
       rows.slice(hIdx + 1).forEach((r) => {
-        const nama = String(r[cN] || "").trim(), jml = App.angka(r[cJ]);
+        const nama = String(r[cN] || "").trim(), jml = angkaSel(r[cJ]);
         if (!nama || !jml || /^(jumlah|total)/i.test(nama)) return;
         const hit = cariBarang(nama), b = hit && hit.b;
-        calon.push({ teks: nama, info: b && !hit.pasti ? "dikenali sebagai “" + b.nama + "” — periksa" : "", barang: b ? b.id : "", jumlah: jml,
-          harga: cH >= 0 && App.angka(r[cH]) ? App.angka(r[cH]) : b ? hargaAcuan(b.id) : "", ket: cK >= 0 && r[cK] ? String(r[cK]) : f.name, centang: !!b });
+        const noBast = MASUK && cB >= 0 ? String(r[cB] || "").trim() : "", tglBast = MASUK && cT >= 0 ? tanggalSel(r[cT]) : "";
+        calon.push({ teks: nama, info: [b && !hit.pasti ? "dikenali sebagai “" + b.nama + "” — periksa" : "", noBast ? "BAST " + noBast + (tglBast ? " (" + tglBast.split("-").reverse().join("-") + ")" : "") : ""].filter(Boolean).join(" · "),
+          barang: b ? b.id : "", jumlah: jml, harga: cH >= 0 && angkaSel(r[cH]) ? angkaSel(r[cH]) : b ? hargaAcuan(b.id) : "", ket: cK >= 0 && r[cK] ? String(r[cK]) : "", centang: !!b, noBast, tglBast });
       });
       if (!calon.length) return App.toast("Tidak ada baris barang ber-jumlah di " + f.name + ".", 6000);
       const pilih = await pilihCalon("⤒ Barang dari " + f.name, MASUK ? "Bila kolom harga kosong dipakai harga kontrak / DPA. Harga harus termasuk PPN." : "Bila kolom harga kosong dipakai harga stok.", calon);
