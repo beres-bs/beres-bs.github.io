@@ -286,7 +286,10 @@ tr.dibuang td:last-child { opacity: 1; text-decoration: none; }
 .ctk-ttd { font-size: 12px; }
 .ctk-ttd .ttd-ruang { height: 58px; }
 
-/* ---------- Cetak ---------- */
+/* ---------- Cetak ----------
+   SEMUA cetakan memakai kertas F4 (215 × 330 mm), bawaan mendatar. Menu laporan boleh menetapkan
+   @page sendiri (tetap F4); dokumen surat (SPT, SPJ) nanti F4 tegak: size: 215mm 330mm. */
+@page { size: 330mm 215mm; margin: 8mm 10mm; }
 @media print {
   .samping, .atas, .baris-alat, .tombol, .pita, td.aksi, th.aksi { display: none !important; }
   body { background: #fff; }

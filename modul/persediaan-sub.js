@@ -15,7 +15,24 @@ App.daftarModul({
     const st = { sub: "", bulan: App.bulanIni(), tab: "masuk" };
     try { Object.assign(st, JSON.parse(sessionStorage.getItem("transaksi_sub") || "{}"), JSON.parse(sessionStorage.getItem("persediaan_sub_tab") || "{}")); } catch (e) {}
     if (!pilihSub.some((x) => x.nilai === st.sub)) st.sub = (pilihSub[0] || {}).nilai || "";
-    const TAB = [["masuk", "📥 Barang Masuk (Pembelian)"], ["keluar", "📤 Barang Keluar (Pemakaian)"], ["laporan", "🖨 Cetak Laporan"]];
+    const TAB = [["masuk", "📥 Barang Masuk (Pembelian)"], ["keluar", "📤 Barang Keluar (Pemakaian)"], ["laporan", "🖨 Cetak Laporan"], ["kontrol", "📊 Kontrol DPA & Kontrak/SP"]];
+    // tab Kontrol: DPA vs Kontrak/SP vs Pembelian (BAST) vs SPJ Fungsional, per rekening & per barang (s.d. bulan terpilih)
+    async function tabKontrol(wadah) {
+      await App.muatSkrip("inti/persediaan.js");
+      await App.muatSkrip("inti/kontrol.js");
+      const P = App.Persediaan;
+      const [D, realisasi, penyedia, pj, ttd] = await Promise.all([P.muat(), App.db.semua("realisasi").catch(() => []), App.db.semua("penyedia").catch(() => []), P.pejabat(), App.db.semua("penandatangan").catch(() => [])]);
+      const pptk = App.pptkDari(st.sub, { penandatangan: ttd, kegiatan: D.kegiatan, kontrak: D.kontrak }) || {};
+      const H = App.htmlKontrolPersediaan(D, { sub: st.sub, bulan: st.bulan, realisasi: realisasi.filter((r) => r.tahun == T), penyedia, pejabat: pj, pptk });
+      wadah.innerHTML = `<style>@page { size: 330mm 215mm; margin: 8mm 8mm; }</style>
+        <div class="kartu tak-cetak"><div class="baris-alat"><button class="tombol utama" type="button" data-cetak-k>🖨 Cetak (F4)</button><button class="tombol" type="button" data-excel-k>⤓ Excel</button>
+          <span class="kecil">Kontrol s.d. bulan terpilih: pagu DPA per rekening, barang DPA vs kontrak / SP, pembelian (BAST), dan SPJ Fungsional. ⚠ = perlu dicek.</span></div></div>
+        <div class="wadah-cetak">${H.html}</div>`;
+      document.getElementById("kop-cetak").innerHTML = "";
+      wadah.querySelector("[data-cetak-k]").onclick = () => window.print();
+      const k = D.petaKeg[st.sub] || {};
+      wadah.querySelector("[data-excel-k]").onclick = () => App.keExcel(`Kontrol DPA Kontrak ${k.kode || ""} s.d. ${App.BULAN[st.bulan - 1]} ${T}.xlsx`, [{ nama: "Kontrol", baris: H.excel, lebar: [22, 40, 10, 12, 14, 16, 12, 16, 16, 26, 12, 16, 28, 12, 16, 36] }]).catch((e) => App.toast("Gagal: " + e.message, 5000));
+    }
 
     el.innerHTML = `
       <h1>Persediaan per Sub-Kegiatan</h1>
@@ -37,7 +54,8 @@ App.daftarModul({
       if (!st.sub) { wadah.innerHTML = '<div class="pita">Belum ada sub-kegiatan TA ' + T + '. Admin perlu mengunggah Rekap Belanja DPA di Pusat Upload.</div>'; return; }
       wadah.innerHTML = '<p class="kecil">Memuat…</p>';
       try {
-        if (st.tab === "laporan") {
+        if (st.tab === "kontrol") await tabKontrol(wadah);
+        else if (st.tab === "laporan") {
           App._laporanTertanam = { sub: st.sub, bulan: st.bulan };
           await App.modul["laporan-persediaan"].tampil(wadah);
         } else {
