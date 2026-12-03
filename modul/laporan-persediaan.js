@@ -305,29 +305,6 @@ App.daftarModul({
       el.querySelectorAll("[data-kendali]").forEach((b) => b.classList.toggle("utama", b.dataset.kendali === (st.kendali || "")));
     }
 
-    async function keExcel() {
-      await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
-      const wb = XLSX.utils.book_new(), dipakai = {};
-      el.querySelectorAll(".lembar-cetak").forEach((s) => {
-        const aoa = s.querySelector(".ctk-judul").innerText.split("\n").map((x) => [x]);
-        const info = [...s.querySelectorAll(".ctk-info tr")].map((tr) => [...tr.children].map((td) => td.innerText));
-        const ws = XLSX.utils.aoa_to_sheet(aoa.concat([[]], info, [[]]));
-        // isi lembar berurutan: judul bagian (A./B.) lalu tabelnya
-        [...s.children].forEach((c) => {
-          if (c.tagName === "P") XLSX.utils.sheet_add_aoa(ws, [[], [c.innerText]], { origin: -1 });
-          else if (c.classList.contains("ctk-tabel")) XLSX.utils.sheet_add_dom(ws, c, { origin: -1, raw: true });
-        });
-        const ttd = [...s.querySelectorAll(".ttd-kol")].map((k) => k.innerText.split("\n").filter(Boolean));
-        XLSX.utils.sheet_add_aoa(ws, [[], [(s.querySelector(".ctk-catatan") || {}).innerText || ""], [], ...[0, 1, 2, 3, 4].map((i) => ["", (ttd[0] || [])[i] || "", "", "", "", "", (ttd[1] || [])[i] || "", "", "", "", "", (ttd[2] || [])[i] || ""])], { origin: -1 });
-        ws["!cols"] = [{ wch: 5 }, { wch: 14 }, { wch: 44 }, { wch: 9 }].concat(Array(14).fill({ wch: 13 }));
-        let nama = s.dataset.nama.replace(/[\\/?*[\]:]/g, "").slice(0, 28) || "Lembar";
-        dipakai[nama] = (dipakai[nama] || 0) + 1; if (dipakai[nama] > 1) nama += " " + dipakai[nama];
-        XLSX.utils.book_append_sheet(wb, ws, nama);
-      });
-      const p = periode();
-      XLSX.writeFile(wb, "Laporan Persediaan " + p.judul.replace(/[^\w .-]/g, "") + ".xlsx");
-    }
-
     const opsi = (arr, v) => arr.map(([a, b]) => `<option value="${a}"${String(a) === String(v) ? " selected" : ""}>${b}</option>`).join("");
     const sembunyi = TERTANAM ? " hidden" : "";
     el.innerHTML = `
@@ -359,7 +336,8 @@ App.daftarModul({
         </div>
         <div class="baris-alat">
           <button class="tombol utama" data-cetak>🖨 Cetak</button>
-          <button class="tombol" data-excel>⤓ Ekspor Excel</button>
+          <button class="tombol" data-pdf>⤓ PDF</button>
+          <button class="tombol" data-excel>⤓ Excel</button>
           <span class="kecil">${adaKeluar ? "Pemakaian diambil dari Barang Keluar." : "Barang Keluar belum diisi — sementara pemakaian dianggap sama dengan saldo + pembelian (sisa 0). Isi Barang Keluar agar saldo terbawa ke bulan berikutnya."}</span>
         </div>
       </div>
@@ -377,8 +355,10 @@ App.daftarModul({
     ikat(".c-kosong", "kosong", (x) => x.checked);
     // beberapa lembar (mis. semua sub-kegiatan) → dicetak satu per satu agar nomor halaman tiap sub-kegiatan mulai dari 1
     el.querySelector("[data-cetak]").onclick = () => App.cetakPerLembar(el.querySelector(".wadah-cetak"));
-    el.querySelector("[data-excel]").onclick = () => keExcel().catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
-    if (st.sub !== "_semua" && st.sub !== "_tanpa" && !D.petaKeg[st.sub]) st.sub = "_semua";
+    // unduh langsung, tampilan sama dengan cetakan (tiap sub-kegiatan: halaman PDF sendiri / sheet Excel sendiri)
+    const namaUnduh = () => { const p = periode(); return (st.cakupan === "kontrol" ? "Kontrol DPA Kontrak " : "Laporan Persediaan ") + (st.sub !== "_semua" && D.petaKeg[st.sub] ? D.petaKeg[st.sub].kode + " " : "") + p.judul.replace(/[^\w .-]/g, ""); };
+    el.querySelector("[data-pdf]").onclick = () => App.unduh("pdf", el.querySelector(".wadah-cetak"), namaUnduh());
+    el.querySelector("[data-excel]").onclick = () => App.unduh("excel", el.querySelector(".wadah-cetak"), namaUnduh());    if (st.sub !== "_semua" && st.sub !== "_tanpa" && !D.petaKeg[st.sub]) st.sub = "_semua";
     gambar();
   },
 });

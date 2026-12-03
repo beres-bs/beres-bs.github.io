@@ -128,20 +128,6 @@ App.daftarModul({
       document.getElementById("kop-cetak").innerHTML = "";
     }
 
-    async function keExcel() {
-      await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
-      const s = el.querySelector(".lembar-cetak");
-      const ws = XLSX.utils.aoa_to_sheet(s.querySelector(".ctk-judul").innerText.split("\n").map((x) => [x]));
-      [...s.children].forEach((c) => {
-        if (c.tagName === "P") XLSX.utils.sheet_add_aoa(ws, [[], [c.innerText]], { origin: -1 });
-        else if (c.classList.contains("ctk-tabel")) XLSX.utils.sheet_add_dom(ws, c, { origin: -1, raw: true });
-      });
-      ws["!cols"] = [{ wch: 55 }].concat(Array(8).fill({ wch: 16 }));
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Kesesuaian");
-      XLSX.writeFile(wb, "Cek Kesesuaian SPJ " + BLN[st.bulan - 1] + " " + T + ".xlsx");
-    }
-
     el.innerHTML = `
       <style>@page { size: 330mm 215mm; margin: 8mm 10mm; } .baris-merah td { background: #fdecea; }</style>
       <h1>Cek Kesesuaian SPJ</h1>
@@ -151,12 +137,13 @@ App.daftarModul({
         <label>Bulan <select class="c-bulan">${App.pilihanBulan().map((b) => `<option value="${b.nilai}"${b.nilai == st.bulan ? " selected" : ""}>${b.label}${R.some((x) => x.jenis === "fungsional" && Number(x.bulan) === b.nilai) ? " ✓" : ""}</option>`).join("")}</select></label>
         ${admin ? '<a class="tombol utama" href="#/impor" style="text-decoration:none">⤒ Upload SPJ Fungsional / LRA di Pusat Upload</a>' : ""}
         <button class="tombol" data-cetak>🖨 Cetak</button>
-        <button class="tombol" data-excel>⤓ Excel</button>
+        <button class="tombol" type="button" data-pdf>⤓ PDF</button><button class="tombol" data-excel>⤓ Excel</button>
       </div></div>
       <div class="wadah-cetak"></div>`;
     el.querySelector(".c-bulan").onchange = (e) => { st.bulan = Number(e.target.value); gambar(); };
     el.querySelector("[data-cetak]").onclick = () => window.print();
-    el.querySelector("[data-excel]").onclick = () => keExcel().catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
+    el.querySelector("[data-pdf]").onclick = () => App.unduh("pdf", el.querySelector(".wadah-cetak"));
+    el.querySelector("[data-excel]").onclick = () => App.unduh("excel", el.querySelector(".wadah-cetak"));   // seperti cetakan
     gambar();
   },
 });

@@ -173,17 +173,6 @@ App.daftarModul({
       }
     }
 
-    // ---------- Ekspor Excel ----------
-    async function ekspor() {
-      const r = pilih === BELUM ? { nama: "Belum ditempatkan", kode: "-" } : petaRuang()[pilih];
-      const isi = barang.filter((b) => ruangDari(b) === pilih).map(barisKIR);
-      const baris = [["KARTU INVENTARIS RUANGAN (KIR)"], ["PROVINSI", kop.provinsi || ""], ["KABUPATEN", kop.kabupaten || ""], ["OPD", kop.opd || K.instansi || ""],
-        ["RUANGAN", r.nama, "", "", "", "", "", "NO. KODE RUANGAN", r.kode || ""], [],
-        ["No", "Nama Barang", "Merk/Model", "No. Seri Pabrik", "Ukuran", "Bahan", "Tahun", "Kode Barang", "Register", "Jumlah", "Harga (Rp)", "B", "KB", "RB", "Keterangan"]];
-      isi.forEach((x, i) => baris.push([i + 1, x.nama, x.merk, x.seri, x.ukuran, x.bahan, x.tahun, x.kode, x.register, x.jumlah, x.harga, x.k === "B" ? 1 : "", x.k === "KB" ? 1 : "", x.k === "RB" ? 1 : "", x.ket]));
-      await App.keExcel("KIR " + r.nama + ".xlsx", [{ nama: "KIR", baris: baris, lebar: [5, 30, 18, 16, 10, 10, 8, 18, 8, 8, 14, 5, 5, 5, 30] }]);
-    }
-
     // ---------- Kerangka halaman ----------
     function gambar() {
       const sel = el.querySelector(".pilih-ruang");
@@ -204,7 +193,8 @@ App.daftarModul({
         <select class="pilih-ruang"></select>
         <label class="hanya-kir kecil">Tanggal TTD <input type="date" class="tgl-ttd" value="${tanggal}"></label>
         <button class="tombol hanya-kir" data-cetak>🖨 Cetak KIR</button>
-        <button class="tombol hanya-kir" data-excel>⤓ Ekspor Excel</button>
+        <button class="tombol hanya-kir" data-pdf>⤓ PDF</button>
+        <button class="tombol hanya-kir" data-excel>⤓ Excel</button>
         <a class="tombol" href="#/ruangan" style="text-decoration:none">🚪 Daftar Ruangan</a>
       </div>
       <div class="wadah"></div>`;
@@ -215,8 +205,10 @@ App.daftarModul({
     };
     el.querySelector(".tgl-ttd").onchange = (e) => { tanggal = e.target.value || tanggal; gambar(); };
     el.querySelector("[data-cetak]").onclick = () => window.print();
-    el.querySelector("[data-excel]").onclick = () => ekspor().catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
-    el.querySelector(".wadah").onclick = (e) => {
+    // unduh langsung seperti cetakan
+    const namaKir = () => "KIR " + ((pilih === BELUM ? { nama: "Belum ditempatkan" } : petaRuang()[pilih]) || {}).nama;
+    el.querySelector("[data-pdf]").onclick = () => App.unduh("pdf", el.querySelector(".wadah"), namaKir());
+    el.querySelector("[data-excel]").onclick = () => App.unduh("excel", el.querySelector(".wadah"), namaKir());    el.querySelector(".wadah").onclick = (e) => {
       const buka = e.target.getAttribute("data-buka");
       const ub = e.target.getAttribute("data-ubah");
       if (buka) { pilih = buka; try { sessionStorage.setItem("kir_ruangan", pilih); } catch (x) {} gambar(); window.scrollTo(0, 0); }

@@ -248,6 +248,19 @@
       });
     });
   };
+  // unduh langsung seperti cetakan: jenis "pdf" | "excel" (inti/unduh.js dimuat saat dibutuhkan)
+  App.unduh = async (jenis, wadah, nama) => {
+    try {
+      // nama file bawaan: judul lembar pertama (+ tahun anggaran)
+      if (!nama) {
+        const l = (wadah || document).querySelector(".lembar-cetak, .dokumen-kir") || wadah;
+        const j = l && l.querySelector ? l.querySelector(".ctk-judul, .kir-judul") : null;
+        nama = ((l && l.dataset && l.dataset.label) || (j ? j.innerText.replace(/\s*\n\s*/g, " ") : (App.modul[App.modulSekarang] || {}).judul || "Cetak")).slice(0, 120) + " TA " + K.tahun;
+      }
+      await App.muatSkrip("inti/unduh.js");
+      await (jenis === "pdf" ? App.unduhPdf(wadah, nama) : App.unduhExcelCetak(wadah, nama));
+    } catch (e) { console.error(e); App.toast("Gagal mengunduh " + (jenis === "pdf" ? "PDF" : "Excel") + ": " + e.message, 7000); }
+  };
   App.pulihkanCetak = () => { pulihCetak.reverse().forEach((f) => { try { f(); } catch (e) { console.warn(e); } }); pulihCetak = []; };
   window.addEventListener("beforeprint", () => App.siapkanCetak());
   window.addEventListener("afterprint", () => App.pulihkanCetak());

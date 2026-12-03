@@ -295,62 +295,6 @@ App.daftarModul({
       catch (e) { App.toast("Gagal menghapus: " + e.message, 7000); }
     }
 
-    async function keExcel() {
-      const m = Number(st.bulan), lembar = [];
-      if (m) {
-        const f = cari("fungsional", m), l = cari("lra", m), s = cari("lrasd", m);
-        if (f && f.baris) {
-          const baris = [["Kode rekening", "Uraian", "Jumlah anggaran", "LS Gaji s.d. bulan lalu", "LS Gaji bulan ini", "LS Gaji s.d. bulan ini", "LS B&J s.d. bulan lalu", "LS B&J bulan ini", "LS B&J s.d. bulan ini",
-            "UP/GU/TU s.d. bulan lalu", "UP/GU/TU bulan ini", "UP/GU/TU s.d. bulan ini", "Jumlah SPJ s.d. bulan ini", "Sisa pagu anggaran"]];
-          let bolehIni = !TERBATAS;
-          f.baris.forEach((b) => {
-            const j = jenisBaris(b.k);
-            if (j === "sub") bolehIni = bolehSub(b.k);
-            else if (j !== "akun") bolehIni = !TERBATAS;
-            if (!bolehIni) return;
-            baris.push([b.k, b.n || (j === "sub" ? namaSub(b.k) : namaRek(b.k))].concat(b.v));
-          });
-          lembar.push({ nama: "Fungsional " + BLN[m - 1], baris, lebar: [24, 50].concat(new Array(12).fill(15)) });
-        } else if (f && f.subs) {
-          const baris = [["Kode", "Sub-kegiatan / Rekening", "Anggaran", "Realisasi " + BLN[m - 1], "Realisasi s.d. " + BLN[m - 1], "Sisa"]];
-          Object.entries(f.subs).filter(([k]) => bolehSub(k)).sort((a, b) => a[0].localeCompare(b[0], "id", { numeric: true })).forEach(([kode, x]) => {
-            baris.push([kode, x.n || namaSub(kode), x.pagu, x.bulan, x.sd, (x.pagu || 0) - (x.sd || 0)]);
-            Object.entries(x.rek || {}).forEach(([kr, y]) => baris.push(["   " + kr, y.n || namaRek(kr), y.pagu, y.bulan, y.sd, (y.pagu || 0) - (y.sd || 0)]));
-          });
-          lembar.push({ nama: "Fungsional " + BLN[m - 1], baris, lebar: [24, 60, 16, 16, 16, 16] });
-        }
-        [["LRA " + BLN[m - 1], l], ["LRA sd " + BLN[m - 1], s]].forEach(([nm, d]) => {
-          if (d && d.akun) lembar.push({ nama: nm, baris: [["Kode akun", "Nama akun", "Alokasi", "Realisasi"]].concat(d.akun.map((a) => [a.k, a.n || namaRek(a.k), a.pagu, a.real])), lebar: [24, 60, 16, 16] });
-        });
-        const K = !TERBATAS && kontrolData(m);
-        if (K) lembar.push({ nama: "Kontrol " + BLN[m - 1], baris: [["Kode akun", "Nama", "LRA bulan", "Fungsional bulan", "Selisih", "LRA s.d.", "Fungsional s.d.", "Selisih", "Status"]]
-          .concat(K.baris.map((a) => [a.k, a.n || namaRek(a.k), K.l ? a.lb || 0 : "", a.fb, a.sb == null ? "" : a.sb, K.s ? a.ls || 0 : "", a.fs, a.ss == null ? "" : a.ss, a.ok ? "cocok" : "BEDA"])), lebar: [24, 50, 16, 16, 14, 16, 16, 14, 8] });
-      } else {
-        const F = BLN.map((b, i) => cari("fungsional", i + 1)), mA = terakhir("fungsional");
-        if (mA) {
-          const fA = F[mA - 1];
-          const baris = [["Kode", "Sub-kegiatan / Rekening", "Anggaran"].concat(BLN, ["s.d. " + BLN[mA - 1], "Sisa"])];
-          [...new Set(F.filter(Boolean).flatMap((f) => Object.keys(f.subs || {})))].filter(bolehSub).sort((a, b) => a.localeCompare(b, "id", { numeric: true })).forEach((kode) => {
-            const xa = ((fA && fA.subs) || {})[kode] || {};
-            baris.push([kode, xa.n || namaSub(kode), xa.pagu || 0].concat(F.map((f) => (f && f.subs && f.subs[kode] ? f.subs[kode].bulan || 0 : "")), [xa.sd || 0, (xa.pagu || 0) - (xa.sd || 0)]));
-            [...new Set(F.filter(Boolean).flatMap((f) => Object.keys(((f.subs || {})[kode] || {}).rek || {})))].sort().forEach((r) => {
-              const ya = (xa.rek || {})[r] || {};
-              baris.push(["   " + r, ya.n || namaRek(r), ya.pagu || 0].concat(F.map((f) => { const y = f && f.subs && f.subs[kode] && (f.subs[kode].rek || {})[r]; return y ? y.bulan || 0 : ""; }), [ya.sd || 0, (ya.pagu || 0) - (ya.sd || 0)]));
-            });
-          });
-          lembar.push({ nama: "Fungsional per bulan", baris, lebar: [24, 50, 16].concat(new Array(14).fill(14)) });
-        }
-        const L = BLN.map((b, i) => cari("lra", i + 1));
-        if (L.some(Boolean)) {
-          const peta = {};
-          L.forEach((d, i) => ((d && d.akun) || []).forEach((a) => { const x = (peta[a.k] = peta[a.k] || { k: a.k, n: a.n, pagu: a.pagu, b: [] }); x.b[i] = a.real; }));
-          lembar.push({ nama: "LRA per bulan", baris: [["Kode akun", "Nama akun", "Alokasi"].concat(BLN)].concat(Object.values(peta).sort((a, b) => a.k.localeCompare(b.k, "id", { numeric: true })).map((a) => [a.k, a.n || namaRek(a.k), a.pagu].concat(BLN.map((b, i) => (L[i] ? a.b[i] || 0 : ""))))), lebar: [24, 50, 16].concat(new Array(12).fill(14)) });
-        }
-      }
-      if (!lembar.length) return App.toast("Belum ada data untuk diekspor.", 4000);
-      await App.keExcel(`Realisasi ${m ? BLN[m - 1] : "Jan-Des"} ${T}.xlsx`, lembar);
-    }
-
     el.innerHTML = `
       <style>@page { size: 330mm 215mm; margin: 6mm 8mm; } .tabel-ringkas th, .tabel-ringkas td { padding: 4px 6px; } .tabel-ringkas th.bulan-aktif { background: var(--utama-lembut); } .tabel-ringkas th a { text-decoration: none; }
         .tabel-lengkap { font-size: 11px; } .tabel-lengkap th, .tabel-lengkap td { padding: 3px 4px; } @media print { .tabel-lengkap { font-size: 7.5px; } .tabel-lengkap th, .tabel-lengkap td { padding: 1px 2px; } }</style>
@@ -365,7 +309,7 @@ App.daftarModul({
           <button class="tombol" type="button" data-tampil="lra">Per akun OPD (LRA)</button>
           ${TERBATAS ? "" : '<button class="tombol" type="button" data-tampil="kontrol">Kontrol LRA = Fungsional</button>'}
           <button class="tombol" type="button" data-cetak>🖨 Cetak</button>
-          <button class="tombol" type="button" data-excel>⤓ Excel</button>
+          <button class="tombol" type="button" data-pdf>⤓ PDF</button><button class="tombol" type="button" data-excel>⤓ Excel</button>
         </div>
         ${ADMIN ? `<div class="baris-alat">
           <button class="tombol utama" type="button" data-upload>⤒ Upload</button><input type="file" accept=".xlsx,.xls,.pdf" multiple hidden class="file-real">
@@ -378,7 +322,8 @@ App.daftarModul({
     el.querySelector(".c-bulan").onchange = (e) => { st.bulan = Number(e.target.value); gambar(); };
     el.querySelectorAll("[data-tampil]").forEach((b) => (b.onclick = () => { st.tampil = b.dataset.tampil; gambar(); }));
     el.querySelector("[data-cetak]").onclick = () => window.print();
-    el.querySelector("[data-excel]").onclick = () => keExcel().catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
+    el.querySelector("[data-pdf]").onclick = () => App.unduh("pdf", el.querySelector(".wadah-real"));
+    el.querySelector("[data-excel]").onclick = () => App.unduh("excel", el.querySelector(".wadah-real"));   // seperti cetakan
     if (ADMIN) {
       const fi = el.querySelector(".file-real");
       el.querySelector("[data-upload]").onclick = () => fi.click();

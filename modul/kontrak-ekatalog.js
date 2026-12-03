@@ -232,20 +232,6 @@ App.daftarModul({
       document.getElementById("kop-cetak").innerHTML = "";
     }
 
-    async function keExcel() {
-      await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
-      const s = el.querySelector(".lembar-cetak");
-      const ws = XLSX.utils.aoa_to_sheet(s.querySelector(".ctk-judul").innerText.split("\n").map((x) => [x]).concat([[]],
-        [...s.querySelectorAll(".ctk-info tr")].map((tr) => [...tr.children].map((td) => td.innerText)), [[]]));
-      const tabel = s.querySelector(".ctk-tabel").cloneNode(true);
-      tabel.querySelectorAll(".aksi").forEach((x) => x.remove());   // kolom tombol Ubah/Hapus tidak ikut ke Excel
-      XLSX.utils.sheet_add_dom(ws, tabel, { origin: -1, raw: true });
-      ws["!cols"] = [{ wch: 5 }, { wch: 55 }].concat(Array(8).fill({ wch: 18 }));
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, s.dataset.nama.slice(0, 31));
-      XLSX.writeFile(wb, "Kontrak e-Katalog TA " + T + ".xlsx");
-    }
-
     el.innerHTML = `
       <style>@page { size: 330mm 215mm; margin: 8mm 10mm; }</style>
       <h1>Kontrak e-Katalog</h1>
@@ -257,7 +243,7 @@ App.daftarModul({
         <label class="centang-ringan"><input type="checkbox" class="s-semua"${st.semuaSub ? " checked" : ""}> Tampilkan semua sub-kegiatan</label>
         <button class="tombol" data-kembali hidden>← Kembali ke rekap</button>
         <button class="tombol" data-cetak>🖨 Cetak</button>
-        <button class="tombol" data-excel>⤓ Ekspor Excel</button>
+        <button class="tombol" type="button" data-pdf>⤓ PDF</button><button class="tombol" data-excel>⤓ Excel</button>
         <span class="kecil">${ekat.length} SP e-Katalog · TA ${T}</span>
       </div></div>
       <div class="wadah-cetak"></div>`;
@@ -275,7 +261,8 @@ App.daftarModul({
     el.querySelector(".s-semua").onchange = (e) => { st.semuaSub = e.target.checked; gambar(); };
     el.querySelector("[data-kembali]").onclick = () => { st.pilih = ""; gambar(); };
     el.querySelector("[data-cetak]").onclick = () => window.print();
-    el.querySelector("[data-excel]").onclick = () => keExcel().catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
+    el.querySelector("[data-pdf]").onclick = () => App.unduh("pdf", el.querySelector(".wadah-cetak"));
+    el.querySelector("[data-excel]").onclick = () => App.unduh("excel", el.querySelector(".wadah-cetak"));   // seperti cetakan
     el.querySelector(".wadah-cetak").onclick = async (e) => {
       if (e.target.closest("select")) return;   // pilihan sub-kegiatan SP tanpa sub-kegiatan
       if (e.target.closest("[data-simpan-keg]")) {

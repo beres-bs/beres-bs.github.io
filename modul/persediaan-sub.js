@@ -25,13 +25,15 @@ App.daftarModul({
       const pptk = App.pptkDari(st.sub, { penandatangan: ttd, kegiatan: D.kegiatan, kontrak: D.kontrak }) || {};
       const H = App.htmlKontrolPersediaan(D, { sub: st.sub, bulan: st.bulan, realisasi: realisasi.filter((r) => r.tahun == T), penyedia, pejabat: pj, pptk });
       wadah.innerHTML = `<style>@page { size: 330mm 215mm; margin: 8mm 8mm; }</style>
-        <div class="kartu tak-cetak"><div class="baris-alat"><button class="tombol utama" type="button" data-cetak-k>🖨 Cetak (F4)</button><button class="tombol" type="button" data-excel-k>⤓ Excel</button>
+        <div class="kartu tak-cetak"><div class="baris-alat"><button class="tombol utama" type="button" data-cetak-k>🖨 Cetak (F4)</button><button class="tombol" type="button" data-pdf-k>⤓ PDF</button><button class="tombol" type="button" data-excel-k>⤓ Excel</button>
           <span class="kecil">Kontrol s.d. bulan terpilih: pagu DPA per rekening, barang DPA vs kontrak / SP, pembelian (BAST), dan SPJ Fungsional. ⚠ = perlu dicek.</span></div></div>
         <div class="wadah-cetak">${H.html}</div>`;
       document.getElementById("kop-cetak").innerHTML = "";
       wadah.querySelector("[data-cetak-k]").onclick = () => window.print();
       const k = D.petaKeg[st.sub] || {};
-      wadah.querySelector("[data-excel-k]").onclick = () => App.keExcel(`Kontrol DPA Kontrak ${k.kode || ""} s.d. ${App.BULAN[st.bulan - 1]} ${T}.xlsx`, [{ nama: "Kontrol", baris: H.excel, lebar: [22, 40, 10, 12, 14, 16, 12, 16, 16, 26, 12, 16, 28, 12, 16, 36] }]).catch((e) => App.toast("Gagal: " + e.message, 5000));
+      const nama = `Kontrol DPA Kontrak ${k.kode || ""} s.d. ${App.BULAN[st.bulan - 1]} ${T}`;
+      wadah.querySelector("[data-pdf-k]").onclick = () => App.unduh("pdf", wadah.querySelector(".wadah-cetak"), nama);
+      wadah.querySelector("[data-excel-k]").onclick = () => App.unduh("excel", wadah.querySelector(".wadah-cetak"), nama);
     }
 
     el.innerHTML = `

@@ -100,25 +100,6 @@ App.daftarModul({
       document.getElementById("kop-cetak").innerHTML = "";
     }
 
-    async function keExcel() {
-      await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
-      const wb = XLSX.utils.book_new();
-      el.querySelectorAll(".lembar-cetak").forEach((s) => {
-        const judul = [...s.querySelector(".ctk-judul").innerText.split("\n")].map((x) => [x]);
-        const info = [...s.querySelectorAll(".ctk-info tr")].map((tr) => [...tr.children].map((td) => td.innerText));
-        const ws = XLSX.utils.aoa_to_sheet(judul.concat([[]], info, [[]]));
-        const tb = s.querySelector(".ctk-tabel").cloneNode(true);
-        tb.querySelectorAll(".kol-sumber").forEach((x) => x.remove());   // kolom sumber sub-kegiatan hanya di layar
-        XLSX.utils.sheet_add_dom(ws, tb, { origin: -1, raw: true });
-        const ttd = [...s.querySelectorAll(".ttd-kol")].map((k) => k.innerText.split("\n").filter(Boolean));
-        XLSX.utils.sheet_add_aoa(ws, [[], ["*) Bagi OPD yang memiliki UPTD"], ["**) Diisi disesuaikan jenis komponen barang dengan pembelian oleh Perangkat Daerah"], [],
-          ...[0, 1, 2, 3, 4].map((i) => ["", (ttd[0] || [])[i] || "", "", "", "", "", "", "", (ttd[2] || [])[i] || ""])], { origin: -1 });
-        ws["!cols"] = [{ wch: 5 }, { wch: 46 }].concat(Array(11).fill({ wch: 14 }));
-        XLSX.utils.book_append_sheet(wb, ws, s.dataset.nama.slice(0, 31));
-      });
-      XLSX.writeFile(wb, "Persediaan " + (st.semua ? "Jan-Des" : App.BULAN[st.bulan - 1]) + " " + D.tahun + (st.bidang !== "" ? " - " + P.labelBidang(st.bidang).replace(/[\\/:*?"<>|]/g, " ").slice(0, 60) : "") + ".xlsx");
-    }
-
     el.innerHTML = `
       <style>@page { size: 330mm 215mm; margin: 5mm 10mm 6mm; }
         @media print { .cetak-rr .ctk-judul { font-size: 12.5px; line-height: 1.3; margin: 0 0 4px; } .cetak-rr .ctk-info { margin-bottom: 4px; } .cetak-rr .ctk-info td { font-size: 11px; padding: 0 10px 0 0; } .cetak-rr .ctk-catatan { margin: 4px 0 6px; font-size: 10px; } .cetak-rr .ctk-ttd .ttd-ruang { height: 50px; } }</style>
@@ -138,7 +119,7 @@ App.daftarModul({
         </div>
         <div class="baris-alat">
           <button class="tombol utama" data-cetak>🖨 Cetak</button>
-          <button class="tombol" data-excel>⤓ Ekspor Excel</button>
+          <button class="tombol" type="button" data-pdf>⤓ PDF</button><button class="tombol" data-excel>⤓ Excel</button>
           <span class="kecil">${adaKeluar ? "Barang Keluar sudah diisi — matikan pilihan “habis pakai” bila pemakaian ingin diambil dari Barang Keluar." : "Barang Keluar belum diisi: pemakaian dianggap sama dengan pembelian."}</span>
         </div>
       </div>
@@ -152,7 +133,8 @@ App.daftarModul({
     ikat(".c-habis", "habisPakai", (x) => x.checked);
     ikat(".c-semuabarang", "semuaBarang", (x) => x.checked);
     el.querySelector("[data-cetak]").onclick = () => window.print();
-    el.querySelector("[data-excel]").onclick = () => keExcel().catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
+    el.querySelector("[data-pdf]").onclick = () => App.unduh("pdf", el.querySelector(".wadah-cetak"));
+    el.querySelector("[data-excel]").onclick = () => App.unduh("excel", el.querySelector(".wadah-cetak"));   // seperti cetakan
     gambar();
   },
 });
