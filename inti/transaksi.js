@@ -351,33 +351,72 @@
       daftar.sort((x, y) => posisi(x.b.kelompok) - posisi(y.b.kelompok) || String(x.b.nama).localeCompare(y.b.nama, "id"));
       await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js");
       const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet(MASUK ? "Barang Masuk" : "Barang Keluar", { pageSetup: { paperSize: 14, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
-      const kolom = MASUK ? ["No", "Kode Rekening", "Rekening", "Nama Barang", "Satuan", "Jumlah", "Harga Satuan (Rp, termasuk PPN)", "No. BAST / BASTHP", "Tanggal BAST (tgl-bln-thn)", "Keterangan (SP / nota)"]
-        : ["No", "Kode Rekening", "Rekening", "Nama Barang", "Satuan", "Stok", "Jumlah Keluar", "Harga Satuan (Rp)", "Keterangan"];
-      const lebar = MASUK ? [5, 22, 26, 46, 9, 10, 16, 24, 14, 26] : [5, 22, 26, 46, 9, 9, 12, 16, 30];
+      // kolom (huruf Excel): Masuk  A No · B Kode Rek · C Rekening · D Nama · E Satuan · F Volume · G Harga · H Jumlah (=F×G) · I No. BAST · J Tgl BAST · K Ket
+      //                      Keluar A No · B Kode Rek · C Rekening · D Nama · E Satuan · F Stok · G Volume Keluar · H Harga · I Jumlah (=G×H) · J Ket
+      const kolom = MASUK ? ["No", "Kode Rekening", "Rekening", "Nama Barang", "Satuan", "Volume", "Harga Satuan (Rp, termasuk PPN)", "Jumlah (Rp)", "No. BAST / BASTHP", "Tanggal BAST (tgl-bln-thn)", "Keterangan (SP / nota)"]
+        : ["No", "Kode Rekening", "Rekening", "Nama Barang", "Satuan", "Stok", "Volume Keluar", "Harga Satuan (Rp)", "Jumlah (Rp)", "Keterangan"];
+      const lebar = MASUK ? [5, 21, 24, 44, 9, 11, 20, 22, 22, 14, 24] : [5, 21, 24, 44, 9, 11, 12, 20, 22, 26];
+      const kVol = MASUK ? "F" : "G", kHarga = MASUK ? "G" : "H", kJml = MASUK ? "H" : "I";
+      const iVol = MASUK ? 6 : 7, iHarga = MASUK ? 7 : 8, iJml = MASUK ? 8 : 9;   // nomor kolom (1 = A)
+      // format akuntansi (rupiah) dan angka akuntansi tanpa simbol
+      const AKUN_RP = '_-"Rp"* #,##0.00_-;-"Rp"* #,##0.00_-;_-"Rp"* "-"??_-;_-@_-';
+      const AKUN_VOL = '_-* #,##0.00_-;-* #,##0.00_-;_-* "-"??_-;_-@_-';   // 2 desimal: volume 20,5 tidak tampil dibulatkan
       ws.columns = lebar.map((w) => ({ width: w }));
       const n = kolom.length, garis = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
       const judul = (r, t, opsi) => { ws.mergeCells(r, 1, r, n); const c = ws.getCell(r, 1); c.value = t; c.font = Object.assign({ name: "Arial", size: 10 }, opsi || {}); c.alignment = { wrapText: true, vertical: "top" }; };
       judul(1, (MASUK ? "FORMAT BARANG MASUK (PEMBELIAN) — sesuai BAST / BASTHP" : "FORMAT BARANG KELUAR (PEMAKAIAN)"), { bold: true, size: 12 });
       judul(2, "Sub Kegiatan : " + ((A.k.kode ? A.k.kode + " " : "") + (A.k.nama || "")) + "     ·     Bulan : " + BLN[m - 1] + " " + T, { bold: true });
-      judul(3, MASUK ? "Petunjuk: isi kolom Jumlah sesuai BAST (harga boleh diubah bila berbeda, termasuk PPN). No. & Tanggal BAST boleh diisi per baris — satu BAST boleh untuk beberapa rekening. Baris yang Jumlah-nya kosong tidak diambil. Jangan ubah judul kolom (baris 5), lalu unggah lewat tombol ⤒ Upload Excel BAST."
-        : "Petunjuk: isi kolom Jumlah Keluar (tidak boleh melebihi Stok). Baris yang Jumlah Keluar-nya kosong tidak diambil. Jangan ubah judul kolom (baris 5), lalu unggah lewat tombol ⤒ Upload Excel.", { italic: true, size: 9 });
-      ws.getRow(3).height = 30;
+      judul(3, MASUK ? "Petunjuk: isi kolom Volume sesuai BAST (harga boleh diubah bila berbeda, termasuk PPN). Kolom Jumlah, Jumlah per rekening dan Jumlah keseluruhan terhitung otomatis (rumus). No. & Tanggal BAST boleh diisi per baris — satu BAST boleh untuk beberapa rekening. Baris yang Volume-nya kosong tidak diambil. Jangan ubah judul kolom (baris 5), lalu unggah lewat tombol ⤒ Upload Excel BAST."
+        : "Petunjuk: isi kolom Volume Keluar (tidak boleh melebihi Stok). Kolom Jumlah dan total terhitung otomatis (rumus). Baris yang Volume Keluar-nya kosong tidak diambil. Jangan ubah judul kolom (baris 5), lalu unggah lewat tombol ⤒ Upload Excel.", { italic: true, size: 9 });
+      ws.getRow(3).height = 32;
       const hr = ws.getRow(5);
       kolom.forEach((t, i) => { const c = hr.getCell(i + 1); c.value = t; c.font = { name: "Arial", size: 10, bold: true }; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8E8E8" } }; c.border = garis; });
-      hr.height = 30;
+      hr.height = 32;
       const rekKel = K.rekeningKelompok || {};
-      daftar.forEach((x, i) => {
-        const nilai = MASUK ? [i + 1, rekKel[x.b.kelompok] || "", x.b.kelompok || "", x.b.nama, x.b.satuan || "", null, x.h, "", "", ""] : [i + 1, rekKel[x.b.kelompok] || "", x.b.kelompok || "", x.b.nama, x.b.satuan || "", x.stok, null, x.h, ""];
-        const row = ws.getRow(6 + i);
-        nilai.forEach((v, j) => {
-          const c = row.getCell(j + 1); c.value = v; c.border = garis; c.font = { name: "Arial", size: 10 };
-          const isian = MASUK ? [5, 6, 7, 8, 9].includes(j) : [6, 8].includes(j);
-          if (isian) c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF8DC" } };   // kolom yang diisi
-          if (typeof v === "number" || (MASUK ? [5, 6] : [5, 6, 7]).includes(j)) { c.numFmt = j === (MASUK ? 6 : 7) ? "#,##0.##" : "#,##0.##"; c.alignment = { horizontal: "right" }; }
-          if (MASUK && j === 8) c.numFmt = "dd-mm-yyyy";
+      const KUNING = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF8DC" } }, ABU = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
+      // baris barang, dikelompokkan per rekening + baris "Jumlah <rekening>" (rumus SUM) + "JUMLAH KESELURUHAN"
+      let r = 6, no = 0;
+      const selSub = [];
+      const grupList = [];
+      daftar.forEach((x) => { const g = grupList[grupList.length - 1]; if (g && g.kel === (x.b.kelompok || "")) g.isi.push(x); else grupList.push({ kel: x.b.kelompok || "", isi: [x] }); });
+      grupList.forEach((g) => {
+        const awal = r;
+        g.isi.forEach((x) => {
+          no++;
+          const nilai = MASUK ? [no, rekKel[x.b.kelompok] || "", x.b.kelompok || "", x.b.nama, x.b.satuan || "", null, x.h, null, "", null, ""]
+            : [no, rekKel[x.b.kelompok] || "", x.b.kelompok || "", x.b.nama, x.b.satuan || "", x.stok, null, x.h, null, ""];
+          const row = ws.getRow(r);
+          nilai.forEach((v, j) => {
+            const c = row.getCell(j + 1), kol = j + 1;
+            c.value = kol === iJml ? { formula: `IFERROR(${kVol}${r}*${kHarga}${r},0)` } : v;
+            c.border = garis; c.font = { name: "Arial", size: 10 };
+            if (MASUK ? [6, 7, 9, 10, 11].includes(kol) : [7, 8, 10].includes(kol)) c.fill = KUNING;   // kolom yang diisi
+            if (kol === iVol || (!MASUK && kol === 6)) c.numFmt = AKUN_VOL;
+            if (kol === iHarga || kol === iJml) c.numFmt = AKUN_RP;
+            if (MASUK && kol === 10) { c.numFmt = "dd-mm-yyyy"; c.alignment = { horizontal: "center" }; }
+          });
+          r++;
         });
+        // jumlah per rekening belanja
+        const row = ws.getRow(r);
+        ws.mergeCells(r, 2, r, iJml - 1);
+        row.getCell(2).value = "Jumlah " + (rekKel[g.kel] ? rekKel[g.kel] + " " : "") + (g.kel || "(tanpa rekening)");
+        row.getCell(iJml).value = { formula: `SUM(${kJml}${awal}:${kJml}${r - 1})` };
+        for (let k = 1; k <= n; k++) { const c = row.getCell(k); c.border = garis; c.fill = ABU; c.font = { name: "Arial", size: 10, bold: true }; }
+        row.getCell(iJml).numFmt = AKUN_RP;
+        selSub.push(kJml + r);
+        r++;
       });
-      if (!daftar.length) judul(6, MASUK ? "(Sub-kegiatan ini belum punya barang kontrak / DPA — tulis sendiri nama barangnya di kolom Nama Barang.)" : "(Tidak ada stok bulan ini.)", { italic: true });
+      if (daftar.length) {
+        const row = ws.getRow(r);
+        ws.mergeCells(r, 1, r, iJml - 1);
+        row.getCell(1).value = "JUMLAH KESELURUHAN";
+        row.getCell(1).alignment = { horizontal: "center" };
+        row.getCell(iJml).value = { formula: selSub.length ? selSub.join("+") : "0" };
+        for (let k = 1; k <= n; k++) { const c = row.getCell(k); c.border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "double" }, right: { style: "thin" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE0E0E0" } }; c.font = { name: "Arial", size: 10, bold: true }; }
+        row.getCell(iJml).numFmt = AKUN_RP;
+      } else judul(6, MASUK ? "(Sub-kegiatan ini belum punya barang kontrak / DPA — tulis sendiri nama barangnya di kolom Nama Barang.)" : "(Tidak ada stok bulan ini.)", { italic: true });
+      wb.calcProperties.fullCalcOnLoad = true;   // rumus langsung dihitung saat dibuka
       ws.views = [{ state: "frozen", ySplit: 5 }];
       ws.pageSetup.printTitlesRow = "5:5";
       const buf = await wb.xlsx.writeBuffer();
@@ -406,7 +445,9 @@
       const H = rows[hIdx].map((c) => String(c));
       const col = (re, bukan) => H.findIndex((c) => re.test(c) && !(bukan && bukan.test(c)));
       const cN = col(/nama barang|^nama|uraian/i) >= 0 ? col(/nama barang|^nama|uraian/i) : col(/barang/i, /kode/i);
-      const cJ = MASUK ? col(/jumlah|volume|qty|banyak/i) : (col(/jumlah keluar|keluar/i) >= 0 ? col(/jumlah keluar|keluar/i) : col(/jumlah|volume|qty|banyak/i));
+      // kolom banyaknya barang: "Volume" (format baru) atau "Jumlah" yang bukan nilai rupiah (format lama / BAST lain)
+      const cariVol = (re) => col(re, /rp|nilai|harga|stok/i);
+      const cJ = [!MASUK && cariVol(/volume keluar|jumlah keluar|keluar/i), cariVol(/volume|vol\b|qty|banyak|kuantitas/i), cariVol(/jumlah/i)].find((x) => x !== false && x >= 0);
       const cH = col(/harga/i), cB = col(/no\.?\s*bast|nomor bast|bast/i, /tanggal|tgl/i), cT = col(/tanggal|tgl/i), cK = col(/ket|nota/i, /bast/i);
       const calon = [];
       rows.slice(hIdx + 1).forEach((r) => {
