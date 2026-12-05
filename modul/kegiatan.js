@@ -47,13 +47,17 @@
     };
     // Rincian Belanja DPA per rekening (dari DPA / DPA Perubahan Rincian yang diunggah di Pusat Upload)
     const RD = k.rincianDpa || {};
-    const versi = ["perubahan", "murni"].filter((v) => RD[v]);
+    // DPA bisa berubah lebih dari sekali: semua versi perubahan (terbaru dulu), lalu DPA murni
+    const vP = App.versiPerubahan(RD);
+    const VERSI_R = vP.map((d, i) => ({ id: "p" + i, d, label: "DPA Perubahan" + (vP.length > 1 ? " ke-" + (i + 1) : "") })).reverse()
+      .concat(RD.murni ? [{ id: "murni", d: RD.murni, label: "DPA murni" }] : []);
+    const versi = VERSI_R.map((x) => x.id);
     const htmlRinci = (v) => {
-      const d = RD[v];
+      const x = VERSI_R.find((y) => y.id === v), d = x && x.d;
       if (!d) return "";
       const rek = d.rekening || [];
       const tot = rek.reduce((s, r) => s + (Number(r.jumlah) || 0), 0);
-      return `<p class="kecil">${v === "perubahan" ? "DPA Perubahan" : "DPA"}${d.tanggal ? " · disahkan " + App.esc(d.tanggal) : ""}${d.namaFile ? " · " + App.esc(d.namaFile) : ""} · ${rek.length} rekening · jumlah Rp ${App.rp(tot || d.jumlah || 0)}. Klik rekening untuk rinciannya.</p>` +
+      return `<p class="kecil">${App.esc(x.label)}${d.tanggal ? " · disahkan " + App.esc(d.tanggal) : ""}${d.namaFile ? " · " + App.esc(d.namaFile) : ""} · ${rek.length} rekening · jumlah Rp ${App.rp(tot || d.jumlah || 0)}. Klik rekening untuk rinciannya.</p>` +
         rek.map((r) => `<details class="rinci-rek"><summary><b>${App.esc(r.kode)}</b> ${App.esc(r.nama)} <span style="float:right"><b>Rp ${rp(r.jumlah)}</b>${r.kelompok ? ` <span class="lencana">persediaan · ${App.esc(r.kelompok)}</span>` : ""}</span></summary>
           <div class="tabel-bungkus"><table><thead><tr><th>No</th><th>Uraian / Spesifikasi</th><th class="angka">Koefisien</th><th>Satuan</th><th class="angka">Harga (Rp)</th><th class="angka">Jumlah (Rp)</th></tr></thead><tbody>
           ${(r.item || []).map((x, i) => `<tr><td>${i + 1}</td><td>${App.esc(x.n)}${x.j && x.j !== x.n ? `<div class="kecil">${App.esc(x.j)}</div>` : ""}</td><td class="angka">${x.v != null ? App.rp(x.v) : "-"}</td><td>${App.esc(x.s || "")}</td><td class="angka">${rp(x.h)}</td><td class="angka">${x.v && x.h ? App.rp(x.v * x.h) : "-"}</td></tr>`).join("") || '<tr><td colspan="6" class="kosong">Rincian tidak terbaca.</td></tr>'}
@@ -75,7 +79,7 @@
             '<tr><td colspan="8" class="kosong">Belum ada kontrak untuk sub-kegiatan ini.</td></tr>'}
         </tbody></table></div>
         <h2 style="margin-top:16px">Rincian Belanja DPA per rekening</h2>
-        ${versi.length ? (versi.length > 1 ? `<div class="baris-alat"><label>Tampilkan <select class="v-rinci">${versi.map((v) => `<option value="${v}">${v === "perubahan" ? "DPA Perubahan" : "DPA murni"}</option>`).join("")}</select></label></div>` : "") + `<div class="wadah-rinci">${htmlRinci(versi[0])}</div>`
+        ${versi.length ? (versi.length > 1 ? `<div class="baris-alat"><label>Tampilkan <select class="v-rinci">${VERSI_R.map((x) => `<option value="${x.id}">${App.esc(x.label + (x.d.tanggal ? " · " + x.d.tanggal : ""))}</option>`).join("")}</select></label></div>` : "") + `<div class="wadah-rinci">${htmlRinci(versi[0])}</div>`
           : `<p class="kecil">Belum ada rincian belanja DPA untuk sub-kegiatan ini. Unggah PDF / Excel <b>DPA Rincian Belanja</b> sub-kegiatan ini di menu <a href="#/impor">Pusat Upload</a>.</p>`}
       </div>
       <div class="dialog-kaki"><a class="tombol" href="#/spj-kontrak" style="text-decoration:none">Buka menu Kontrak &amp; Pencairan</a><button class="tombol utama" type="button" data-tutup>Tutup</button></div>`;

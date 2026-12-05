@@ -33,7 +33,7 @@ App.daftarModul({
           ${baris.map((k) => {
             const m = adaDpa(k, "murni"), p = adaDpa(k, "perubahan");
             const pakai = KON.filter((c) => c.kegiatan === k.id).length + MSK.filter((r) => r.kegiatan === k.id).length + KLR.filter((r) => r.kegiatan === k.id).length;
-            const sel = (ada, ver) => ada ? `<label class="centang-ringan"><input type="checkbox" data-dpa="${ver}" data-id="${App.esc(k.id)}"> ${k.rincianDpa && k.rincianDpa[ver] ? App.esc(k.rincianDpa[ver].namaFile || "rincian") : ""}<br><span class="kecil">${(ver === "murni" ? k.paguMurni : k.paguPerubahan) != null ? "Rp " + App.rp(ver === "murni" ? k.paguMurni : k.paguPerubahan) : ""} · ${jmlBarangDpa(k, ver)} barang</span></label>` : '<span class="kecil">-</span>';
+            const sel = (ada, ver) => ada ? `<label class="centang-ringan"><input type="checkbox" data-dpa="${ver}" data-id="${App.esc(k.id)}"> ${k.rincianDpa && k.rincianDpa[ver] ? App.esc(k.rincianDpa[ver].namaFile || "rincian") : ""}${ver === "perubahan" && ((k.rincianDpa || {}).riwayatP || []).length ? ` <span class="kecil">(+${k.rincianDpa.riwayatP.length} versi perubahan sebelumnya — ikut terhapus)</span>` : ""}<br><span class="kecil">${(ver === "murni" ? k.paguMurni : k.paguPerubahan) != null ? "Rp " + App.rp(ver === "murni" ? k.paguMurni : k.paguPerubahan) : ""} · ${jmlBarangDpa(k, ver)} barang</span></label>` : '<span class="kecil">-</span>';
             return `<tr><td><b>${App.esc(k.kode || "")}</b> ${App.esc(k.nama || "")}<div class="kecil">${App.esc(App.bidangSubKeg(k))}</div></td>
               <td>${sel(m, "murni")}</td><td>${sel(p, "perubahan")}</td>
               <td class="tengah">${pakai ? `<span class="kecil" title="Masih ada kontrak / barang masuk / keluar">masih dipakai (${pakai})</span>` : `<input type="checkbox" data-sub="${App.esc(k.id)}" title="Hapus sub-kegiatan ini seluruhnya">`}</td></tr>`;
@@ -79,7 +79,7 @@ App.daftarModul({
           if (pilihSub.includes(id)) return;
           const k = Object.assign({}, pk[id]);
           k.rincianDpa = Object.assign({}, k.rincianDpa || {});
-          vers.forEach((v) => { delete k.rincianDpa[v]; delete k[v === "murni" ? "paguMurni" : "paguPerubahan"]; buangDpa(k.kode, v); });
+          vers.forEach((v) => { delete k.rincianDpa[v]; if (v === "perubahan") delete k.rincianDpa.riwayatP; delete k[v === "murni" ? "paguMurni" : "paguPerubahan"]; buangDpa(k.kode, v); });   // perubahan: semua versinya
           simpanKeg.push(Object.assign(k, { _waktu: kini }));
           ringkas.push(`${k.kode} ${k.nama}: ${vers.map((v) => (v === "murni" ? "DPA Murni" : "DPA Perubahan")).join(" + ")}`);
         });

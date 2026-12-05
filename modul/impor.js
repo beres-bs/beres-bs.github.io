@@ -436,6 +436,19 @@
     const k = KATA_KELOMPOK.find(([re]) => re.test(nama || ""));
     return k && kel.includes(k[1]) ? k[1] : "";
   };
+  /* tanggal pengesahan di blok tanda tangan DPA: "Manna, tanggal 30 September 2026" → "2026-09-30".
+     Teksnya bisa terpecah ("Manna" | ",tanggal" | "30 September 2026") atau tanggalnya turun satu baris. */
+  function tanggalTtdDpa(its) {
+    const BL = ["jan", "feb", "mar", "apr", "mei", "jun", "jul", "agu", "sep", "okt", "nov", "des"];
+    for (const iTgl of its.filter((i) => /tanggal/i.test(i.t) && i.t.length < 60)) {
+      const teks = its.filter((i) => i.y <= iTgl.y + 3 && i.y >= iTgl.y - 16 && i.x >= iTgl.x - 40)
+        .sort((a, b) => b.y - a.y || a.x - b.x).map((i) => i.t).join(" ");
+      const m = teks.match(/tanggal\W*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/i) || teks.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+      const bl = m ? BL.indexOf(m[2].slice(0, 3).toLowerCase().replace("ags", "agu").replace("aug", "agu").replace("agt", "agu")) : -1;
+      if (bl >= 0) return `${m[3]}-${String(bl + 1).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}`;
+    }
+    return "";
+  }
   async function bacaDpaRincian(buffer, namaFile) {
     const pdf = await bukaPdf(buffer);
     const H = { namaFile, perubahan: false, subKode: "", subNama: "", item: [], rekening: [], lain: 0, peringatan: [] };
@@ -466,16 +479,7 @@
         const mAlo = rAlo && rAlo.it.slice(1).map((i) => i.t).join(" ").match(/Rp\s*([\d.,]+)/i);
         if (mAlo) H.alokasi = App.angka(mAlo[1]);
       }
-      // tanggal pengesahan ("Manna, tanggal 02 Januari 2026") → H.tanggal "2026-01-02"
-      if (!H.tanggal) {
-        const iTgl = its.find((i) => /tanggal/i.test(i.t));
-        if (iTgl) {
-          const teks = its.filter((i) => Math.abs(i.y - iTgl.y) <= 3 && i.x >= iTgl.x - 2).sort((a, b) => a.x - b.x).map((i) => i.t).join(" ");
-          const m = teks.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
-          const bl = m ? ["jan", "feb", "mar", "apr", "mei", "jun", "jul", "agu", "sep", "okt", "nov", "des"].indexOf(m[2].slice(0, 3).toLowerCase().replace("ags", "agu").replace("aug", "agu")) : -1;
-          if (bl >= 0) H.tanggal = `${m[3]}-${String(bl + 1).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}`;
-        }
-      }
+      if (!H.tanggal) H.tanggal = tanggalTtdDpa(its);
       // judul kolom (berulang di tiap halaman)
       const iSat = its.filter((i) => i.t === "Satuan"), iHarga = its.filter((i) => i.t === "Harga"), iKoef = its.filter((i) => /^Koefisien/i.test(i.t));
       const iVol = its.filter((i) => /Volume$/i.test(i.t));
@@ -489,6 +493,9 @@
         baris.push({ y: r.y, hal: n, it: r.it });
       }
     }
+    // tanda tangan pengesahan sering ada di HALAMAN TERAKHIR tersendiri (sesudah "Jumlah Anggaran Sub Kegiatan")
+    for (let n = pdf.numPages; n >= 1 && !H.tanggal; n--) H.tanggal = tanggalTtdDpa(await itemHalaman(pdf, n));
+    if (!H.tanggal) H.peringatan.push("Tanggal pengesahan (“Manna, tanggal …”) tidak terbaca.");
     if (!colKoef || !colSat.length) throw new Error("Tabel Rincian Perhitungan tidak dikenali di " + namaFile + ".");
     // kolom uraian = mulai dari teks "BELANJA DAERAH" sampai sebelum kolom Koefisien
     const rDaerah = baris.find((b) => b.it.some((i) => /^BELANJA DAERAH$/i.test(i.t)));
@@ -860,11 +867,37 @@
         }
       }
     });
+    if (H.adendum) {
+      // nomor urut adendum: "…-AD01" = 1, "…-AD02" = 2 (adendum lama tidak boleh menimpa yang lebih baru)
+      H.adNo = Number((String(H.noAdendum).match(/AD\s*0*(\d+)\s*$/i) || [])[1]) || 1;
+      // TANGGAL ADENDUM = "Dibuat Pada: 28 Okt 2026, 21:49:51 WIB" di bagian bawah (halaman terakhir).
+      // "Tanggal Pembelian" di atas adalah tanggal SP AWAL, bukan tanggal adendum.
+      for (let n = semuaItem.length - 1; n >= 0 && !H.tglAdendum; n--) {
+        const its = semuaItem[n];
+        const lab = its.find((i) => /^Dibuat Pada\s*:?/i.test(i.t));
+        if (!lab) continue;
+        H.tglAdendum = tanggalIndo(lab.t) || tanggalIndo(sebaris(its, lab.y, 2).filter((i) => i.x > lab.x).sort((a, b) => a.x - b.x).map((i) => i.t).join(" "));
+      }
+      // "Perubahan Tanggal Penyelesaian Pekerjaan": Tanggal Sebelum (kiri) → Tanggal Terbaru (kanan)
+      const nilaiDiBawah = (its, re) => {
+        const lab = its.find((i) => re.test(i.t));
+        const v = lab && its.filter((i) => Math.abs(i.x - lab.x) <= 12 && i.y < lab.y - 3 && i.y > lab.y - 30 && /\d{4}/.test(i.t)).sort((a, b) => b.y - a.y)[0];
+        return v ? v.t.replace(/^[A-Za-z]+,\s*/, "").replace(/\s+/g, " ").trim() : "";
+      };
+      semuaItem.forEach((its) => {
+        if (!H.selesaiBaru) H.selesaiBaru = nilaiDiBawah(its, /^Tanggal Terbaru$/i);
+        if (!H.selesaiLama) H.selesaiLama = nilaiDiBawah(its, /^Tanggal Sebelum$/i);
+      });
+      if (H.selesaiBaru) H.selesai = H.selesaiBaru;
+      // adendum tanpa perubahan barang/nilai (mis. hanya jadwal): nilai & rincian kontrak TIDAK diubah
+      H.hanyaWaktu = !H.item.length && H.total == null;
+      if (!H.tglAdendum) H.peringatan.push("Tanggal adendum (“Dibuat Pada”) tidak terbaca — isi Tanggal adendum di menu Kontrak.");
+    }
     // "31 Oktober 2026 - 31 Oktober 2026" → "31 Oktober 2026"
     const bagianSelesai = H.selesai.split(/\s+-\s+/);
     if (bagianSelesai.length === 2 && bagianSelesai[0].trim() === bagianSelesai[1].trim()) H.selesai = bagianSelesai[0].trim();
     if (!H.noSp) H.peringatan.push("No. Surat Pesanan tidak terbaca.");
-    if (H.total == null) H.peringatan.push("Total pembayaran tidak terbaca.");
+    if (H.total == null && !H.hanyaWaktu) H.peringatan.push("Total pembayaran tidak terbaca.");
     if (!H.kodeSub) H.peringatan.push("Kode sub-kegiatan tidak ada di nama file — pilih sub-kegiatannya nanti di menu Kontrak.");
     if (!H.adendum && H.item.length && H.total != null) {
       const jml = H.item.reduce((s, x) => s + x.jumlah * x.harga, 0);
@@ -959,7 +992,9 @@
     const kegiatan = await App.db.semuaLengkap("kegiatan").catch(() => []);
     const penyedia = await App.db.semua("penyedia").catch(() => []);
     const pejabat = await App.db.semua("penandatangan").catch(() => []);
-    const ok = hasil.filter((h) => !h.gagal).sort((a, b) => a.adendum - b.adendum);   // SP dasar diproses sebelum adendum
+    // SP dasar diproses sebelum adendum; adendum berurutan AD01, AD02, … (lalu tanggal "Dibuat Pada")
+    const ok = hasil.filter((h) => !h.gagal).sort((a, b) => a.adendum - b.adendum || (a.adNo || 0) - (b.adNo || 0) || String(a.tglAdendum || "").localeCompare(String(b.tglAdendum || "")));
+    const adNoDari = (no) => (no ? Number((String(no).match(/AD\s*0*(\d+)\s*$/i) || [])[1]) || 1 : 0);
     const baris = ok.map((H) => {
       const id = H.noSp ? "sp_" + idAman(H.noSp) : "spf_" + idAman(H.namaFile);   // No. SP berbeda = kontrak berbeda (tambahan / baru)
       const tahun = Number(String(H.tanggal).slice(0, 4)) || App.K.tahun;
@@ -973,7 +1008,10 @@
       const pny = H.penyedia.nama ? penyedia.find((p) => (H.penyedia.npwp && digit(p.npwp) && digit(p.npwp) === digit(H.penyedia.npwp)) || norm(p.nama) === norm(H.penyedia.nama)) : null;
       const ppk = H.ppk.nama ? pejabat.find((p) => norm(p.nama).startsWith(norm(H.ppk.nama))) : null;
       const adaDiBatch = H.adendum && ok.some((x) => !x.adendum && x.noSp === H.noSp);
-      return { H, id, tahun, lama, keg, bedaKode, pny, ppk, status: H.adendum ? (lama || adaDiBatch ? "Adendum → perbarui" : "Adendum (SP dasar belum ada)") : lama ? "Diperbarui" : "Baru" };
+      const lebihLama = H.adendum && lama && adNoDari(lama.noAdendum) > H.adNo;   // sudah tersimpan adendum yang lebih baru
+      return { H, id, tahun, lama, keg, bedaKode, pny, ppk, lebihLama,
+        status: lebihLama ? `⚠ Adendum ini (AD${String(H.adNo).padStart(2, "0")}) lebih lama dari yang tersimpan (${lama.noAdendum.split("-").pop()}) — tidak menimpa`
+          : H.adendum ? (lama || adaDiBatch ? "Adendum → perbarui" + (H.hanyaWaktu ? " (hanya jadwal: nilai & barang tetap)" : "") : "Adendum (SP dasar belum ada)") : lama ? "Diperbarui" : "Baru" };
     });
 
     // SP yang sama terpilih dua kali (file berbeda nama) → tetap disimpan satu saja; beri tanda
@@ -1004,12 +1042,12 @@
           ${tujuan ? "Semua SP dimasukkan ke sub-kegiatan di atas." : "Sub-kegiatan diambil dari <b>kode sub-kegiatan di nama file</b> (mis. SP ATK 5.01.01.2.06.0004 Logistik.pdf) — tidak ditebak otomatis."} Satu file = satu Surat Pesanan; boleh pilih banyak file sekaligus, atau tambah dengan <b>＋ Tambah file PDF</b>.</p>
         <div class="tabel-bungkus"><table><thead><tr><th>No. SP / Tanggal</th><th>Nama paket</th><th>Sub-kegiatan</th><th>Penyedia</th><th class="angka">Item</th><th class="angka">Nilai (Rp)</th><th>Status</th><th></th></tr></thead><tbody>
         ${baris.map((b, i) => `<tr data-baris="${i}">
-          <td class="kecil"><b>${App.esc(b.H.noSp)}</b>${b.H.adendum ? "<br>Adendum: " + App.esc(b.H.noAdendum) : ""}<br>${App.esc(b.H.tanggal)}${b.tahun != T ? ` <span style="color:var(--bahaya)">(TA ${b.tahun})</span>` : ""}</td>
+          <td class="kecil"><b>${App.esc(b.H.noSp)}</b><br>SP ${App.esc(b.H.tanggal)}${b.tahun != T ? ` <span style="color:var(--bahaya)">(TA ${b.tahun})</span>` : ""}${b.H.adendum ? "<br>Adendum: " + App.esc(b.H.noAdendum) + "<br>dibuat <b>" + App.esc(b.H.tglAdendum || "?") + "</b>" + (b.H.selesaiBaru ? "<br>selesai " + App.esc((b.H.selesaiLama ? b.H.selesaiLama + " → " : "") + b.H.selesaiBaru) : "") : ""}</td>
           <td><input data-paket="${i}" value="${App.esc((ingat[b.H.namaFile] || {}).paket || (b.lama && b.lama.paket) || b.H.paket || (b.H.item[0] || {}).nama || "")}" style="width:100%;min-width:200px"><div class="kecil">📄 ${App.esc(b.H.namaFile)}</div></td>
           <td class="kecil">${pilihKeg(b, i)}</td>
           <td class="kecil">${b.H.penyedia.nama ? App.esc(b.H.penyedia.nama) + "<br>" + (b.pny ? "✅ sudah ada" : "➕ ditambahkan ke Penyedia") : b.lama ? "(tetap)" : "-"}</td>
           <td class="angka">${b.H.item.length}</td>
-          <td class="angka">${b.H.adendum && b.H.totalLama != null ? `<s class="kecil">${App.rp(b.H.totalLama)}</s><br>` : ""}<b>${App.rp(b.H.total)}</b></td>
+          <td class="angka">${b.H.hanyaWaktu ? `<span class="kecil">tetap${b.lama && b.lama.nilai ? "<br>" + App.rp(b.lama.nilai) : ""}</span>` : (b.H.adendum && b.H.totalLama != null ? `<s class="kecil">${App.rp(b.H.totalLama)}</s><br>` : "") + `<b>${App.rp(b.H.total)}</b>`}</td>
           <td class="kecil">${App.esc(b.status)}${b.H.peringatan.length ? '<br><span style="color:var(--bahaya)">' + b.H.peringatan.map(App.esc).join("<br>") + "</span>" : ""}</td>
           <td><button class="tombol kecil-btn" type="button" data-buang="${i}" title="Jangan ikut diimpor">✕ Hapus</button></td></tr>`).join("")}
         </tbody></table></div>` : ""}
@@ -1066,9 +1104,20 @@
         if (Object.keys(penyediaBaru).length && App.bolehTulis("spj-penyedia")) { await App.db.simpanBanyak("penyedia", Object.values(penyediaBaru)); App.db.lupakan("penyedia"); }
         // 2) kontrak (adendum diproses setelah SP dasarnya)
         const jadi = {};
+        // rincian adendum + riwayat volume per barang: [{t: "" (SP awal) | tanggal adendum, v}] → laporan tiap bulan memakai volume yang berlaku
+        const rincianRiwayat = (lamaR, baru, tgl) => baru.map((x) => {
+          if (!tgl) return Object.assign({}, x);
+          const o = (lamaR || []).find((y) => norm(y.nama) === norm(x.nama));
+          let riw = ((o && o.riwayat) || []).filter((r) => r.t !== tgl);
+          if (!riw.length) riw = [{ t: "", v: x.jumlahLama != null ? x.jumlahLama : x.jumlah }];
+          riw.push({ t: tgl, v: x.jumlah });
+          riw.sort((p, q) => String(p.t).localeCompare(String(q.t)));
+          return Object.assign({}, x, { riwayat: riw });
+        });
         pakai.forEach((b) => {
           const H = b.H, i = baris.indexOf(b);
           const lama = jadi[b.id] || b.lama || null;
+          if (H.adendum && lama && adNoDari(lama.noAdendum) > H.adNo) return;   // adendum lama tidak menimpa adendum yang lebih baru
           const d = Object.assign({}, lama || {}, {
             id: b.id, tahun: b.tahun,
             paket: (H.adendum && lama && lama.paket) || dlg.querySelector('[data-paket="' + i + '"]').value.trim() || H.paket,   // adendum tidak mengganti nama paket
@@ -1090,12 +1139,20 @@
             else { d.nilai = H.total; d.rincian = H.item; if (/^1\s*termin/i.test(H.termin)) d.nilaiBayar = H.total; }
           } else {
             d.noAdendum = H.noAdendum;
-            if (H.tanggal) d.tglAdendum = H.tanggal;   // laporan sebelum tanggal ini memakai volume sebelum adendum
-            d.nilaiAwal = (lama && lama.nilaiAwal) || H.totalLama;
-            d.nilai = H.total;
-            d.rincian = H.item;
+            // tanggal adendum = "Dibuat Pada" (bukan Tanggal Pembelian = tanggal SP awal); laporan sebelum tanggal ini memakai volume sebelum adendum
+            if (H.tglAdendum) d.tglAdendum = H.tglAdendum;
+            else if (!(lama && lama.tglAdendum && lama.noAdendum === H.noAdendum)) delete d.tglAdendum;
+            if (H.selesai) d.waktu = "s.d. " + H.selesai;   // Tanggal Penyelesaian terbaru
+            if (!H.hanyaWaktu && H.item.length) {
+              d.nilaiAwal = (lama && lama.nilaiAwal) || H.totalLama;
+              if (H.total != null) d.nilai = H.total;
+              d.rincian = rincianRiwayat(lama && lama.rincian, H.item, d.tglAdendum || "");
+              if (lama && lama.nilaiBayar === lama.nilai && H.total != null) d.nilaiBayar = H.total;
+            }   // adendum hanya jadwal: nilai & rincian kontrak TIDAK diubah
+            d.riwayatAdendum = ((lama && lama.riwayatAdendum) || []).filter((r) => r.no !== H.noAdendum)
+              .concat([{ no: H.noAdendum, tgl: d.tglAdendum || "", nilai: H.hanyaWaktu ? null : H.total, selesai: H.selesai || "", hanyaWaktu: !!H.hanyaWaktu }])
+              .sort((p, q) => adNoDari(p.no) - adNoDari(q.no));
             if (!lama || !lama.tglSp) d.tglSp = H.tanggal;
-            if (lama && lama.nilaiBayar === lama.nilai) d.nilaiBayar = H.total;
             if (!lama) d.status = "Draf";
           }
           jadi[b.id] = d;
@@ -1284,7 +1341,7 @@
     if (lewat.length) App.toast("⚠ Dilewati: " + lewat.join("; "), 10000);
     daftarH.filter((H) => H.subKode && H.alokasi != null).forEach((H) => {
       const x = (per[H.subKode] = per[H.subKode] || { kode: H.subKode, nama: H.subNama, rinci: {} });
-      if (H.perubahan) { x.paguPerubahan = H.alokasi; x.rinci.perubahan = ringkasRinci(H); }
+      if (H.perubahan) { x.paguPerubahan = H.alokasi; (x.rinciP = x.rinciP || []).push(ringkasRinci(H)); }   // bisa > 1 versi perubahan
       else { x.paguMurni = H.alokasi; x.rinci.murni = ringkasRinci(H); }
     });
     const daftar = Object.values(per).sort((a, b) => a.kode.localeCompare(b.kode, "id", { numeric: true }));
@@ -1297,9 +1354,20 @@
     const data = daftar.map((s) => {
       const d = Object.assign({}, s.lama || { id: "dpa_" + s.kode.replace(/\D/g, "") + "_" + T, tahun: T, kode: s.kode, nama: s.nama, _dibuatOleh: o, _dibuatWaktu: kini, _sumber: "DPA Rincian Belanja" });
       delete d.lama;
-      d.rincianDpa = Object.assign({}, d.rincianDpa || {}, s.rinci);   // rincian belanja per rekening (murni / perubahan) — unggah ulang mengganti
+      // rincian belanja per rekening. Murni: unggah ulang mengganti. Perubahan: DPA bisa berubah lebih dari sekali →
+      // tiap versi disimpan per tanggal pengesahan (tanggal sama = diganti); yang terbaru di .perubahan, sebelumnya di .riwayatP
+      const RD = Object.assign({}, d.rincianDpa || {});
+      if (s.rinci.murni) RD.murni = s.rinci.murni;
+      (s.rinciP || []).forEach((baru) => {
+        const semua = App.versiPerubahan(RD).filter((v) => v.tanggal && v.tanggal !== baru.tanggal).concat([baru])
+          .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")));
+        RD.perubahan = semua.pop();
+        if (semua.length) RD.riwayatP = semua; else delete RD.riwayatP;
+      });
+      d.rincianDpa = RD;
+      delete d.rinciP;
       if (s.paguMurni != null) d.paguMurni = s.paguMurni;
-      if (s.paguPerubahan != null) d.paguPerubahan = s.paguPerubahan;
+      if (s.paguPerubahan != null) d.paguPerubahan = RD.perubahan && RD.perubahan.jumlah != null ? RD.perubahan.jumlah : s.paguPerubahan;   // pagu perubahan TERAKHIR
       return Object.assign(d, { _oleh: o, _waktu: kini });
     });
     await App.db.simpanBanyak("kegiatan", data);
@@ -1400,7 +1468,7 @@
             const pesan = await App.imporPaguRincian(Hs, { tanpaTanya: true });
             if (pesan) hasil.push(App.esc(pesan));
             catat(hasil);
-            if (App.imporBarangDpa) { tulisStatus("Master Barang dari DPA…"); await App.imporBarangDpa(kel.dparinci.map((x) => x.f), { tanpaSegar: true }); hasil.push("✅ Master Barang diperbarui dari " + kel.dparinci.length + " DPA Rincian."); }
+            if (App.imporBarangDpa) { tulisStatus("Master Barang dari DPA…"); /* H: sudah dibaca (+ tanggal yang diisi manual) */ await App.imporBarangDpa(kel.dparinci.map((x) => ({ f: x.f, H: x.H })), { tanpaSegar: true }); hasil.push("✅ Master Barang diperbarui dari " + kel.dparinci.length + " DPA Rincian."); }
             catat(hasil);
           }
           // 4) SP → Kontrak, lalu barangnya ke Master Barang
@@ -1482,13 +1550,20 @@
             const v = x.H.perubahan ? "perubahan" : "murni", nmV = x.H.perubahan ? "DPA Perubahan" : "DPA Murni";
             const jumlah = (x.H.rekening || []).reduce((t, r) => t + (Number(r.jumlah) || 0), 0);
             if (!x.H.subKode) { tambah({ x, kel: "lain", jenis: "Rincian " + nmV, status: "tolak", ket: "kode sub-kegiatan tidak terbaca di file ini" }); x.H = null; continue; }
-            const k = kegLama.find((s) => s.kode === x.H.subKode), lama = k && (k.rincianDpa || {})[v];
-            const b = { peringatan: [], x, kel: "dparinci", jenis: "Rincian " + nmV + " · " + App.esc(x.H.subKode), tujuan: "Sub-Kegiatan (rincian per rekening) · Master Barang",
-              status: lama ? "timpa" : "baru", ket: `${App.esc(x.H.subNama || "")} — ${(x.H.rekening || []).length} rekening, Rp ${App.rp(x.H.alokasi != null ? x.H.alokasi : jumlah)}` + (lama ? "<br>Menggantikan rincian lama: " + infoLama(lama.namaFile, k._oleh, k._waktu) : "") };
+            const k = kegLama.find((s) => s.kode === x.H.subKode);
+            // DPA Perubahan bisa lebih dari sekali: versi dengan tanggal pengesahan SAMA (atau tanpa tanggal) = diganti, tanggal lain = versi baru (yang lama jadi riwayat)
+            const versiP = x.H.perubahan && k ? App.versiPerubahan(k.rincianDpa) : [];
+            const lama = !k ? null : !x.H.perubahan ? (k.rincianDpa || {}).murni
+              : versiP.find((d) => !d.tanggal || !x.H.tanggal || d.tanggal === x.H.tanggal) || null;
+            const riwayatLain = versiP.filter((d) => d !== lama);
+            const b = { peringatan: [], x, kel: "dparinci", jenis: "Rincian " + nmV + " · " + App.esc(x.H.subKode) + (x.H.tanggal ? "<br>disahkan " + App.esc(x.H.tanggal) : ""), tujuan: "Sub-Kegiatan (rincian per rekening) · Master Barang",
+              status: lama ? "timpa" : "baru", ket: `${App.esc(x.H.subNama || "")} — ${(x.H.rekening || []).length} rekening, Rp ${App.rp(x.H.alokasi != null ? x.H.alokasi : jumlah)}` + (lama ? "<br>Menggantikan rincian lama: " + infoLama(lama.namaFile, k._oleh, k._waktu) : "") +
+                (riwayatLain.length ? `<br>📚 Versi DPA Perubahan lain tetap disimpan sebagai riwayat (disahkan ${riwayatLain.map((d) => App.esc(d.tanggal || "?")).join(", ")}) — tiap bulan memakai versi yang sudah disahkan pada bulan itu.` : "") };
+            if (x.H.perubahan && !x.H.tanggal) { b.isiTanggal = true; b.peringatan.push("tanggal pengesahan DPA Perubahan tidak terbaca — isi tanggalnya (wajib: menentukan mulai bulan apa DPA Perubahan ini berlaku)"); }
             const diRekapIni = kel.dpa.some((d) => d.H && d.H.sub.some((s) => s.kode === x.H.subKode));
             if (!k && !diRekapIni) b.peringatan.push("sub-kegiatan ini belum ada di aplikasi — akan dibuat baru (unggah Rekap Belanja DPA dulu agar sesuai dokumen)");
             if (x.H.alokasi != null && Math.abs(jumlah - x.H.alokasi) >= 1) b.peringatan.push(`jumlah rekening Rp ${App.rp(jumlah)} ≠ pagu file Rp ${App.rp(x.H.alokasi)} (sebagian rincian tidak terbaca?)`);
-            const kk = x.H.subKode + "|" + v;
+            const kk = x.H.subKode + "|" + v + "|" + (x.H.perubahan ? x.H.tanggal || "" : "");
             if (kunciRinci[kk]) { kunciRinci[kk].peringatan.push("dobel dengan " + x.f.name + " — yang dipakai file yang terakhir"); b.peringatan.push("dobel dengan " + kunciRinci[kk].x.f.name); }
             kunciRinci[kk] = b;
             tambah(b);
@@ -1512,7 +1587,7 @@
                 <td class="tengah"><input type="checkbox" data-i="${i}"${b.status === "tolak" ? " disabled" : " checked"}></td>
                 <td class="kecil">${App.esc(b.x.f.name)}</td><td class="kecil">${b.jenis}</td><td class="kecil">${App.esc(b.tujuan || "—")}</td>
                 <td class="kecil" style="white-space:nowrap"><b>${LBL[b.status]}</b></td>
-                <td class="kecil">${b.ket ? (b.status === "tolak" ? App.esc(b.ket) : b.ket) : ""}${b.peringatan.length ? `<div style="color:var(--bahaya)">⚠ ${b.peringatan.join("<br>⚠ ")}</div>` : ""}</td></tr>`).join("")}
+                <td class="kecil">${b.ket ? (b.status === "tolak" ? App.esc(b.ket) : b.ket) : ""}${b.peringatan.length ? `<div style="color:var(--bahaya)">⚠ ${b.peringatan.join("<br>⚠ ")}</div>` : ""}${b.isiTanggal ? `<div style="margin-top:4px">Tanggal pengesahan: <input type="date" data-tgl="${i}" min="${T}-01-01" max="${T}-12-31"></div>` : ""}</td></tr>`).join("")}
               </tbody></table></div>
             </div>
             <div class="dialog-kaki"><span style="flex:1"></span><button class="tombol" type="button" data-batal>Batal</button><button class="tombol utama" type="button" data-ok>💾 Simpan yang dicentang</button></div>`;
@@ -1527,6 +1602,13 @@
           segar();
           tOk.onclick = () => {
             const pakai = new Set([...dlg.querySelectorAll("[data-i]:checked")].map((c) => baris[Number(c.dataset.i)]));
+            // DPA Perubahan tanpa tanggal pengesahan: wajib diisi (menentukan mulai berlakunya)
+            for (const b of pakai) {
+              if (!b.isiTanggal) continue;
+              const inp = dlg.querySelector(`[data-tgl="${baris.indexOf(b)}"]`);
+              if (!inp || !inp.value) { if (inp) inp.focus(); return App.toast("Isi dulu tanggal pengesahan DPA Perubahan: " + b.x.f.name + " (atau hilangkan centangnya).", 7000); }
+              b.x.H.tanggal = inp.value;
+            }
             const timpa = [...pakai].filter((b) => b.status === "timpa").length;
             if (timpa && !confirm(`${timpa} file akan MENIMPA data yang sudah ada. Lanjutkan?`)) return;
             // susun ulang kelompok: hanya yang dicentang; dobel → file terakhir
@@ -1534,7 +1616,7 @@
             const dipakai = {};
             baris.forEach((b) => {
               if (!pakai.has(b) || b.kel === "lain") return;
-              const kunci = b.kel === "realisasi" ? "r|" + b.x.H.jenis + "|" + (bulanPilih || b.x.H.bulan) : b.kel === "dparinci" ? "d|" + b.x.H.subKode + "|" + (b.x.H.perubahan ? 1 : 0) : b.kel + "|" + b.x.f.name;
+              const kunci = b.kel === "realisasi" ? "r|" + b.x.H.jenis + "|" + (bulanPilih || b.x.H.bulan) : b.kel === "dparinci" ? "d|" + b.x.H.subKode + "|" + (b.x.H.perubahan ? "1|" + (b.x.H.tanggal || "") : 0) : b.kel + "|" + b.x.f.name;
               if (dipakai[kunci]) kel[b.kel].splice(kel[b.kel].indexOf(dipakai[kunci]), 1);
               dipakai[kunci] = b.x;
               kel[b.kel].push(b.x);

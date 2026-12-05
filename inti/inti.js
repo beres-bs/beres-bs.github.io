@@ -124,18 +124,36 @@
     return "Lainnya";
   };
   /* Target kontrak / DPA yang BERLAKU pada tanggal tertentu (batas = "YYYY-MM-DD", null = paling akhir).
-     barang.dpa["TA|kodeSub"] = DPA murni, ["TA|kodeSub|P"] = DPA Perubahan {v,h,d: tanggal pengesahan}.
-     barang.kontrak["TA|idKontrak"] = {v,h,va: volume sebelum adendum}; tanggal dari data Kontrak (tglSp, tglAdendum). */
+     barang.dpa["TA|kodeSub"] = DPA murni; DPA Perubahan = ["TA|kodeSub|P|tglPengesahan"] (lama: ["TA|kodeSub|P"]) {v,h,d: tanggal pengesahan}.
+     DPA bisa berubah LEBIH DARI SEKALI: tiap perubahan disimpan per tanggal pengesahan; yang berlaku = perubahan TERAKHIR
+     yang sudah disahkan pada tanggal batas (belum ada → DPA murni). v = 0 → barang dihapus pada perubahan itu.
+     barang.kontrak["TA|idKontrak"] = {v,h,va: volume sebelum adendum, vr: [[tglAdendum|"", volume], …]}; tanggal dari data Kontrak (tglSp, tglAdendum). */
   App.dpaBerlaku = (peta, tahun, batas) => {
     const per = {};
     Object.entries(peta || {}).forEach(([k, e]) => {
-      const [t, sub, p] = k.split("|");
+      const [t, sub, p, tgl] = k.split("|");
       if (t !== String(tahun) || !e) return;
-      const perubahan = p === "P" || e.j === "DPPA";
-      if (perubahan && batas && e.d && e.d > batas) return;   // DPA Perubahan belum disahkan pada periode ini
-      (per[sub] = per[sub] || {})[perubahan ? "p" : "m"] = e;
+      const x = (per[sub] = per[sub] || { p: [] });
+      if (!(p === "P" || e.j === "DPPA")) { x.m = e; return; }
+      const d = e.d || tgl || "";
+      if (batas && d && d > batas) return;   // DPA Perubahan ini belum disahkan pada periode ini
+      x.p.push(Object.assign({}, e, { d }));
     });
-    return Object.entries(per).map(([sub, x]) => Object.assign({ sub }, x.p || x.m));
+    return Object.entries(per).map(([sub, x]) => {
+      const e = x.p.sort((a, b) => String(a.d).localeCompare(String(b.d))).pop() || x.m;
+      return e ? Object.assign({ sub }, e) : null;
+    }).filter(Boolean);
+  };
+  /* Rincian DPA per rekening (Sub-Kegiatan.rincianDpa) yang berlaku pada tanggal batas:
+     { murni, perubahan (terakhir), riwayatP: [perubahan sebelumnya] } → { versi: "murni"|"perubahan", data, ke, dari } */
+  App.versiPerubahan = (RD) => [(RD || {}).perubahan].concat((RD || {}).riwayatP || []).filter(Boolean)
+    .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")));
+  App.rincianBerlaku = (RD, batas) => {
+    RD = RD || {};
+    const semua = App.versiPerubahan(RD);
+    const p = semua.filter((v) => !batas || !v.tanggal || v.tanggal <= batas).pop();
+    if (p) return { versi: "perubahan", data: p, ke: semua.indexOf(p) + 1, dari: semua.length };
+    return RD.murni ? { versi: "murni", data: RD.murni } : null;
   };
   App.kontrakBerlaku = (peta, tahun, petaKontrak, batas) => {
     const hasil = [];
@@ -145,8 +163,13 @@
       // "man:<idSubKegiatan>" = volume kontrak yang diisi manual di menu Input per Sub-Kegiatan
       const c = /^man:/.test(id) ? { kegiatan: id.slice(4) } : (petaKontrak || {})[id];
       if (batas && c && c.tglSp && c.tglSp > batas) return;   // kontrak belum ada pada periode ini
-      const sblmAdendum = batas && c && c.tglAdendum && c.tglAdendum > batas && e.va != null;
-      hasil.push(Object.assign({}, e, { id, kegiatan: c ? c.kegiatan : "", v: sblmAdendum ? e.va : e.v }));
+      let v = e.v;
+      if (batas && Array.isArray(e.vr) && e.vr.length) {
+        // riwayat adendum (AD01, AD02, …): volume menurut adendum terakhir yang sudah dibuat pada tanggal batas
+        const r = e.vr.filter((x) => !x[0] || x[0] <= batas).pop();
+        if (r) v = r[1];
+      } else if (batas && c && c.tglAdendum && c.tglAdendum > batas && e.va != null) v = e.va;   // sebelum adendum
+      hasil.push(Object.assign({}, e, { id, kegiatan: c ? c.kegiatan : "", v }));
     });
     return hasil;
   };

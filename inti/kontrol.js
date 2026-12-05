@@ -21,10 +21,10 @@
     const pny = Object.fromEntries((o.penyedia || []).map((p) => [p.id, p]));
 
     // DPA versi berlaku pada akhir bulan (Perubahan setelah tanggal pengesahannya)
-    const RD = k.rincianDpa || {};
-    const pakaiP = RD.perubahan && (!RD.perubahan.tanggal || RD.perubahan.tanggal <= batas);
-    const versi = pakaiP ? "perubahan" : RD.murni ? "murni" : null;
-    const rekDpa = (versi && RD[versi].rekening) || [];
+    // (DPA bisa berubah lebih dari sekali: perubahan terakhir yang sudah disahkan s.d. akhir bulan ini)
+    const RB = App.rincianBerlaku(k.rincianDpa, batas);
+    const versi = RB ? RB.versi : null;
+    const rekDpa = (RB && RB.data.rekening) || [];
     // Realisasi SPJ Fungsional: file terakhir s.d. bulan ini
     const fung = (o.realisasi || []).filter((r) => r.jenis === "fungsional" && Number(r.bulan) <= m && r.subs).sort((a, b) => b.bulan - a.bulan)[0];
     const fSub = fung && fung.subs[k.kode];
@@ -111,7 +111,7 @@
     const ttd = (atas, jab, x) => `<div class="ttd-kol"><div>${atas}</div><div>${App.esc(jab)}</div><div class="ttd-ruang"></div><div class="ttd-nama">${App.esc(x.nama || "(..................................)")}</div><div>${App.esc(x.nip ? "NIP. " + x.nip : "NIP. ..................................")}</div></div>`;
     const html = `<section class="lembar-cetak" data-nama="Kontrol ${App.esc(String(k.kode || "").slice(-14))}" data-label="${App.esc("Kontrol DPA & Kontrak/SP · " + ((k.kode ? k.kode + " " : "") + (k.nama || "")) + " · s.d. " + BLN[m - 1] + " " + T)}">
       <div class="ctk-judul">KONTROL PERSEDIAAN TERHADAP DPA DAN KONTRAK / SURAT PESANAN<br>S.D. BULAN ${App.esc(BLN[m - 1].toUpperCase())} ${T}</div>
-      <table class="ctk-info"><tbody>${kol("Sub Kegiatan", (k.kode ? k.kode + " " : "") + (k.nama || ""))}${kol("Dasar DPA", versi ? (versi === "perubahan" ? "DPA Perubahan" : "DPA Murni") + (RD[versi].tanggal ? " (disahkan " + RD[versi].tanggal + ")" : "") : "belum ada rincian DPA")}${kol("SPJ Fungsional", fung ? "s.d. " + BLN[fung.bulan - 1] + " " + T : "belum diunggah")}</tbody></table>
+      <table class="ctk-info"><tbody>${kol("Sub Kegiatan", (k.kode ? k.kode + " " : "") + (k.nama || ""))}${kol("Dasar DPA", versi ? (versi === "perubahan" ? "DPA Perubahan" + (RB.dari > 1 ? " ke-" + RB.ke : "") : "DPA Murni") + (RB.data.tanggal ? " (disahkan " + RB.data.tanggal + ")" : "") : "belum ada rincian DPA")}${kol("SPJ Fungsional", fung ? "s.d. " + BLN[fung.bulan - 1] + " " + T : "belum diunggah")}</tbody></table>
       ${peringatanUmum.length ? `<div class="pita tak-cetak">${peringatanUmum.map(App.esc).join("<br>")}</div>` : ""}
       <p class="kecil"><b>A. Per rekening belanja persediaan</b></p>
       <table class="ctk-tabel"><thead><tr><th>Kode rekening</th><th>Uraian</th><th>Pagu DPA rekening</th><th>Nilai barang DPA</th><th>Nilai kontrak / SP</th><th>Pembelian (BAST) s.d. ${App.esc(BLN[m - 1])}</th><th>SPJ Fungsional s.d. ${App.esc(BLN[m - 1])}</th><th>Sisa pagu (pagu − SPJ)</th><th>Status</th></tr></thead>

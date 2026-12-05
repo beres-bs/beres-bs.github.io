@@ -195,8 +195,9 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 
 /* ---------- Login & toast ---------- */
 .login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 580px) minmax(340px, 440px); justify-content: center; align-items: center; gap: clamp(32px, 6vw, 96px); padding: 32px 5vw;
-  background: radial-gradient(circle at 15% 20%, rgba(45, 212, 191, .35), transparent 45%), radial-gradient(circle at 85% 90%, rgba(245, 158, 11, .25), transparent 40%),
-              linear-gradient(135deg, #0b3b37 0%, #0f766e 55%, #12312e 100%); }
+  /* latar: ilustrasi pantai & Bukit Barisan saat senja (inti/latar-login.svg) + lapisan gelap kiri agar tulisan terbaca */
+  background: linear-gradient(90deg, rgba(4, 30, 31, .8) 0%, rgba(4, 30, 31, .5) 35%, rgba(4, 30, 31, .08) 52%, rgba(4, 30, 31, .12) 100%),
+              url("latar-login.svg") center / cover no-repeat, #0b3b37; }
 .login[hidden] { display: none; }
 .login-hero { color: #ecfdf9; display: flex; flex-direction: column; gap: 18px; animation: muncul .6s ease-out; }
 .hero-lencana { display: inline-block; background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .25); padding: 5px 12px; border-radius: 999px; font-size: 12px; letter-spacing: .5px; }
@@ -206,7 +207,19 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .hero-poin li { display: flex; gap: 10px; align-items: center; }
 .hero-poin span { width: 30px; height: 30px; display: grid; place-items: center; background: rgba(255, 255, 255, .14); border-radius: 8px; }
 .hero-gambar { width: 100%; max-width: 460px; filter: drop-shadow(0 14px 22px rgba(0, 0, 0, .25)); animation: melayang 6s ease-in-out infinite; }
-.hero-kaki { font-size: 11px; opacity: .65; }
+.hero-kaki { font-size: 12px; opacity: .85; line-height: 1.6; }
+/* hak cipta & moto: tampilan depan, bilah atas aplikasi, menu samping (layar sempit) */
+.hak-nama { font-size: 1.15em; letter-spacing: .5px; }
+.moto { font-style: italic; }
+.login-kaki-hp { display: none; }
+.atas-moto { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--redup); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atas-moto .hak-cipta { color: var(--utama); font-weight: 600; }
+.atas-moto .hak-nama { font-size: 15px; }
+.atas-moto .moto { overflow: hidden; text-overflow: ellipsis; }
+.atas-moto .pemisah { opacity: .5; }
+.samping-moto { display: none; padding: 10px 18px 14px; font-size: 11px; line-height: 1.5; opacity: .75; }
+@media (max-width: 1100px) { .atas-moto .moto, .atas-moto .pemisah { display: none; } }
+@media (max-width: 800px) { .atas-moto { display: none; } .samping-moto { display: block; } }
 .login-kartu { background: #fff; border-radius: 18px; padding: 32px; text-align: center; max-width: 440px; width: 100%; justify-self: center;
   box-shadow: 0 24px 60px rgba(0, 0, 0, .3); animation: muncul .5s ease-out; }
 .logo-ikon svg { width: 56px; height: 56px; }
@@ -217,6 +230,8 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
   .login { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .login-kartu { padding: 24px 18px; }
   .login-hero { display: none; }
+  .login { background: linear-gradient(rgba(4, 30, 31, .45), rgba(4, 30, 31, .6)), url("latar-login.svg") 62% center / cover no-repeat, #0b3b37; align-content: center; }
+  .login-kaki-hp { display: block; text-align: center; color: #ecfdf9; font-size: 11px; line-height: 1.6; opacity: .9; }
 }
 /* Beranda: spanduk sambutan */
 .beranda-hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 26px; border-radius: 14px; margin-bottom: 16px; color: #ecfdf9;

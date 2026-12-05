@@ -41,15 +41,26 @@
     // barang DPA / kontrak sub-kegiatan terpilih → harga acuan.
     // tampil = barang yang boleh dipilih: bila sudah ada kontrak, barang DPA disembunyikan (kecuali Benda Pos);
     // bila belum ada kontrak, barang DPA.
+    // akhir bulan terpilih: kontrak (SP) yang tanggalnya SESUDAH bulan ini belum dihitung, adendum menurut tanggalnya,
+    // DPA = versi (murni / perubahan ke-n) yang sudah disahkan pada bulan ini
+    const batasBulan = () => { const m = Number(st.bulan); return `${T}-${String(m).padStart(2, "0")}-${String(P.akhirBulan(T, m)).padStart(2, "0")}`; };
     function acuan() {
-      const k = D.petaKeg[st.sub] || {};
+      const k = D.petaKeg[st.sub] || {}, batas = batasBulan();
       const peta = {};
       D.barang.forEach((b) => {
-        const tk = P.targetBarang(D, b, st.sub, "kontrak", null), td = P.targetBarang(D, b, st.sub, "dpa", null);
-        if ((tk && tk.v) || (td && td.v)) peta[b.id] = { kontrak: tk && tk.v ? tk : null, dpa: td && td.v ? td : null, tampil: !!P.targetTampil(D, b, st.sub, null) };
+        const tk = P.targetBarang(D, b, st.sub, "kontrak", batas), td = P.targetBarang(D, b, st.sub, "dpa", batas);
+        if ((tk && tk.v) || (td && td.v)) peta[b.id] = { kontrak: tk && tk.v ? tk : null, dpa: td && td.v ? td : null, tampil: !!P.targetTampil(D, b, st.sub, batas) };
       });
-      return { k, peta, adaKontrak: P.punyaKontrak(D, st.sub, null) };
+      // SP sub-kegiatan ini yang baru terbit sesudah bulan terpilih (info: "SP pertama tanggal …")
+      const spNanti = (D.kontrak || []).filter((c) => c.kegiatan === st.sub && c.tglSp && c.tglSp > batas).map((c) => c.tglSp).sort()[0] || "";
+      return { k, peta, batas, spNanti, adaKontrak: P.punyaKontrak(D, st.sub, batas) };
     }
+    // barang DPA yang BELUM dikontrakkan padahal sub-kegiatan sudah punya SP (mis. tambahan dari DPA Perubahan):
+    // tidak ada di kontrak sama sekali, atau volume DPA > volume kontrak. Benda Pos tidak termasuk (memang tanpa kontrak).
+    const belumDikontrak = (A, nihil) => !A.adaKontrak ? [] : D.barang.filter((b) => {
+      const p = A.peta[b.id];
+      return p && p.dpa && !P.bendaPos(b) && !(nihil && nihil.has(b.kelompok)) && (!p.kontrak || p.dpa.v > p.kontrak.v + 1e-9);
+    });
     const labelB = (b, A) => (A.peta[b.id] && A.peta[b.id].tampil ? "✓ " : "") + b.nama + " — " + (b.kelompok || "") + (b.satuan ? " (" + b.satuan + ")" : "");
     // pilihan barang: barang DPA yang disembunyikan (sudah ada kontrak) tidak ditawarkan, kecuali sudah ada di daftar
     const opsiBarang = (A) => D.barang.filter((b) => !(A.peta[b.id] && !A.peta[b.id].tampil) || BARIS.some((r) => r.barang === b.id))
@@ -95,7 +106,7 @@
         tot += nilai;
         const per = [];
         if (r.barang && !A.peta[r.barang]) per.push("di luar DPA / kontrak sub-kegiatan ini");
-        else if (r.barang && !A.peta[r.barang].tampil) per.push("ada di DPA tetapi tidak ada di kontrak sub-kegiatan ini");
+        else if (r.barang && !A.peta[r.barang].tampil) per.push("ada di DPA tetapi belum dikontrakkan (tidak ada di SP sub-kegiatan ini)");
         if (!r.barang) per.push(r.namaFile ? "“" + r.namaFile + "” belum ada di Master Barang — pilih barangnya" : "pilih barang");
         if (!MASUK && r.barang) { const k = r.barang + "|" + r2(r.harga); if ((totKeluar[k] || 0) > (STK[k] || 0) + 1e-9) per.push("melebihi stok (" + App.rp(STK[k] || 0) + ")"); }
         if (MASUK && r.barang && r.harga && A.peta[r.barang]) {
@@ -134,7 +145,8 @@
       wadah.innerHTML = `
         <div class="kartu">
           <div class="kecil"><b>${App.esc(A.k.kode || "")} ${App.esc(A.k.nama || "")}</b> · ${App.esc(App.bidangSubKeg(A.k))} · ${MASUK ? "Barang Masuk (pembelian)" : "Barang Keluar (pemakaian)"} bulan <b>${BLN[m - 1]} ${T}</b> ·
-            ${A.adaKontrak ? `sudah ada kontrak: ${jmlTarget} barang kontrak${calonDpa.length ? " + " + calonDpa.length + " Benda Pos (DPA)" : ""} — barang DPA lainnya disembunyikan` : `belum ada kontrak: ${jmlTarget} barang DPA`}</div>
+            ${A.adaKontrak ? `sudah ada kontrak: ${jmlTarget} barang kontrak${calonDpa.length ? " + " + calonDpa.length + " Benda Pos (DPA)" : ""}${(() => { const n = belumDikontrak(A).length; return n ? ` · <b>${n} barang DPA belum dikontrakkan</b> (ditawarkan tanpa centang di ⤓ Input dari Kontrak)` : ""; })()}`
+              : `belum ada kontrak s.d. akhir ${BLN[m - 1]}: ${jmlTarget} barang DPA${A.spNanti ? ` · SP sub-kegiatan ini baru terbit ${App.esc(A.spNanti)} (mulai bulan itu memakai kontrak)` : ""}`}</div>
           ${(() => { const nr = [...P.rekeningNihil(NR, st.sub, T, m)]; return nr.length ? `<div class="pita">∅ <b>Rekening NIHIL ${BLN[m - 1]}</b> (ditetapkan Admin): ${nr.map((k) => App.esc((rekKel[k] ? rekKel[k] + " " : "") + k)).join("; ")} — tidak ada pembelian / pemakaian pada rekening ini.</div>` : ""; })()}
           ${nih ? `<div class="pita">∅ <b>${BLN[m - 1]} dinyatakan NIHIL</b> — tidak ada barang masuk &amp; keluar (oleh ${App.esc(nih._oleh || "-")}). ${bisa ? '<button class="tombol kecil-btn" type="button" data-batal-nihil>Batalkan nihil</button>' : ""}</div>` : ""}
           ${!jmlTarget ? '<div class="pita">Sub-kegiatan ini belum punya barang DPA / kontrak di aplikasi — minta Admin mengunggah DPA Rincian / SP. Barang tetap bisa dipilih dari Master Barang (diberi ⚠).</div>' : ""}
@@ -297,16 +309,27 @@
       const dpaSaja = D.barang.filter((b) => A.peta[b.id] && A.peta[b.id].dpa && A.peta[b.id].tampil && !A.peta[b.id].kontrak && !nihil.has(b.kelompok));
       if (!MASUK) return keluarOtomatis(A, nihil);
       let calon = [];
+      const belumK = belumDikontrak(A, nihil);
       if (A.adaKontrak) calon = calonKontrak();
-      calon = calon.concat(calonDpa(dpaSaja));
+      calon = calon.concat(calonDpa(dpaSaja)).concat(calonBelumKontrak(belumK));
       if (!calon.length) return App.toast("Sub-kegiatan ini belum punya barang kontrak / DPA. Tambahkan manual, atau minta Admin mengunggah DPA Rincian / SP.", 7000);
-      const pilih = await pilihCalon(A.adaKontrak ? "⤓ Barang dari Kontrak (SP)" + (dpaSaja.length ? " + Benda Pos (DPA)" : "") : "⤓ Barang dari DPA (belum ada kontrak)",
-        A.adaKontrak ? "Sub-kegiatan ini sudah berkontrak: barang diambil dari SP (harga + PPN; SP “PPN 12%” = 11% efektif)" + (dpaSaja.length ? ", Benda Pos dari DPA." : ".") : "Belum ada kontrak: barang diambil dari DPA. Jumlah awal = volume DPA dikurangi yang sudah dibeli bulan lain — ubah sesuai BAST.", calon);
+      const pilih = await pilihCalon(A.adaKontrak ? "⤓ Barang dari Kontrak (SP)" + (dpaSaja.length ? " + Benda Pos (DPA)" : "") + (belumK.length ? " + DPA belum dikontrakkan" : "") : "⤓ Barang dari DPA (belum ada kontrak)",
+        (A.adaKontrak ? "Sub-kegiatan ini sudah berkontrak: barang diambil dari SP yang sudah terbit s.d. akhir " + BLN[st.bulan - 1] + " (harga + PPN; SP “PPN 12%” = 11% efektif)" + (dpaSaja.length ? ", Benda Pos dari DPA." : ".")
+          : "Belum ada kontrak s.d. akhir " + BLN[st.bulan - 1] + ": barang diambil dari DPA yang berlaku bulan ini. Jumlah awal = volume DPA dikurangi yang sudah dibeli bulan lain — ubah sesuai BAST.") +
+        (belumK.length ? " Barang bertanda <b>DPA — belum dikontrakkan</b> (mis. tambahan DPA Perubahan) tidak dicentang: centang hanya bila memang dibeli tanpa SP / SP-nya belum diunggah." : ""), calon);
       if (pilih) terapkan(pilih, false);
     }
     function calonKontrak() {
-      const ks = D.kontrak.filter((c) => c.kegiatan === st.sub && (c.rincian || []).length);
+      const batas = batasBulan();
+      // hanya SP yang sudah terbit s.d. akhir bulan terpilih
+      const ks = D.kontrak.filter((c) => c.kegiatan === st.sub && (c.rincian || []).length && !(c.tglSp && c.tglSp > batas));
       const m = Number(st.bulan), calon = [];
+      // jumlah menurut adendum yang sudah dibuat pada bulan ini (riwayat AD01, AD02 …; cadangan: jumlah sebelum adendum)
+      const jumlahPada = (x, c) => {
+        if (Array.isArray(x.riwayat) && x.riwayat.length) { const r = x.riwayat.filter((q) => !q.t || q.t <= batas).pop(); if (r) return Number(r.v) || 0; }
+        if (c.tglAdendum && c.tglAdendum > batas && x.jumlahLama != null) return Number(x.jumlahLama) || 0;
+        return Number(x.jumlah) || 0;
+      };
       ks.forEach((c) => (c.rincian || []).forEach((x, i) => {
         if (!x.nama || /ongkos kirim/i.test(x.nama)) return;
         const id = `kb_${c.id}_${i}`;
@@ -315,10 +338,24 @@
         const ent = b && (b.kontrak || {})[`${T}|${c.id}`];
         const h = r2(ent && ent.h ? ent.h : (x.harga || 0) * (/\d/.test(x.ppn || "") ? 1.11 : 1));
         const diBulanLain = lain && Number(lain.bulan) !== m;
-        calon.push({ id, teks: x.nama, info: "SP " + (c.noSp || c.paket || "") + (c.tglBast || c.tglSp ? " · " + (c.tglBast || c.tglSp) : "") + (diBulanLain ? " · sudah dimasukkan bulan " + BLN[(lain.bulan || 1) - 1] + " (dicentang = dipindah ke bulan ini)" : BARIS.some((r) => r.id === id) ? " · sudah ada di daftar" : ""),
-          barang: b ? b.id : "", jumlah: Number(x.jumlah) || 0, harga: h, ket: "SP " + (c.noSp || c.paket || ""), centang: !!b && !diBulanLain });
+        const jml = jumlahPada(x, c);
+        const catAd = c.noAdendum ? (jml !== (Number(x.jumlah) || 0) ? " · volume sebelum adendum (adendum " + (c.tglAdendum || "") + ")" : " · sesudah adendum") : "";
+        calon.push({ id, teks: x.nama, info: "SP " + (c.noSp || c.paket || "") + (c.tglBast || c.tglSp ? " · " + (c.tglBast || c.tglSp) : "") + catAd + (diBulanLain ? " · sudah dimasukkan bulan " + BLN[(lain.bulan || 1) - 1] + " (dicentang = dipindah ke bulan ini)" : BARIS.some((r) => r.id === id) ? " · sudah ada di daftar" : ""),
+          barang: b ? b.id : "", jumlah: jml, harga: h, ket: "SP " + (c.noSp || c.paket || ""), centang: !!b && !diBulanLain && jml > 0 });
       }));
       return calon;
+    }
+    // barang DPA yang belum dikontrakkan (sub-kegiatan sudah punya SP): ditawarkan TANPA centang
+    function calonBelumKontrak(daftar) {
+      const m = Number(st.bulan), A = acuan(), sudah = {};
+      // pembelian di luar SP (bukan dari "Input dari Kontrak") pada bulan lain
+      D.masuk.filter((r) => r.kegiatan === st.sub && r.jenis !== "Saldo awal" && Number(r.bulan) !== m && !String(r.id || "").startsWith("kb_")).forEach((r) => (sudah[r.barang] = (sudah[r.barang] || 0) + (Number(r.jumlah) || 0)));
+      return daftar.map((b) => {
+        const p = A.peta[b.id], vK = p.kontrak ? p.kontrak.v : 0;
+        const sisa = Math.max(0, r2(p.dpa.v - vK - (sudah[b.id] || 0)));
+        return { teks: b.nama, info: "DPA — belum dikontrakkan · DPA " + App.rp(p.dpa.v) + " " + (b.satuan || "") + (vK ? " · kontrak " + App.rp(vK) : "") + (sudah[b.id] ? " · sudah dibeli di luar SP " + App.rp(sudah[b.id]) : ""),
+          barang: b.id, jumlah: sisa, harga: r2(p.dpa.h), ket: "DPA (belum dikontrakkan)", centang: false };
+      });
     }
     // barang DPA (sub-kegiatan belum berkontrak; atau Benda Pos yang memang tanpa kontrak)
     function calonDpa(daftar) {

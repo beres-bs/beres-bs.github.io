@@ -75,6 +75,13 @@
       const v = (Number(x.v) || 0) + (Number(e.v) || 0);
       const punyaVa = x.va != null || e.va != null;
       const va = (x.va != null ? x.va : Number(x.v) || 0) + (e.va != null ? e.va : Number(e.v) || 0);
+      // riwayat volume adendum [[tgl, v], …]: dijumlah per tanggal
+      if (x.vr || e.vr) {
+        const r = (y) => y.vr || [["", Number(y.v) || 0]];
+        const pada = (arr, t) => { const a = arr.filter((q) => !q[0] || q[0] <= t).pop(); return a ? Number(a[1]) || 0 : 0; };
+        const tgl = [...new Set(r(x).concat(r(e)).map((q) => q[0]))].sort();
+        x.vr = tgl.map((t) => [t, pada(r(x), t) + pada(r(e), t)]);
+      }
       x.h = v ? ((x.h || 0) * (x.v || 0) + (e.h || 0) * (e.v || 0)) / v : e.h; x.v = v;
       if (punyaVa) x.va = va;
       return;
@@ -140,7 +147,16 @@
     const terpakai = new Set(masukSemua.concat(keluarSemua).map((r) => r.barang));
     const idCalon = new Set(semua.filter((c) => c.lama).map((c) => c.lama.id));   // barang lama yang masih ada di file ini
     const kunciUlang = opsi.kunciDpa || [];
-    const kunciUsang = (k, e) => kunciUlang.includes(k) || (kunciUlang.includes(k + "|P") && (e || {}).j === "DPPA");
+    // entri yang DIGANTI oleh file yang diunggah: kunci sama; DPA Perubahan versi lama berformat "TA|sub|P" (tanpa tanggal di kunci)
+    // hanya diganti bila tanggal pengesahannya sama / tidak diketahui — perubahan bertanggal lain tetap disimpan sebagai riwayat
+    const kunciUsang = (k, e) => kunciUlang.some((K) => {
+      if (k === K) return true;
+      const [t, s, p, d] = K.split("|"), q = k.split("|");
+      if (p !== "P" || q[0] !== t || q[1] !== s || q[3]) return false;
+      if (!(q[2] === "P" || (e || {}).j === "DPPA")) return false;
+      const dE = (e || {}).d || "";
+      return !dE || !d || dE === d;
+    });
     const buangEntri = (b) => {
       const d = Object.assign({}, b);
       if (opsi.jenis === "dpa") d.dpa = Object.fromEntries(Object.entries(b.dpa || {}).filter(([k, e]) => !kunciUsang(k, e)));
@@ -263,6 +279,18 @@
           if (cHapus && cHapus.checked && bisaDihapus.includes(b)) { hapusIds.push(b.id); return; }
           daftar.set(b.id, Object.assign(buangEntri(b), { _oleh: oleh, _waktu: kini }));
         });
+        // DPA Perubahan: barang sub-kegiatan itu yang TIDAK ada lagi di perubahan ini → volume 0 mulai tanggal pengesahannya
+        // (tanpa ini barang yang dihapus di perubahan tetap memakai volume DPA murni / perubahan sebelumnya)
+        if (opsi.jenis === "dpa") kunciUlang.filter((K) => K.split("|")[2] === "P").forEach((K) => {
+          const [t, s, , d] = K.split("|");
+          ada.forEach((b0) => {
+            if (hapusIds.includes(b0.id)) return;
+            const doc = daftar.get(b0.id) || b0;
+            const dpa = doc.dpa || {};
+            if (dpa[K] || !Object.keys(dpa).some((k) => { const q = k.split("|"); return q[0] === t && q[1] === s; })) return;
+            daftar.set(b0.id, Object.assign({}, doc, { dpa: Object.assign({}, dpa, { [K]: { v: 0, h: 0, s: "", j: "DPPA", d: d || "" } }), _oleh: oleh, _waktu: kini }));
+          });
+        });
         if (!daftar.size && !hapusIds.length) return App.toast("Tidak ada yang disimpan.");
         tSimpan.disabled = true;
         try {
@@ -287,16 +315,19 @@
   // dari PDF DPA / DPPA Rincian Belanja (boleh banyak file sekaligus)
   App.imporBarangDpa = async (files, opsiPanggil) => {
     if (!App.bacaDpaRincian) return App.toast("Modul Impor Data belum aktif (config.js).", 6000);
-    files = files.filter((f) => /\.(pdf|xlsx?)$/i.test(f.name) && !/^~\$/.test(f.name));
+    // files: File, atau { f: File, H: hasil baca } dari Pusat Upload (tanggal pengesahan bisa sudah diisi manual)
+    files = files.filter((x) => { const f = x.f || x; return /\.(pdf|xlsx?)$/i.test(f.name) && !/^~\$/.test(f.name); });
     if (!files.length) return App.toast("Tidak ada file PDF / Excel.", 5000);
     const calon = [], info = [], kunciDpa = [], dilewati = [];
     let ke = 0;
-    for (const f of files) {
+    for (const x0 of files) {
+      const f = x0.f || x0;
       App.toast(`Membaca file DPA ${++ke}/${files.length}: ${f.name}…`, 60000);
       try {
-        const H = await App.bacaDpaRincian(f);
+        const H = x0.H || await App.bacaDpaRincian(f);
         const j = H.perubahan ? "DPPA" : "DPA";
-        const kunci = T() + "|" + (H.subKode || f.name) + (H.perubahan ? "|P" : "");
+        // DPA Perubahan disimpan per tanggal pengesahan (DPA bisa berubah lebih dari sekali)
+        const kunci = T() + "|" + (H.subKode || f.name) + (H.perubahan ? "|P" + (H.tanggal ? "|" + H.tanggal : "") : "");
         if (H.subKode && !kunciDpa.includes(kunci)) kunciDpa.push(kunci);
         H.item.forEach((x) => calon.push({ nama: x.nama, kelompok: x.kelompok, satuan: x.satuan, sumber: j + " " + (H.subKode || f.name), pakai: true,
           dpa: { kunci, e: { v: x.volume || 0, h: x.harga || 0, s: x.satuan || "", j, d: H.tanggal || "", f: f.name } } }));
@@ -310,7 +341,7 @@
     }
     App.toast("Selesai membaca " + files.length + " file.", 2500);
     if (dilewati.length) info.push(`⏭ ${dilewati.length} file bukan DPA Rincian Belanja dilewati: <span class="kecil">${dilewati.slice(0, 8).map(App.esc).join(", ")}${dilewati.length > 8 ? " …" : ""}</span>`);
-    if (files.length > 1) info.push("Harga = harga satuan DPA; volume = koefisien. DPA murni dan DPA Perubahan disimpan terpisah: laporan sebelum tanggal pengesahan DPA Perubahan memakai DPA murni, sesudahnya DPA Perubahan. Volume dari beberapa sub-kegiatan dijumlah.");
+    if (files.length > 1) info.push("Harga = harga satuan DPA; volume = koefisien. DPA murni dan tiap DPA Perubahan disimpan terpisah menurut tanggal pengesahannya: tiap bulan memakai versi terakhir yang sudah disahkan pada bulan itu (sebelum perubahan pertama: DPA murni). Volume dari beberapa sub-kegiatan dijumlah.");
     const n = await periksa("⤒ Ambil barang dari DPA (TA " + T() + ")", calon, info, { jenis: "dpa", kunciDpa });
     if (n && !(opsiPanggil && opsiPanggil.tanpaSegar)) App.segarkan();
   };
@@ -334,7 +365,9 @@
         calon.push({ nama: x.nama, kelompok: kel, satuan: x.satuan || "", sumber: k.noSp || k.paket || "Kontrak", pakai: !bukan, subKode: kodeSub[k.kegiatan] || "",
           catatan: bukan ? "kemungkinan bukan barang persediaan" : !kel ? "pilih kelompoknya" : "",
           kontrak: { kunci: T() + "|" + k.id, e: Object.assign({ v: x.jumlah || 0, h: hPpn, hp: x.harga || 0, ppn: kenaPpn ? ppn.tarif : 0, sp: k.noSp || "", f: k.id },
-            x.jumlahLama != null && x.jumlahLama !== x.jumlah ? { va: x.jumlahLama } : {}) } });
+            // riwayat adendum (AD01, AD02 …): volume per tanggal adendum; cadangan: volume sebelum adendum
+            Array.isArray(x.riwayat) && x.riwayat.length > 1 ? { vr: x.riwayat.map((r) => [r.t || "", Number(r.v) || 0]), va: Number(x.riwayat[0].v) || 0 }
+              : x.jumlahLama != null && x.jumlahLama !== x.jumlah ? { va: x.jumlahLama } : {}) } });
       });
     });
     const jmlK = kontrak.filter((k) => (k.rincian || []).length).length;

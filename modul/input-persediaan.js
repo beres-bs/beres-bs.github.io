@@ -43,10 +43,13 @@ App.daftarModul({
       // target DPA / kontrak per barang
       const target = {};
       D.barang.forEach((b) => {
-        const dp = App.dpaBerlaku(b.dpa, T, null).filter((e) => e.sub === k.kode);
+        const dp = App.dpaBerlaku(b.dpa, T, null).filter((e) => e.sub === k.kode && Number(e.v));   // v 0 = dihapus di DPA Perubahan
         const kt = App.kontrakBerlaku(b.kontrak, T, petaK, null).filter((e) => e.kegiatan === s);
         if (!dp.length && !kt.length && !tambahan.has(b.id)) return;
-        const kunciP = `${T}|${k.kode}|P`, kunciM = `${T}|${k.kode}`;
+        // DPA Perubahan TERAKHIR (bisa beberapa versi per tanggal pengesahan: "TA|sub|P|tgl")
+        const tglP = (x) => String((b.dpa[x] || {}).d || x.split("|")[3] || "");
+        const kunciP = Object.keys(b.dpa || {}).filter((x) => x === `${T}|${k.kode}|P` || x.startsWith(`${T}|${k.kode}|P|`)).sort((p, q) => tglP(p).localeCompare(tglP(q))).pop() || `${T}|${k.kode}|P`;
+        const kunciM = `${T}|${k.kode}`;
         const vK = kt.reduce((t, e) => t + (Number(e.v) || 0), 0);
         target[b.id] = {
           dpa: dp[0] || null, dpaKunci: (b.dpa || {})[kunciP] ? kunciP : kunciM,
@@ -229,7 +232,7 @@ App.daftarModul({
           if ((dLama ? dLama.v : 0) !== dV || (dLama ? dLama.h : 0) !== dH) {
             b.dpa = b.dpa || {};
             const kunci = t.dpaKunci || `${T}|${k.kode}`;
-            if (dV) b.dpa[kunci] = Object.assign({}, b.dpa[kunci] || { j: /\|P$/.test(kunci) ? "DPPA" : "DPA" }, { v: dV, h: dH, s: b.satuan || "", manual: true });
+            if (dV) b.dpa[kunci] = Object.assign({}, b.dpa[kunci] || { j: /\|P(\|[^|]*)?$/.test(kunci) ? "DPPA" : "DPA" }, { v: dV, h: dH, s: b.satuan || "", manual: true });
             else delete b.dpa[kunci];
             ubahB[r.bid] = b;
           }
