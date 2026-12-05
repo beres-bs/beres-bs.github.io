@@ -103,6 +103,24 @@
     });
   };
 
+  // Kendaraan dinas di KIB B: kode Alat Angkutan (1.3.2.02…) atau nomor polisi terisi.
+  // Kendaraan tidak masuk KIR (bukan barang ruangan); dikelola di menu Pemegang Barang → Kendaraan Dinas.
+  App.nopolBersih = (s) => String(s || "").replace(/^[\s\-–]+/, "").trim();
+  App.adalahKendaraan = (b) => !!b && (/^1\.3\.2\.02\b/.test(String(b.kode || "").trim()) || /[A-Za-z]{1,2}\s*\d{1,4}/.test(App.nopolBersih(b.noPolisi)));
+  // Laptop / notebook: kode BMD 1.3.2.10.01.02.002 (Lap Top) / .003 (Note Book), atau namanya
+  App.adalahLaptop = (b) => !!b && !App.adalahKendaraan(b) &&
+    (/^1\.3\.2\.10\.01\.02\.00[23]\b/.test(String(b.kode || "").trim()) || /lap\s*top|note\s*book|net\s*book|ultrabook|macbook|chromebook/i.test(String(b.nama || "") + " " + String(b.merk || "")));
+
+  // Syarat kata sandi (berlaku saat membuat akun, mengganti, dan reset oleh Admin). "" = sudah memenuhi.
+  const SANDI_LEMAH = ["12345678", "123456789", "1234567890", "87654321", "password", "password1", "qwerty123", "qwertyui", "11111111", "00000000", "bappeda1", "bappeda123", "beres123"];
+  App.cekSandi = (sandi, nip) => {
+    const s = String(sandi || "");
+    if (s.length < 8) return "Kata sandi minimal 8 karakter.";
+    if (nip && s.replace(/\s/g, "") === String(nip).trim()) return "Kata sandi tidak boleh sama dengan NIP.";
+    if (/^(.)\1+$/.test(s) || SANDI_LEMAH.includes(s.toLowerCase())) return "Kata sandi terlalu mudah ditebak. Gabungkan huruf dan angka.";
+    return "";
+  };
+
   // Bidang dari kode sub-kegiatan Bappeda-Litbang (bisa diubah per sub-kegiatan di menu Anggaran)
   const BIDANG = {
     sek: "Sekretariat",
@@ -432,6 +450,7 @@
   const Lokal = {
     nama: "Browser laptop ini (mode coba)",
     async mulai() { return true; },
+    uidSaya() { return ""; },
     _baca(k) { try { return JSON.parse(localStorage.getItem(awalan + k) || "[]"); } catch (e) { return []; } },
     _tulis(k, arr) {
       try { localStorage.setItem(awalan + k, JSON.stringify(arr)); }
@@ -447,6 +466,7 @@
       if (!baru.id) baru.id = App.uid();
       const i = arr.findIndex((x) => x.id === baru.id);
       if (i < 0) arr.push(baru); else arr[i] = baru;
+      if (k === "aktivitas" && arr.length > 1000) arr.splice(0, arr.length - 1000);   // mode coba: 1.000 catatan terakhir saja
       this._tulis(k, arr);
       return baru;
     },
@@ -477,6 +497,9 @@
       await App.muatSkrip(dasar + "firebase-firestore-compat.js");
       if (!firebase.apps.length) firebase.initializeApp(K.firebase);
       this.auth = firebase.auth();
+      // login hanya untuk tab/jendela ini: berakhir otomatis saat browser ditutup (komputer kantor dipakai bersama).
+      // Login lama yang tersimpan permanen ikut dipindah ke mode ini.
+      try { await this.auth.setPersistence(firebase.auth.Auth.Persistence.SESSION); } catch (e) { console.warn("Persistence auth:", e.code || e.message); }
       this.fs = firebase.firestore();
       // simpan salinan di perangkat: tetap bisa dibuka sebentar saat internet putus
       try { await this.fs.enablePersistence({ synchronizeTabs: true }); } catch (e) { console.warn("Persistence:", e.code || e.message); }
@@ -502,13 +525,25 @@
       try { const d = await this.fs.collection("loginNip").doc(String(nip).trim()).get(); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
       return this.emailDari(nip);
     },
-    async login(nip, sandi) { await this.auth.signInWithEmailAndPassword(await this.emailLogin(nip), sandi); location.reload(); },
-    async keluar() { await this.auth.signOut(); location.reload(); },
+    async login(nip, sandi) {
+      await this.auth.signInWithEmailAndPassword(await this.emailLogin(nip), sandi);
+      // kata sandi lama yang belum memenuhi syarat baru → diminta mengganti setelah masuk
+      try { if (App.cekSandi(sandi, nip)) sessionStorage.setItem(awalan + "sandi_lemah", "1"); else sessionStorage.removeItem(awalan + "sandi_lemah"); } catch (e) {}
+      try { sessionStorage.setItem(awalan + "baru_masuk", "1"); } catch (e) {}
+      location.reload();
+    },
+    async keluar() {
+      await this.auth.signOut();
+      // hapus salinan data di perangkat ini (komputer bersama)
+      try { await this.fs.terminate(); await this.fs.clearPersistence(); } catch (e) { console.warn("Bersihkan cache:", e.code || e.message); }
+      location.reload();
+    },
     async gantiSandi(lama, baru) {
       const cred = firebase.auth.EmailAuthProvider.credential(this.user.email, lama);
       await this.user.reauthenticateWithCredential(cred);
       await this.user.updatePassword(baru);
     },
+    uidSaya() { return (this.user || {}).uid || ""; },
     async adaAdmin() { return (await this.fs.collection("sistem").doc("status").get()).exists; },
     async buatAdminPertama(nip, nama, sandi) {
       const cr = await this.auth.createUserWithEmailAndPassword(this.emailDari(nip), sandi);
@@ -608,6 +643,24 @@
     if (!d._dibuatOleh) { r._dibuatOleh = oleh; r._dibuatWaktu = kini; }
     return r;
   }
+  /* CATATAN AKTIVITAS (jejak audit): setiap tambah / ubah / hapus / impor dicatat ke koleksi "aktivitas"
+     — siapa, kapan, menu apa, data apa. Hanya Admin yang bisa membaca (menu Lainnya → Catatan Aktivitas);
+     aturan server melarang siapa pun mengubah atau menghapus catatan. Gagal mencatat tidak mengganggu pekerjaan. */
+  const KOLEKSI_LOG = "aktivitas";
+  const namaData = (d) => { if (!d) return ""; const n = d.nama || d.uraian || d.judul || d.namaPaket || d.nomor || d.noSp || d.kode || ""; return String(n).slice(0, 120) + (d.register ? " reg. " + d.register : ""); };
+  App.catatAktivitas = (aksi, k, info) => {
+    if (k === KOLEKSI_LOG || !App.pengguna) return;
+    info = info || {};
+    const p = App.pengguna;
+    const ket = Array.isArray(info.data) ? info.data.slice(0, 5).map(namaData).filter(Boolean).join("; ") + (info.data.length > 5 ? "; …" : "") : namaData(info.data) || info.ket || "";
+    const d = {
+      waktu: new Date().toISOString(), uid: gudang.uidSaya(), nama: p.nama || "", nip: p.nip || "",
+      aksi, koleksi: k, menu: App.modulSekarang || "", jumlah: info.jumlah || 1,
+      ket: String(info.ketTambahan ? info.ketTambahan + (ket ? " · " + ket : "") : ket).slice(0, 400),
+      dataId: String(info.id || (info.data && !Array.isArray(info.data) && info.data.id) || "").slice(0, 120),
+    };
+    Promise.resolve().then(() => gudang.simpan(KOLEKSI_LOG, d)).catch((e) => console.warn("Catatan aktivitas tidak tersimpan:", e.code || e.message));
+  };
   App.db = {
     info: () => gudang.nama,
     async semua(k) {
@@ -617,28 +670,38 @@
     // semua tahun, tanpa cache (untuk cadangan)
     async semuaLengkap(k) { return gudang.semua(k, null); },
     async simpan(k, d) {
+      const baru = !d._dibuatOleh;
       const r = await gudang.simpan(k, Object.assign({}, d, jejak(d)));
       if (cache[k]) {
         const i = cache[k].findIndex((x) => x.id === r.id);
         if (i < 0) cache[k].push(r); else cache[k][i] = r;
       }
+      App.catatAktivitas(baru ? "Tambah" : "Ubah", k, { data: r });
       return salin(r);
     },
-    async simpanBanyak(k, list) {
+    // opsi (boleh kosong): { aksi: "Pindah ruangan", ket: "ke Gudang" } → teks di Catatan Aktivitas
+    async simpanBanyak(k, list, opsi) {
       const hasil = await gudang.simpanBanyak(k, list);
       delete cache[k];
+      if (list && list.length) App.catatAktivitas((opsi && opsi.aksi) || "Simpan banyak", k, { data: list, jumlah: list.length, ketTambahan: opsi && opsi.ket });
       return hasil;
     },
     async hapus(k, id) {
+      const lama = cache[k] ? cache[k].find((x) => x.id === id) : null;
       await gudang.hapus(k, id);
       if (cache[k]) cache[k] = cache[k].filter((x) => x.id !== id);
+      App.catatAktivitas("Hapus", k, { data: lama, id });
     },
     async hapusBanyak(k, ids) {
       if (!ids || !ids.length) return;
-      await gudang.hapusBanyak(k, ids);
       const s = new Set(ids);
+      const lama = cache[k] ? cache[k].filter((x) => s.has(x.id)) : [];
+      await gudang.hapusBanyak(k, ids);
       if (cache[k]) cache[k] = cache[k].filter((x) => !s.has(x.id));
+      App.catatAktivitas("Hapus banyak", k, { data: lama.length ? lama : null, jumlah: ids.length, ket: lama.length ? "" : ids.slice(0, 5).join("; ") });
     },
+    // khusus menu Catatan Aktivitas (Admin): dibaca langsung, tanpa cache
+    async aktivitas() { return gudang.semua(KOLEKSI_LOG, null); },
     lupakan(k) { if (k) delete cache[k]; else Object.keys(cache).forEach((x) => delete cache[x]); },
   };
 
@@ -1141,7 +1204,8 @@
     "auth/too-many-requests": "Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.",
     "auth/network-request-failed": "Tidak ada koneksi internet.",
     "auth/email-already-in-use": "NIP ini sudah punya akun.",
-    "auth/weak-password": "Kata sandi minimal 6 karakter.",
+    "auth/weak-password": "Kata sandi minimal 8 karakter.",
+    "auth/requires-recent-login": "Demi keamanan, keluar lalu masuk lagi sebelum mengganti kata sandi.",
     "auth/operation-not-allowed": "Login NIP belum diaktifkan di Firebase (Authentication → Email/Password).",
   };
   App.pesanGalat = (e) => PESAN_AUTH[e && e.code] || (e && e.message) || String(e);
@@ -1154,6 +1218,10 @@
     const fLogin = document.getElementById("form-login");
     const fAdmin = document.getElementById("form-admin");
     const tulisPesan = (t) => (document.getElementById("login-pesan").textContent = t || "");
+    try {
+      if (!pesan && sessionStorage.getItem(awalan + "keluar_otomatis")) pesan = "Anda keluar otomatis karena " + (K.keluarOtomatisMenit || 30) + " menit tidak ada aktivitas. Silakan masuk lagi.";
+      sessionStorage.removeItem(awalan + "keluar_otomatis");
+    } catch (e) {}
     tulisPesan(pesan);
     document.getElementById("login-tahun").innerHTML = opsiTahun(K.tahun);
 
@@ -1181,7 +1249,8 @@
         const s1 = document.getElementById("adm-sandi").value, s2 = document.getElementById("adm-sandi2").value;
         if (!App.nipSah(nip)) return tulisPesan("Isi NIP dengan benar (angka, tanpa spasi).");
         if (!nama) return tulisPesan("Nama wajib diisi.");
-        if (s1.length < 6) return tulisPesan("Kata sandi minimal 6 karakter.");
+        const salah = App.cekSandi(s1, nip);
+        if (salah) return tulisPesan(salah);
         if (s1 !== s2) return tulisPesan("Ulangi kata sandi tidak sama.");
         tulisPesan("Membuat akun Admin…");
         try { await gudang.buatAdminPertama(nip, nama, s1); } catch (x) { tulisPesan(App.pesanGalat(x)); }
@@ -1189,18 +1258,50 @@
     }
   }
 
-  async function gantiSandi() {
+  async function gantiSandi(alasan) {
     const h = await App.formDialog("Ganti kata sandi", [
+      ...(alasan ? [{ id: "info", label: "", tipe: "info", nilai: alasan }] : []),
       { id: "lama", label: "Kata sandi sekarang", tipe: "password" },
-      { id: "baru", label: "Kata sandi baru (minimal 6 karakter)", tipe: "password" },
+      { id: "baru", label: "Kata sandi baru (minimal 8 karakter, tidak sama dengan NIP)", tipe: "password", petunjuk: "Gabungkan huruf dan angka, mis. Manna2026kopi" },
       { id: "ulang", label: "Ulangi kata sandi baru", tipe: "password" },
     ], "Ganti");
-    if (!h) return;
-    if (h.baru.length < 6) return App.toast("Kata sandi baru minimal 6 karakter.");
-    if (h.baru !== h.ulang) return App.toast("Ulangi kata sandi tidak sama.");
-    try { await gudang.gantiSandi(h.lama, h.baru); App.toast("Kata sandi sudah diganti."); }
-    catch (e) { App.toast(App.pesanGalat(e), 6000); }
+    if (!h) return false;
+    const salah = App.cekSandi(h.baru, (App.pengguna || {}).nip);
+    if (salah) { App.toast(salah, 5000); return false; }
+    if (h.baru !== h.ulang) { App.toast("Ulangi kata sandi tidak sama."); return false; }
+    if (h.baru === h.lama) { App.toast("Kata sandi baru harus berbeda dari yang lama."); return false; }
+    try {
+      await gudang.gantiSandi(h.lama, h.baru);
+      try { sessionStorage.removeItem(awalan + "sandi_lemah"); } catch (x) {}
+      App.catatAktivitas("Ganti kata sandi", "akun", { ket: "kata sandi sendiri" });
+      App.toast("Kata sandi sudah diganti.");
+      return true;
+    } catch (e) { App.toast(App.pesanGalat(e), 6000); return false; }
   }
+
+  // Keluar otomatis setelah K.keluarOtomatisMenit menit tanpa aktivitas (mouse, keyboard, sentuh, gulir).
+  // Peringatan muncul 1 menit sebelumnya. Hanya mode online (mode coba tidak memakai login).
+  App.pasangKeluarOtomatis = (menit, aksi) => {
+    menit = Number(menit) || 0;
+    if (menit <= 0) return null;
+    const batas = menit * 60000, awas = Math.min(60000, batas / 2);
+    let terakhir = Date.now(), diperingatkan = false;
+    const aktif = () => {
+      terakhir = Date.now();
+      if (diperingatkan) { diperingatkan = false; const t = document.getElementById("toast"); if (t) t.hidden = true; }
+    };
+    ["mousemove", "mousedown", "keydown", "wheel", "scroll", "touchstart"].forEach((ev) => window.addEventListener(ev, aktif, { passive: true, capture: true }));
+    const periksa = () => {
+      const diam = Date.now() - terakhir;
+      if (diam >= batas) { clearInterval(tm); aksi(); }
+      else if (diam >= batas - awas && !diperingatkan) {
+        diperingatkan = true;
+        App.toast("⏳ Tidak ada aktivitas. Anda akan keluar otomatis dalam " + Math.round(awas / 1000) + " detik — gerakkan mouse atau tekan tombol untuk tetap masuk.", awas);
+      }
+    };
+    const tm = setInterval(periksa, Math.min(15000, Math.max(1000, awas / 4)));
+    return { periksa, aktif, berhenti: () => clearInterval(tm), _geser: (ms) => (terakhir -= ms) };
+  };
 
   // inisial nama untuk lingkaran foto, misalnya "Muhammad Redo, S.Kom" -> "MR"
   function inisial(nama) {
@@ -1260,7 +1361,7 @@
       e.stopPropagation();
       const a = e.target.getAttribute("data-aksi");
       if (a === "sandi") { e.preventDefault(); tutup(); gantiSandi(); }
-      if (a === "keluar") { e.preventDefault(); gudang.keluar(); }
+      if (a === "keluar") { e.preventDefault(); App.catatAktivitas("Keluar", "akun", {}); setTimeout(() => gudang.keluar(), 400); }
     };
     document.addEventListener("click", tutup);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") tutup(); });
@@ -1284,7 +1385,8 @@
     K.tahun = tahunTersimpan();
     ["merek-nama", "atas-nama", "login-nama"].forEach((id) => (document.getElementById(id).textContent = nama));
     document.getElementById("merek-sub").textContent = K.kepanjangan || "";
-    document.getElementById("login-sub").textContent = (K.kepanjangan || "") + (K.instansi ? " — " + K.instansi : "");
+    document.getElementById("login-sub").textContent = K.kepanjangan || "";
+    document.getElementById("login-slogan").textContent = K.slogan || "";
     document.title = nama;
     document.getElementById("tombol-menu").onclick = () => document.getElementById("samping").classList.toggle("buka");
 
@@ -1341,6 +1443,20 @@
     buatMenu();
     window.addEventListener("hashchange", bukaHalaman);
     if (terlihat.length) bukaHalaman();
+
+    if (App.mode === "firebase") {
+      // keamanan: keluar otomatis bila lama tidak ada aktivitas
+      App.pasangKeluarOtomatis(K.keluarOtomatisMenit, () => {
+        try { sessionStorage.setItem(awalan + "keluar_otomatis", "1"); } catch (x) {}
+        App.catatAktivitas("Keluar otomatis", "akun", { ket: (K.keluarOtomatisMenit || 30) + " menit tanpa aktivitas" });
+        setTimeout(() => gudang.keluar(), 300);
+      });
+      let baruMasuk = false, lemah = false;
+      try { baruMasuk = !!sessionStorage.getItem(awalan + "baru_masuk"); sessionStorage.removeItem(awalan + "baru_masuk"); lemah = !!sessionStorage.getItem(awalan + "sandi_lemah"); } catch (x) {}
+      if (baruMasuk) App.catatAktivitas("Masuk", "akun", { ket: "TA " + K.tahun });
+      // kata sandi lama yang belum memenuhi syarat baru: diminta mengganti (boleh ditunda, diingatkan lagi saat masuk berikutnya)
+      if (lemah) setTimeout(() => gantiSandi("🔐 <b>Kata sandi Anda belum memenuhi syarat keamanan baru</b> (minimal 8 karakter dan tidak sama dengan NIP). Silakan ganti sekarang. Bila dibatalkan, Anda akan diingatkan lagi saat masuk berikutnya."), 800);
+    }
   }
   document.addEventListener("DOMContentLoaded", mulai);
 })();

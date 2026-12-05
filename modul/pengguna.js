@@ -95,14 +95,15 @@ App.daftarModul({
         isianSub([]),
         isianAtasan("", null),
         isianPny(""),
-        { id: "sandi", label: "Kata sandi awal (minimal 6 karakter)", tipe: "password", petunjuk: "Beritahukan ke pengguna, lalu minta ia menggantinya setelah masuk." },
+        { id: "sandi", label: "Kata sandi awal (minimal 8 karakter, tidak sama dengan NIP)", tipe: "password", nilai: sandiAcak(), petunjuk: "Usulan sudah diisi (klik 👁 untuk melihat). Beritahukan ke pengguna, lalu minta ia menggantinya setelah masuk." },
       ], "Buat akun");
       if (!h) return;
       if (!App.nipSah(h.nip)) return App.toast("NIP tidak valid (angka/huruf tanpa spasi, 3–30 karakter).", 5000);
       if (!h.nama) return App.toast("Nama wajib diisi.");
       if (!h.peran.length) return App.toast("Centang minimal satu peran.", 5000);
       if (!cekPny(h)) return;
-      if (h.sandi.length < 6) return App.toast("Kata sandi minimal 6 karakter.");
+      const salahSandi = App.cekSandi(h.sandi, h.nip);
+      if (salahSandi) return App.toast(salahSandi, 5000);
       if ((el._daftar || []).some((a) => String(a.nip) === h.nip && a.aktif === true)) return App.toast("NIP ini sudah terdaftar dan aktif. Gunakan tombol Ubah.", 5000);
       App.toast("Membuat akun…", 8000);
       try {
@@ -155,11 +156,12 @@ App.daftarModul({
       const usul = sandiAcak();
       const h = await App.formDialog("Ganti kata sandi — " + a.nama, [
         { id: "info", label: "", tipe: "info", nilai: "NIP <b>" + App.esc(a.nip) + "</b>. Kata sandi lama tidak berlaku lagi setelah diganti. Usulan kata sandi sudah diisi — boleh diubah (klik 👁 untuk melihat)." },
-        { id: "baru", label: "Kata sandi baru (minimal 6 karakter)", tipe: "password", nilai: usul },
+        { id: "baru", label: "Kata sandi baru (minimal 8 karakter, tidak sama dengan NIP)", tipe: "password", nilai: usul },
         { id: "ulang", label: "Ulangi kata sandi baru", tipe: "password", nilai: usul },
       ], "Ganti kata sandi");
       if (!h) return;
-      if (h.baru.length < 6) return App.toast("Kata sandi minimal 6 karakter.");
+      const salahSandi = App.cekSandi(h.baru, a.nip);
+      if (salahSandi) return App.toast(salahSandi, 5000);
       if (h.baru !== h.ulang) return App.toast("Ulangi kata sandi tidak sama.");
       App.toast("Mengganti kata sandi…", 10000);
       try {

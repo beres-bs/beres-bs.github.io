@@ -5,8 +5,12 @@
 window.KONFIG = {
   // Nama aplikasi (tampil di menu & judul tab browser)
   namaAplikasi: "BERES",
-  kepanjangan: "Barang & SPJ Rapi, Enak, Siap",
+  kepanjangan: "Barang, E-Inventaris, Realisasi & E-SPJ",
+  slogan: "Sekali input, semua beres.",
   instansi: "Bappeda-Litbang Kab. Bengkulu Selatan",
+  // Keamanan: keluar otomatis bila tidak ada aktivitas sekian menit (0 = tidak pernah).
+  // Login juga otomatis berakhir saat browser/tab ditutup.
+  keluarOtomatisMenit: 30,
   // Tahun anggaran bawaan. Pengguna memilih tahun saat masuk & bisa menggantinya di bilah atas.
   tahun: 2026,
   tahunAwal: 2026,   // pilihan tahun: dari tahunAwal sampai tahun depan (sekarang 2026 & 2027)
@@ -19,6 +23,9 @@ window.KONFIG = {
     kodeOpd: "",
     kota: "Manna",   // tempat penandatanganan
     kuasaPenggunaBarang: "-",   // diisi bila ada KPB (UPTD)
+    // kop surat BASTB / SK Pemegang Barang (baris alamat boleh dikosongkan)
+    pemda: "PEMERINTAH KABUPATEN BENGKULU SELATAN",
+    alamat: "",
   },
 
   /* SUSUNAN MENU
@@ -55,6 +62,9 @@ window.KONFIG = {
             "kir",
             "ruangan",
         ]},
+        { judul: "Pemegang Barang", ikon: "🤝", modul: [
+            "pemegang",            // Laptop & Kendaraan Dinas: pemegang, BASTB, SK Pemegang, Berita Acara Kembali
+        ]},
         { judul: "KIB", ikon: "🏛️", modul: [
             "kib-a",
             "kib-b",
@@ -70,6 +80,7 @@ window.KONFIG = {
         "monitoring",          // Admin: Monitoring Input per bidang, per sub-kegiatan & per akun
         "hapus-upload",        // Admin: hapus data DPA / SP / kontrak hasil upload dengan centang
         "pengguna",
+        "aktivitas",           // Admin: Catatan Aktivitas — siapa menambah/mengubah/menghapus apa & kapan
         "data",
         // "_contoh",
     ]},
@@ -89,7 +100,7 @@ window.KONFIG = {
     "Operator SPJ":              { lihat: ["SPJ", "Anggaran"],           tulis: ["SPJ"] },
     "Operator Barang":           { lihat: ["Barang", "Anggaran"],        tulis: ["Barang"] },
     "Operator Persediaan":       { lihat: ["Persediaan", "Anggaran"],    tulis: ["Persediaan"] },
-    "Operator Aset (KIB & KIR)": { lihat: ["KIB", "KIR"],                tulis: ["KIB", "KIR"] },
+    "Operator Aset (KIB & KIR)": { lihat: ["KIB", "KIR", "Pemegang Barang"], tulis: ["KIB", "KIR", "Pemegang Barang"] },
     "Operator SPJ & Barang":     { lihat: ["SPJ", "Anggaran", "Barang"], tulis: ["SPJ", "Barang"] },
     // PPTK: sama seperti operator Persediaan, biasanya per bidang; stafnya bisa dibuatkan akun per sub-kegiatan
     // (menu Pengguna → isian "Sub-kegiatan yang dikerjakan" & "PPTK atasan")
@@ -101,7 +112,7 @@ window.KONFIG = {
   // Menu yang HANYA boleh diubah Admin (peran lain tetap bisa melihat & memilihnya di Barang Masuk/Keluar)
   hanyaAdmin: ["barang", "cek-realisasi"],   // Master Barang Persediaan; unggah SPJ Fungsional / LRA
   // Menu yang HANYA terlihat oleh Admin
-  hanyaAdminLihat: ["laporan-persediaan", "cetak-persediaan", "monitoring", "hapus-upload"],
+  hanyaAdminLihat: ["laporan-persediaan", "cetak-persediaan", "monitoring", "hapus-upload", "aktivitas"],
 
   // Login memakai NIP. Di belakang layar NIP diubah menjadi NIP@domainLogin
   // (tidak perlu domain asli, cukup jangan diubah setelah ada pengguna).

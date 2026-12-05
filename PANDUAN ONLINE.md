@@ -90,6 +90,50 @@ Setiap baris data mencatat **siapa yang membuat dan siapa yang terakhir mengubah
 
 ---
 
+## Keamanan (berlaku sejak Desember 2026)
+
+- **Keluar otomatis**: login berakhir saat tab/browser ditutup, dan setelah **30 menit** tanpa aktivitas
+  (peringatan muncul 1 menit sebelumnya). Lamanya diatur di `config.js` → `keluarOtomatisMenit`.
+- **Kata sandi**: minimal 8 karakter, tidak boleh sama dengan NIP, dan tidak boleh yang mudah ditebak.
+  Pengguna yang kata sandinya masih lemah akan diminta menggantinya saat masuk.
+- **Catatan Aktivitas** (Lainnya → Catatan Aktivitas, khusus Admin): merekam siapa menambah, mengubah, menghapus,
+  mengimpor, memindah ruangan, menetapkan pemegang, serta masuk/keluar. Catatan ini tidak bisa diubah atau dihapus.
+- **Pengingat cadangan**: Beranda Admin menampilkan peringatan bila cadangan terakhir sudah 7 hari atau lebih.
+
+> **Wajib sekali saja setelah pembaruan ini:** buka Firebase Console → Firestore Database → **Rules**,
+> hapus semua isinya, tempel **seluruh isi `aturan-firestore.txt` yang terbaru**, lalu klik **Publish**.
+> Tanpa langkah ini, Catatan Aktivitas dari akun selain Admin tidak tersimpan.
+
+Pengaturan tambahan di Firebase Console (disarankan):
+1. **Authentication → Settings → Authorized domains**: cukup `localhost`, `beres-bappeda.firebaseapp.com`, dan alamat GitHub Pages Anda.
+2. **Authentication → Settings → User actions**: aktifkan *Email enumeration protection*.
+3. **Google Cloud Console → APIs & Services → Credentials → API key**: batasi *HTTP referrers* ke alamat GitHub Pages Anda.
+4. **Billing / Budget alert** (bila memakai paket berbayar): pasang batas peringatan.
+
+---
+
+## Pemegang Barang (Barang → Pemegang Barang)
+
+- **Laptop** dan **Kendaraan Dinas** diambil dari KIB B. Kendaraan dinas (kode 1.3.2.02 atau bernomor polisi) **tidak masuk KIR**.
+- Klik **🤝 Tetapkan** → pilih pegawai (dari Daftar Pegawai) atau isi manual, nomor/tanggal BAST, dan kelengkapan.
+  Isian *Pemakai* di KIB B ikut diperbarui. Bila pegawai mutasi/pensiun, klik **↩️ Kembalikan**.
+- Tab **BASTB**: cetak *BASTB perorangan*, *BASTB kolektif* (satu berita acara + lampiran tanda tangan penerima), atau *BA Pengembalian* — F4 tegak, bisa diunduh Word.
+- Tab **SK Pemegang**: isi nomor/tanggal SK, menimbang, mengingat, dan tembusan, lalu cetak SK + lampiran.
+- Setiap tab punya kotak **Catatan / keterangan**. Centang **Cetak keterangan** bila catatan (dan kolom Keterangan) ikut dicetak; hilangkan centangnya bila tidak.
+- Penandatangan diambil dari menu **Penandatangan** (peran *Pengguna Anggaran* dan *Pengurus Barang*).
+
+## Impor ulang KIB
+
+Saat file KIB diunggah lagi, tabel **Perbandingan** menunjukkan setiap barang: **🆕 Baru**, **✏️ Berubah** (isian lama → baru),
+**＝ Sama**, atau **🗑 Dihapus** (ada di aplikasi, tidak ada lagi di file). Perbandingan bisa diunduh ke Excel sebelum mengklik Impor.
+
+## KIR — pindah banyak barang sekaligus
+
+Buka KIR satu ruangan, centang barang di kolom paling kiri (atau kotak di judul kolom untuk semua),
+pilih ruangan tujuan, lalu klik **Pindahkan**. Riwayat pindah tersimpan di data barang dan di Catatan Aktivitas.
+
+---
+
 ## Setiap kali ada perubahan aplikasi
 
 Buka GitHub Desktop, isi kolom *Summary*, klik **Commit to main**, lalu klik **Push origin**.

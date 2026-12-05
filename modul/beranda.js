@@ -35,6 +35,17 @@ App.daftarModul({
       kartu.push(["🏛️ Aset di KIB", App.rp(n), "Nilai Rp " + App.rp(nilai), kib[0]]);
     }
 
+    // pengingat cadangan untuk Admin (Firebase gratis tidak punya cadangan otomatis)
+    let pitaCadangan = "";
+    if (App.adalahAdmin() && ada("data")) {
+      let c = null;
+      try { c = (await App.db.semua("pengaturan")).find((x) => x.id === "cadangan"); } catch (e) {}
+      const hari = c && c.terakhir ? Math.floor((Date.now() - new Date(c.terakhir)) / 86400000) : null;
+      if (hari == null || hari >= 7)
+        pitaCadangan = `<div class="pita">💾 ${hari == null ? "Belum pernah membuat cadangan" : "Cadangan terakhir <b>" + hari + " hari lalu</b> (" + App.esc(App.waktu(c.terakhir)) + (c.oleh ? " oleh " + App.esc(c.oleh) : "") + ")"}.
+          Buat cadangan minimal seminggu sekali di menu <a href="#/data">Data &amp; Cadangan</a>, lalu simpan filenya di tempat aman.</div>`;
+    }
+
     // daftar menu mengikuti susunan di config.js
     const blok = (K.menu || []).filter((g) => g && typeof g === "object").map((g) => {
       const tombol = (ids) => ids.filter(ada).map((id) => `<a class="tombol" style="display:inline-block;margin:0 6px 6px 0;text-decoration:none" href="#/${id}">${App.modul[id].ikon || ""} ${App.esc(App.modul[id].judul)}</a>`).join("");
@@ -62,7 +73,7 @@ App.daftarModul({
         </svg>
       </div>
       ${App.mode !== "firebase" ? `<div class="pita"><b>Mode coba:</b> data tersimpan di browser laptop ini saja.
-        Rajin-rajin buat cadangan di menu <a href="#/data">Data &amp; Cadangan</a>.</div>` : ""}
+        Rajin-rajin buat cadangan di menu <a href="#/data">Data &amp; Cadangan</a>.</div>` : pitaCadangan}
       <div class="ringkas">${kartu.map((k) => `<a class="kartu" href="#/${k[3]}" style="text-decoration:none;color:inherit">
         <div class="kecil">${k[0]}</div><div class="angka-besar">${k[1]}</div><div class="kecil">${k[2]}</div></a>`).join("")}</div>
       ${blok}`;

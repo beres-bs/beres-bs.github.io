@@ -1793,6 +1793,35 @@
         const totalHapus = Object.values(perKoleksi).reduce((s, pk) => s + pk.hapus.length, 0);
         rencana = { semua, perKoleksi, ruangInfo, ttd, totalHapus };
 
+        // ---- Perbandingan isi file dengan data yang sekarang ada di aplikasi: Baru / Berubah / Sama / Dihapus ----
+        const labelKol = (modul, key) => ({ ruang: "Kode ruang (BMD)", kualifikasi: "Kualifikasi" })[key] ||
+          (((App.modul[modul] || {}).kolom || []).find((k) => k.key === key) || {}).label || key;
+        const teksNilai = (key, v) => (v == null || v === "" ? "–" : key === "harga" || key === "luas" || key === "luasLantai" || key === "luasTanah" ? App.rp(v) : String(v));
+        const samaNilai = (a, b) => {
+          const x = a == null ? "" : String(a).trim(), y = b == null ? "" : String(b).trim();
+          if (x === y) return true;
+          const nx = Number(x), ny = Number(y);
+          return x !== "" && y !== "" && !isNaN(nx) && !isNaN(ny) && Math.abs(nx - ny) < 0.005;
+        };
+        semua.forEach((x) => {
+          const pk = perKoleksi[x._koleksi], lama = pk.lama[x._id];
+          if (!lama) { x._banding = "Baru"; x._ubah = []; return; }
+          const ubah = [];
+          pk.def.kolom.forEach(([key]) => {
+            if (key === "ruang") { if (lama.ruangBmd !== undefined && !samaNilai(x.ruang, lama.ruangBmd)) ubah.push({ key, lama: lama.ruangBmd, baru: x.ruang }); return; }
+            if (x[key] === undefined) return;
+            if ((key === "ket" || key === "pemakai") && (x[key] == null || x[key] === "")) return;   // isian kosong di file tidak menghapus isian aplikasi
+            if (!samaNilai(x[key], lama[key])) ubah.push({ key, lama: lama[key], baru: x[key] });
+          });
+          if (x._huruf === "B" && lama.kualifikasi && !samaNilai(x.kualifikasi, lama.kualifikasi)) ubah.push({ key: "kualifikasi", lama: lama.kualifikasi, baru: x.kualifikasi });
+          x._ubah = ubah.map((u) => Object.assign(u, { label: labelKol(pk.def.modul, u.key) }));
+          x._banding = ubah.length ? "Berubah" : "Sama";
+        });
+        const dihapusList = Object.values(perKoleksi).flatMap((pk) => pk.hapus.map((r) => Object.assign({}, r, { _huruf: pk.huruf, _banding: "Dihapus", _ubah: [], ruang: r.ruangBmd || "" })));
+        const daftarBanding = semua.concat(dihapusList);
+        const nB = (s) => daftarBanding.filter((x) => x._banding === s).length;
+        const teksUbah = (x) => x._ubah.map((u) => u.label + ": " + teksNilai(u.key, u.lama) + " → " + teksNilai(u.key, u.baru)).join("; ");
+
         const bisa = (modul) => App.bolehTulis(modul);
         const tabelLembar = hasilBaca.lembar.map((l) => {
           const tot = l.barang.reduce((s, b) => s + (b.harga || 0), 0);
@@ -1810,14 +1839,14 @@
             <div class="ringkas">
               <div class="kartu"><div class="kecil">Jumlah barang</div><div class="angka-besar">${App.rp(semua.length)}</div></div>
               <div class="kartu"><div class="kecil">Total harga</div><div class="angka-besar">Rp ${App.rp(totalSemua)}</div></div>
-              <div class="kartu"><div class="kecil">Baru / diperbarui</div><div class="angka-besar">${App.rp(semua.filter((b) => b._status === "Baru").length)} / ${App.rp(semua.filter((b) => b._status !== "Baru").length)}</div></div>
+              <div class="kartu"><div class="kecil">🆕 Baru · ✏️ Berubah · ＝ Sama · 🗑 Dihapus</div><div class="angka-besar">${App.rp(nB("Baru"))} · ${App.rp(nB("Berubah"))} · ${App.rp(nB("Sama"))} · ${App.rp(nB("Dihapus"))}</div></div>
             </div>
             <div class="tabel-bungkus"><table><thead><tr><th>Sheet</th><th>Jenis → masuk ke menu</th><th>Kualifikasi</th><th class="angka">Barang</th><th class="angka">Total dihitung</th><th class="angka">Baris "Jumlah" di file</th><th>Pencocokan</th></tr></thead>
               <tbody>${tabelLembar}</tbody></table></div>
             ${peringatan.length ? `<div class="pita" style="margin-top:12px"><b>Perlu dicek (${peringatan.length}):</b><br>${peringatan.slice(0, 15).map(App.esc).join("<br>")}${peringatan.length > 15 ? "<br>…" : ""}</div>` : ""}
             ${tanpaIzin.length ? `<div class="pita" style="margin-top:12px">Peran Anda tidak boleh mengubah: ${tanpaIzin.map(App.esc).join(", ")}. Bagian itu tidak akan diimpor.</div>` : ""}
-            ${rencana.totalHapus ? `<div class="pita" style="margin-top:12px">🗑 <b>${App.rp(rencana.totalHapus)} data hasil impor sebelumnya akan dihapus</b> karena tidak ada lagi di file ini (impor ulang = data lama diganti, tidak dobel):<br>
-              <span class="kecil">${Object.values(perKoleksi).flatMap((pk) => pk.hapus).slice(0, 12).map((r) => App.esc((r.nama || "") + (r.register ? " reg. " + r.register : "") + (r.kualifikasi ? " · " + r.kualifikasi : ""))).join("; ")}${rencana.totalHapus > 12 ? "; …" : ""}</span></div>` : ""}
+            ${rencana.totalHapus ? `<div class="pita" style="margin-top:12px">🗑 <b>${App.rp(rencana.totalHapus)} data hasil impor sebelumnya akan dihapus</b> karena tidak ada lagi di file ini (impor ulang = data lama diganti, tidak dobel).
+              Daftar lengkapnya ada di tabel <b>Perbandingan</b> di bawah (pilih “🗑 Dihapus”).</div>` : ""}
           </div>
           <div class="kartu"><h2>Ikut terisi</h2>
             <div class="tabel-bungkus"><table><thead><tr><th>Menu</th><th>Isi dari file</th><th>Keterangan</th></tr></thead><tbody>
@@ -1833,14 +1862,49 @@
               ${tujuan.some((p) => bisa(p.def.modul)) ? `<button class="tombol utama" data-impor>⤒ Impor ${App.rp(semua.length)} barang</button>` : ""}
               <span class="kecil status-impor"></span></div>
           </div>
-          <div class="kartu"><h2>Isi file (${App.rp(semua.length)} baris)</h2>
-            <div class="tabel-bungkus" style="max-height:480px;overflow:auto"><table><thead><tr><th>No</th><th>KIB</th><th>Kualifikasi</th><th>Kode barang</th><th>Register</th><th>Nama barang</th><th>Tahun</th><th>Ruang</th><th>Kondisi</th><th class="angka">Harga</th><th>Status</th></tr></thead><tbody>
-              ${semua.map((b, i) => `<tr><td>${i + 1}</td><td>${b._huruf}</td><td>${App.esc(b.kualifikasi)}</td><td>${App.esc(b.kode)}</td><td>${App.esc(b.register)}</td><td>${App.esc(b.nama)}</td>
-                <td>${App.esc(b.tahun)}</td><td>${App.esc(b.ruang)}</td><td>${App.esc(b.kondisi)}</td><td class="angka">${App.rp(b.harga)}</td><td>${b._status}</td></tr>`).join("")}
-            </tbody></table></div>
+          <div class="kartu banding-kib"><h2>Perbandingan isi file dengan data sekarang (${App.rp(daftarBanding.length)} baris)</h2>
+            <p class="kecil">Setiap baris file dicocokkan dengan data di aplikasi berdasarkan kode barang + register. <b>Berubah</b> menampilkan isian yang berbeda (lama → baru).
+              Bila pilihan “Pertahankan …” di atas dicentang, ruangan/kondisi/keterangan yang sudah diubah di aplikasi tetap dipakai walaupun tercantum berubah di sini.</p>
+            <div class="baris-alat">
+              ${[["", "Semua", daftarBanding.length], ["Baru", "🆕 Baru", nB("Baru")], ["Berubah", "✏️ Berubah", nB("Berubah")], ["Sama", "＝ Sama", nB("Sama")], ["Dihapus", "🗑 Dihapus", nB("Dihapus")]]
+                .map(([v, l, n]) => `<button type="button" class="tombol${v === "" ? " utama" : ""}" data-banding="${v}">${l} (${App.rp(n)})</button>`).join("")}
+              <input type="search" class="cari-banding" placeholder="Cari nama / kode / register…">
+              <button type="button" class="tombol" data-excel-banding>⤓ Excel perbandingan</button>
+            </div>
+            <div class="tabel-bungkus" style="max-height:520px;overflow:auto"><table><thead><tr><th>No</th><th>Status</th><th>KIB</th><th>Kualifikasi</th><th>Kode barang</th><th>Register</th><th>Nama barang</th><th>Tahun</th><th>Ruang</th><th>Kondisi</th><th class="angka">Harga</th><th>Perubahan (lama → baru)</th></tr></thead>
+              <tbody class="isi-banding"></tbody></table></div>
           </div>`;
         const tb = wadah.querySelector("[data-impor]");
         if (tb) tb.onclick = () => impor(tb);
+
+        const IKON_B = { Baru: "🆕", Berubah: "✏️", Sama: "＝", Dihapus: "🗑" };
+        const stB = { status: "", cari: "" };
+        const tersaring = () => {
+          const kata = stB.cari.toLowerCase().split(/\s+/).filter(Boolean);
+          return daftarBanding.filter((x) => (!stB.status || x._banding === stB.status) &&
+            (!kata.length || kata.every((w) => [x.nama, x.kode, x.register, x.ruang, x.merk].join(" ").toLowerCase().includes(w))));
+        };
+        const gambarBanding = () => {
+          const rows = tersaring();
+          wadah.querySelector(".isi-banding").innerHTML = rows.length ? rows.map((b, i) => `<tr class="${b._banding === "Dihapus" ? "dibuang" : ""}"><td>${i + 1}</td><td style="white-space:nowrap">${IKON_B[b._banding]} ${b._banding}</td>
+            <td>${b._huruf}</td><td>${App.esc(b.kualifikasi || "")}</td><td>${App.esc(b.kode)}</td><td>${App.esc(b.register)}</td><td>${App.esc(b.nama)}</td>
+            <td>${App.esc(b.tahun)}</td><td>${App.esc(b.ruang || "")}</td><td>${App.esc(b.kondisi)}</td><td class="angka">${App.rp(b.harga)}</td>
+            <td class="kecil">${b._ubah.map((u) => `<div><b>${App.esc(u.label)}</b>: <span style="color:var(--bahaya)">${App.esc(teksNilai(u.key, u.lama))}</span> → <span style="color:var(--utama)">${App.esc(teksNilai(u.key, u.baru))}</span></div>`).join("")}</td></tr>`).join("")
+            : '<tr><td colspan="12" class="kosong">Tidak ada baris.</td></tr>';
+        };
+        wadah.querySelectorAll("[data-banding]").forEach((t) => (t.onclick = () => {
+          stB.status = t.dataset.banding;
+          wadah.querySelectorAll("[data-banding]").forEach((x) => x.classList.toggle("utama", x === t));
+          gambarBanding();
+        }));
+        wadah.querySelector(".cari-banding").oninput = (e) => { stB.cari = e.target.value; gambarBanding(); };
+        wadah.querySelector("[data-excel-banding]").onclick = () => App.keExcel("Perbandingan KIB - " + hasilBaca.namaFile.replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]/g, " ") + ".xlsx", [{
+          nama: "Perbandingan",
+          baris: [["No", "Status", "KIB", "Kualifikasi", "Kode barang", "Register", "Nama barang", "Tahun", "Ruang (BMD)", "Kondisi", "Harga", "Perubahan (lama → baru)"]]
+            .concat(tersaring().map((b, i) => [i + 1, b._banding, "KIB " + b._huruf, b.kualifikasi || "", b.kode || "", b.register || "", b.nama || "", b.tahun || "", b.ruang || "", b.kondisi || "", Number(b.harga) || 0, teksUbah(b)])),
+          lebar: [5, 10, 8, 18, 22, 10, 36, 8, 12, 12, 16, 70],
+        }]).catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
+        gambarBanding();
       }
 
       async function impor(tombol) {
@@ -1859,7 +1923,7 @@
               id: "ruang_" + idAman(r.kode), kode: r.kode, nama: "Ruang " + r.kode, jenis: "Lainnya",
               ket: "Dibuat otomatis dari impor BMD — silakan ganti nama ruangannya",
             }));
-            if (baruRuang.length) await App.db.simpanBanyak("ruangan", baruRuang);
+            if (baruRuang.length) await App.db.simpanBanyak("ruangan", baruRuang, { aksi: "Impor KIB", ket: "ruangan baru dari " + hasilBaca.namaFile });
           }
           const ruangan = await App.db.semua("ruangan").catch(() => []);
           const idRuang = (kode) => { if (!kode) return ""; const r = ruangan.find((x) => String(x.kode).trim() === kode) || ruangan.find((x) => /^\d+$/.test(x.kode) && /^\d+$/.test(kode) && Number(x.kode) === Number(kode)); return r ? r.id : ""; };
@@ -1894,7 +1958,7 @@
               }
               return d;
             });
-            await App.db.simpanBanyak(koleksi, data);
+            await App.db.simpanBanyak(koleksi, data, { aksi: "Impor KIB", ket: hasilBaca.namaFile });
             if (rc.hapus && rc.hapus.length) await App.db.hapusBanyak(koleksi, rc.hapus.map((r) => r.id));
             App.db.lupakan(koleksi);
             hasilMenu.push({ modul: rc.def.modul, jumlah: data.length, dihapus: (rc.hapus || []).length });
@@ -1907,7 +1971,7 @@
               id: "ttd_" + t.nip, peran: t.peran, jabatan: t.jabatan, nama: t.nama, nip: t.nip, aktif: "Aktif",
               _sumber: "Blok tanda tangan " + hasilBaca.namaFile, _oleh: oleh, _waktu: kini, _dibuatOleh: oleh, _dibuatWaktu: kini,
             }));
-            if (baruTtd.length) { await App.db.simpanBanyak("penandatangan", baruTtd); App.db.lupakan("penandatangan"); }
+            if (baruTtd.length) { await App.db.simpanBanyak("penandatangan", baruTtd, { aksi: "Impor KIB", ket: "penandatangan dari " + hasilBaca.namaFile }); App.db.lupakan("penandatangan"); }
           }
           App.db.lupakan("ruangan");
           status("");

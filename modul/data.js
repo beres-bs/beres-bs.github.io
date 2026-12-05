@@ -42,6 +42,9 @@ App.daftarModul({
       const data = await semuaData();
       const tgl = new Date().toISOString().slice(0, 10);
       App.unduh(`Cadangan ${K.namaAplikasi} ${tgl}.json`, JSON.stringify({ aplikasi: K.namaAplikasi, dibuat: new Date().toISOString(), data }, null, 1), "application/json");
+      // dicatat untuk pengingat cadangan di Beranda (Admin)
+      try { await App.db.simpan("pengaturan", { id: "cadangan", terakhir: new Date().toISOString(), oleh: (App.pengguna || {}).nama || "" }); } catch (e) { console.warn(e); }
+      App.toast("Cadangan diunduh. Simpan file ini di tempat aman (berisi SEMUA data) — jangan dibagikan lewat grup.", 7000);
     };
 
     // satu sheet per menu, memakai judul kolom dari modulnya
