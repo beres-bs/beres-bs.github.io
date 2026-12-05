@@ -157,6 +157,15 @@
     return Object.values(lot).map((l) => Object.assign(l, { sisa: l.awal + l.beli - l.pakai }));
   };
 
+  /* NIHIL PER REKENING (diisi Admin, koleksi "nihilrek"): doc { kegiatan, tahun, bulan (0 = seluruh tahun), rekening: [kelompok] }
+     P.rekeningNihil(NR, sub, tahun, dari, sampai) → kelompok yang nihil di SEMUA bulan dari..sampai */
+  P.rekeningNihil = (NR, sub, tahun, dari, sampai) => {
+    const docs = (NR || []).filter((x) => x.kegiatan === sub && (x.tahun == null || x.tahun == tahun));
+    const bulanIni = (m) => new Set(docs.filter((x) => Number(x.bulan) === 0 || Number(x.bulan) === m).flatMap((x) => x.rekening || []));
+    let hasil = null;
+    for (let m = dari; m <= (sampai || dari); m++) { const s = bulanIni(m); hasil = hasil ? new Set([...hasil].filter((k) => s.has(k))) : s; }
+    return hasil || new Set();
+  };
   // "No. BAST 12/BAST/2026 · 05-03-2026" dari Barang Masuk (diisi per rekening belanja saat input pembelian)
   P.teksBast = (r) => {
     if (!r || !r.noBast) return "";

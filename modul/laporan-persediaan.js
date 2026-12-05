@@ -16,6 +16,8 @@ App.daftarModul({
     const pj = await P.pejabat();
     const ttdSemua = await App.db.semua("penandatangan").catch(() => []);
     const NIHIL = await App.db.semua("nihil").catch(() => []);   // bulan yang dinyatakan nihil per sub-kegiatan (menu Input per Sub-Kegiatan)
+    const NR = await App.db.semua("nihilrek").catch(() => []);   // rekening belanja yang dinihilkan Admin per sub-kegiatan
+    let NIHIL_REK = new Set();                                   // kelompok nihil untuk lembar sub-kegiatan yang sedang disusun
     // untuk cetak "Kontrol DPA & Kontrak/SP"
     await App.muatSkrip("inti/kontrol.js");
     const REAL = (await App.db.semua("realisasi").catch(() => [])).filter((r) => r.tahun == D.tahun);
@@ -88,6 +90,7 @@ App.daftarModul({
       // Pengendalian DPA / Kontrak: semua barang DPA / kontrak.
       if (subId) {
         D.barang.forEach((b) => {
+          if (NIHIL_REK.has(b.kelompok)) return;   // rekening dinihilkan Admin: barangnya tidak ditagihkan
           const t = kendali ? P.targetBarang(D, b, subId, kendali, BATAS) : P.targetTampil(D, b, subId, BATAS);
           if (!t || !t.v) return;
           const ada = rows.filter((r) => r.barangId === b.id);
@@ -134,6 +137,8 @@ App.daftarModul({
     /* ---------- LEMBAR 1: laporan persediaan (per sub-kegiatan / rincian semua) ---------- */
     function lembar(p, lots, subId, judulUtama, info, pptk) {
       const kendali = st.kendali || "";
+      NIHIL_REK = subId ? P.rekeningNihil(NR, subId, T, p.dari, p.sampai) : new Set();
+      const nihilRek = [...NIHIL_REK];
       const grup = susun(lots, subId, kendali);
       const nk = kendali ? 5 : 0;
       const nKol = 14 + nk;
@@ -175,8 +180,9 @@ App.daftarModul({
         </thead><tbody>${tb}</tbody></table>
         ${subId && semua.length && !semua.some((r) => r.awal || r.beli || r.pakai || r.sisa) && !nihilBln.length ? `<div class="pita tak-cetak">⚠ Barang Masuk / Keluar sub-kegiatan ini belum diinput untuk periode ini — barang dari DPA / kontrak ditampilkan dengan nilai 0. Input di menu <a href="#/persediaan-sub">Persediaan per Sub-Kegiatan</a> (tab Barang Masuk / Barang Keluar), atau nyatakan Nihil.</div>` : ""}
         ${subId && !st.habisPakai && semua.some((r) => r.beli) && !D.keluar.some((k) => k.kegiatan === subId && Number(k.bulan) >= p.dari && Number(k.bulan) <= p.sampai)
-          ? `<div class="pita tak-cetak">ℹ Barang Keluar (pemakaian) periode ini belum diisi, jadi saldo akhir masih sama dengan stok. Bila barang sudah dipakai, isi di <a href="#/persediaan-sub">Persediaan per Sub-Kegiatan</a> → tab 📤 Barang Keluar (tombol “⇄ Sama dengan Barang Masuk” atau “⇄ Habiskan stok”).</div>` : ""}
+          ? `<div class="pita tak-cetak">ℹ Barang Keluar (pemakaian) periode ini belum diisi, jadi saldo akhir masih sama dengan stok. Bila barang sudah dipakai, isi di <a href="#/persediaan-sub">Persediaan per Sub-Kegiatan</a> → tab 📤 Barang Keluar (tombol “⤓ Input dari Kontrak / DPA” mengisi sesuai stok).</div>` : ""}
         ${nihilBln.length ? `<div class="ctk-catatan"><b>Keterangan NIHIL:</b> tidak ada barang masuk dan barang keluar pada bulan ${nihilBln.map((x) => BLN[x - 1]).join(", ")} ${T}.</div>` : ""}
+        ${nihilRek.length ? `<div class="ctk-catatan"><b>Keterangan NIHIL per rekening:</b> tidak ada pembelian maupun pemakaian pada rekening ${nihilRek.map((k) => App.esc((rek[k] ? rek[k] + " " : "") + k)).join("; ")} periode ini.</div>` : ""}
         <div class="ctk-catatan">Harga satuan = harga perolehan termasuk PPN. Masuk dicatat menurut tanggal barang diterima (BAST). ${kendali ? `Kolom 15–19 adalah pengendalian ${kN} (bukan bagian laporan persediaan): volume ${kN} yang berlaku per ${p.tglAkhir}${kendali === "kontrak" ? " (kontrak/adendum bertanggal sesudahnya belum dihitung)" : " (DPA Perubahan dipakai setelah tanggal pengesahannya)"}; "dibeli s.d. periode" = pembelian Januari s.d. akhir periode; kolom 19 = No. &amp; tanggal BAST pembelian periode ini.` : ""}</div>
         ${kaki(p, pptk)}</section>`;
     }
@@ -292,7 +298,7 @@ App.daftarModul({
           || '<div class="pita">Belum ada persediaan / target pada periode ini.</div>';
       } else if (st.cakupan === "kontrol") {
         const ids = subIds().filter((id) => id !== "_tanpa");
-        html = ids.map((id) => App.htmlKontrolPersediaan(D, { sub: id, bulan: p.sampai, realisasi: REAL, penyedia: PNY, pejabat: pj, pptk: pptkSub(id) }).html).join("")
+        html = ids.map((id) => App.htmlKontrolPersediaan(D, { sub: id, bulan: p.sampai, realisasi: REAL, penyedia: PNY, pejabat: pj, pptk: pptkSub(id), nihilRek: P.rekeningNihil(NR, id, T, p.sampai, p.sampai) }).html).join("")
           || '<div class="pita">Belum ada sub-kegiatan dengan barang DPA / kontrak.</div>';
       } else if (st.cakupan === "rincian") {
         html = lembar(p, lots, null, "LAPORAN PERSEDIAAN BARANG PAKAI HABIS (RINCIAN)", infoOpd(), null);

@@ -45,6 +45,24 @@ App.daftarModul({
     const namaPny = (id) => (daftarPny.find((p) => p.id === id) || {}).nama || "";
     const isianPny = (nilai) => ({ id: "penyedia", label: "Perusahaan (khusus peran Penyedia)", tipe: "pilih", nilai: nilai || "",
       pilihan: [{ nilai: "", label: "— bukan akun penyedia —" }].concat(daftarPny.map((p) => ({ nilai: p.id, label: p.nama + (p.npwp ? " · NPWP " + p.npwp : "") }))) });
+    // akun per SUB-KEGIATAN (mis. staf di bawah PPTK): centang sub-kegiatan yang dikerjakan (disimpan per kode, berlaku lintas tahun)
+    const daftarSub = (await App.db.semua("kegiatan").catch(() => [])).filter((k) => k.kode && (k.tahun == null || k.tahun == K.tahun))
+      .sort((a, b) => String(a.kode).localeCompare(String(b.kode), "id", { numeric: true }));
+    const pilihanSub = daftarSub.map((k) => ({ nilai: k.kode, ket: k.nama }));
+    const isianSub = (nilai) => ({ id: "subKegiatan", label: "Sub-kegiatan yang dikerjakan — kosongkan bila akun mengerjakan seluruh bidangnya (akun bidang / PPTK)", tipe: "centang", pilihan: pilihanSub, nilai: nilai || [] });
+    // PPTK atasan (untuk monitoring per akun)
+    const isianAtasan = (nilai, uidSendiri) => ({ id: "atasan", label: "PPTK atasan (opsional — untuk akun staf per sub-kegiatan)", tipe: "pilih", nilai: nilai || "",
+      pilihan: [{ nilai: "", label: "— tidak ada —" }].concat((el._daftar || []).filter((a) => a.uid !== uidSendiri && a.aktif === true && App.daftarPeranDari(a.peran).includes("PPTK")).map((a) => ({ nilai: a.uid, label: a.nama + " (NIP " + a.nip + ")" }))) });
+    const namaAkun = (uid) => ((el._daftar || []).find((a) => a.uid === uid) || {}).nama || "";
+    const cakupan = (a) => {
+      const pr = App.daftarPeranDari(a.peran);
+      if (pr.includes("Penyedia")) return "🏪 " + App.esc(namaPny(a.penyedia) || "(perusahaan belum dipilih)");
+      if (App.adalahAdmin(pr)) return "Semua";
+      const sub = App.daftarPeranDari(a.subKegiatan).filter(Boolean);
+      const atas = a.atasan ? '<div class="kecil">di bawah PPTK: ' + App.esc(namaAkun(a.atasan) || "-") + "</div>" : "";
+      if (sub.length) return "<b>" + sub.length + " sub-kegiatan</b><br>" + sub.map((x) => App.esc(x)).join("<br>") + atas;
+      return (teksBidang(a.bidang) ? teksBidang(a.bidang).map(App.esc).join("<br>") : "Semua bidang") + atas;
+    };
     const cekPny = (h) => {
       if (h.peran.includes("Penyedia") && !h.peran.includes("Admin") && !h.penyedia) { App.toast("Peran Penyedia: pilih perusahaannya (data di menu Penyedia).", 6000); return false; }
       if (h.peran.includes("Penyedia") && h.peran.length > 1) { App.toast("Peran Penyedia sebaiknya tidak digabung dengan peran lain (akun penyedia hanya melihat datanya sendiri).", 6000); return false; }
@@ -58,10 +76,10 @@ App.daftarModul({
       const urutPeran = (a) => Math.min(...App.daftarPeranDari(a.peran).map((p) => { const i = peranList.indexOf(p); return i < 0 ? 99 : i; }), 99);
       daftar.sort((a, b) => (b.aktif === true) - (a.aktif === true) || urutPeran(a) - urutPeran(b) || String(a.nama).localeCompare(b.nama, "id"));
       el._daftar = daftar;
-      el.querySelector(".wadah").innerHTML = `<div class="tabel-bungkus"><table><thead><tr><th>No</th><th>NIP</th><th>Nama</th><th>Jabatan</th><th>Peran</th><th>Bidang</th><th>Status</th><th class="aksi"></th></tr></thead><tbody>` +
+      el.querySelector(".wadah").innerHTML = `<div class="tabel-bungkus"><table><thead><tr><th>No</th><th>NIP</th><th>Nama</th><th>Jabatan</th><th>Peran</th><th>Cakupan (bidang / sub-kegiatan)</th><th>Status</th><th class="aksi"></th></tr></thead><tbody>` +
         daftar.map((a, i) => `<tr class="${a.aktif === true ? "" : "redup"}"><td>${i + 1}</td><td>${App.esc(a.nip)}</td><td>${App.esc(a.nama)}${a.uid === saya.uid ? " <span class='kecil'>(Anda)</span>" : ""}</td>
           <td>${App.esc(a.jabatan || "")}</td><td>${App.daftarPeranDari(a.peran).map((p) => `<span class="lencana">${App.esc(p)}</span>`).join(" ")}</td>
-          <td class="kecil">${App.daftarPeranDari(a.peran).includes("Penyedia") ? "🏪 " + App.esc(namaPny(a.penyedia) || "(perusahaan belum dipilih)") : teksBidang(a.bidang) && !App.adalahAdmin(App.daftarPeranDari(a.peran)) ? teksBidang(a.bidang).map(App.esc).join("<br>") : "Semua bidang"}</td><td>${a.aktif === true ? "Aktif" : "Nonaktif"}</td>
+          <td class="kecil">${cakupan(a)}</td><td>${a.aktif === true ? "Aktif" : "Nonaktif"}</td>
           <td class="aksi"><button class="tombol kecil-btn" data-ubah="${App.esc(a.uid)}">Ubah</button>
             ${a.uid === saya.uid ? "" : `<button class="tombol kecil-btn" data-sandi="${App.esc(a.uid)}">🔑 Kata sandi</button> <button class="tombol kecil-btn bahaya" data-hapus="${App.esc(a.uid)}">🗑 Hapus</button>`}</td></tr>`).join("") +
         `</tbody></table></div>`;
@@ -74,6 +92,8 @@ App.daftarModul({
         { id: "jabatan", label: "Jabatan" },
         { id: "peran", label: "Peran (boleh centang lebih dari satu)", tipe: "centang", pilihan: pilihanPeran, nilai: [] },
         { id: "bidang", label: "Bidang — kosongkan bila boleh mengerjakan semua bidang", tipe: "centang", pilihan: pilihanBidang, nilai: [] },
+        isianSub([]),
+        isianAtasan("", null),
         isianPny(""),
         { id: "sandi", label: "Kata sandi awal (minimal 6 karakter)", tipe: "password", petunjuk: "Beritahukan ke pengguna, lalu minta ia menggantinya setelah masuk." },
       ], "Buat akun");
@@ -87,7 +107,7 @@ App.daftarModul({
       App.toast("Membuat akun…", 8000);
       try {
         const uid = await akun.buatAkun(h.nip, h.sandi);
-        await akun.simpanAnggota(uid, { nip: h.nip, nama: h.nama, jabatan: h.jabatan, peran: bentukPeran(h.peran), bidang: h.bidang, penyedia: h.peran.includes("Penyedia") ? h.penyedia : "", aktif: true, dibuat: new Date().toISOString(), dibuatOleh: saya.nama });
+        await akun.simpanAnggota(uid, { nip: h.nip, nama: h.nama, jabatan: h.jabatan, peran: bentukPeran(h.peran), bidang: h.bidang, subKegiatan: h.subKegiatan || [], atasan: h.atasan || "", penyedia: h.peran.includes("Penyedia") ? h.penyedia : "", aktif: true, dibuat: new Date().toISOString(), dibuatOleh: saya.nama });
         await gambar();
         tampilkanSandi("Akun dibuat", h.nama, h.nip, h.sandi);
       } catch (e) {
@@ -179,6 +199,8 @@ App.daftarModul({
         { id: "jabatan", label: "Jabatan", nilai: a.jabatan },
         { id: "peran", label: "Peran (boleh centang lebih dari satu)", tipe: "centang", pilihan: pilihanPeran, nilai: App.daftarPeranDari(a.peran) },
         { id: "bidang", label: "Bidang — kosongkan bila boleh mengerjakan semua bidang", tipe: "centang", pilihan: pilihanBidang, nilai: teksBidang(a.bidang) || [] },
+        isianSub(App.daftarPeranDari(a.subKegiatan)),
+        isianAtasan(a.atasan, a.uid),
         isianPny(a.penyedia),
         { id: "aktif", label: "Status", tipe: "pilih", pilihan: ["Aktif", "Nonaktif"], nilai: a.aktif === true ? "Aktif" : "Nonaktif" },
       ]);
@@ -188,7 +210,7 @@ App.daftarModul({
       if (uid === saya.uid && (h.aktif !== "Aktif" || !App.adalahAdmin(h.peran)))
         return App.toast("Anda tidak bisa menonaktifkan atau melepas peran Admin dari akun Anda sendiri.", 6000);
       try {
-        await akun.simpanAnggota(uid, { nama: h.nama, jabatan: h.jabatan, peran: bentukPeran(h.peran), bidang: h.bidang, penyedia: h.peran.includes("Penyedia") ? h.penyedia : "", aktif: h.aktif === "Aktif", diubah: new Date().toISOString(), diubahOleh: saya.nama });
+        await akun.simpanAnggota(uid, { nama: h.nama, jabatan: h.jabatan, peran: bentukPeran(h.peran), bidang: h.bidang, subKegiatan: h.subKegiatan || [], atasan: h.atasan || "", penyedia: h.peran.includes("Penyedia") ? h.penyedia : "", aktif: h.aktif === "Aktif", diubah: new Date().toISOString(), diubahOleh: saya.nama });
         App.toast("Tersimpan.");
         gambar();
       } catch (e) { App.toast("Gagal menyimpan: " + App.pesanGalat(e), 6000); }

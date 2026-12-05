@@ -7,7 +7,7 @@ App.daftarModul({
   id: "persediaan-sub",
   judul: "Persediaan per Sub-Kegiatan",
   ikon: "🗂️",
-  koleksi: ["masuk", "keluar", "nihil"],
+  koleksi: ["masuk", "keluar", "nihil", "nihilrek"],
   perTahun: true,
   async tampil(el) {
     const T = App.K.tahun;
@@ -23,7 +23,8 @@ App.daftarModul({
       const P = App.Persediaan;
       const [D, realisasi, penyedia, pj, ttd] = await Promise.all([P.muat(), App.db.semua("realisasi").catch(() => []), App.db.semua("penyedia").catch(() => []), P.pejabat(), App.db.semua("penandatangan").catch(() => [])]);
       const pptk = App.pptkDari(st.sub, { penandatangan: ttd, kegiatan: D.kegiatan, kontrak: D.kontrak }) || {};
-      const H = App.htmlKontrolPersediaan(D, { sub: st.sub, bulan: st.bulan, realisasi: realisasi.filter((r) => r.tahun == T), penyedia, pejabat: pj, pptk });
+      const NR = await App.db.semua("nihilrek").catch(() => []);
+      const H = App.htmlKontrolPersediaan(D, { sub: st.sub, bulan: st.bulan, realisasi: realisasi.filter((r) => r.tahun == T), penyedia, pejabat: pj, pptk, nihilRek: P.rekeningNihil(NR, st.sub, T, Number(st.bulan), Number(st.bulan)) });
       wadah.innerHTML = `<style>@page { size: 330mm 215mm; margin: 8mm 8mm; }</style>
         <div class="kartu tak-cetak"><div class="baris-alat"><button class="tombol utama" type="button" data-cetak-k>🖨 Cetak (F4)</button><button class="tombol" type="button" data-pdf-k>⤓ PDF</button><button class="tombol" type="button" data-excel-k>⤓ Excel</button>
           <span class="kecil">Kontrol s.d. bulan terpilih: pagu DPA per rekening, barang DPA vs kontrak / SP, pembelian (BAST), dan SPJ Fungsional. ⚠ = perlu dicek.</span></div></div>
@@ -41,8 +42,8 @@ App.daftarModul({
       <p class="ket">Langkah: <b>1.</b> pilih sub-kegiatan &amp; bulan → <b>2.</b> isi Barang Masuk (pembelian, sesuai BAST/BASTHP) dan Barang Keluar (pemakaian) → <b>3.</b> cetak laporannya. Semua untuk sub-kegiatan &amp; bulan yang sama, jadi tidak tertukar.</p>
       ${App.pitaBidang()}
       <div class="kartu tak-cetak">
-        <div class="baris-alat">
-          <label style="flex:1;min-width:320px"><b>1. Sub-kegiatan</b> <span class="pilih-cari pilih-sub" style="display:block"><input class="c-sub" value="${App.esc((pilihSub.find((x) => x.nilai === st.sub) || {}).label || "")}" placeholder="🔍 Ketik kode atau nama…" autocomplete="off"><div class="pilih-cari-daftar" hidden></div></span></label>
+        <div class="baris-alat pilih-utama">
+          <label style="flex:1;min-width:320px"><b>1. Pilih sub-kegiatan</b> <span class="pilih-cari pilih-sub" style="display:block"><input class="c-sub" value="${App.esc((pilihSub.find((x) => x.nilai === st.sub) || {}).label || "")}" placeholder="🔍 Ketik kode / nama sub-kegiatan atau kode rekening belanja…" autocomplete="off"><div class="pilih-cari-daftar" hidden></div></span></label>
           <label><b>Bulan</b> <select class="c-bulan">${App.pilihanBulan().map((b) => `<option value="${b.nilai}"${b.nilai == st.bulan ? " selected" : ""}>${b.label}</option>`).join("")}</select></label>
         </div>
         <div class="baris-alat tab-persediaan" style="margin-top:6px"><b>2.</b> ${TAB.map(([k, t]) => `<button class="tombol" type="button" data-tab="${k}">${t}</button>`).join("")}</div>

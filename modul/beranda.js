@@ -44,9 +44,23 @@ App.daftarModul({
     }).join("");
 
     el.innerHTML = `
-      <h1>Selamat datang${App.mode === "firebase" ? ", " + App.esc(App.pengguna.nama) : ""}</h1>
-      <p class="kecil">Masuk sebagai <b>${App.esc(App.teksPeran(App.pengguna.peran))}</b>${App.mode === "firebase" ? "" : " (mode coba)"}</p>
-      <p class="ket">${App.esc(K.kepanjangan)} · ${App.esc(K.instansi)} · Tahun ${K.tahun}</p>
+      <div class="beranda-hero">
+        <div>
+          <h1>Selamat datang${App.mode === "firebase" ? ", " + App.esc(App.pengguna.nama) : ""} 👋</h1>
+          <p class="ket">${App.esc(K.kepanjangan)} · ${App.esc(K.instansi)}</p>
+          <span class="lencana-peran">${App.esc(App.labelPeran(App.pengguna.peran).replace(/^\(|\)$/g, ""))}${App.mode === "firebase" ? "" : " · mode coba"}</span>
+          <span class="lencana-peran">📅 Tahun Anggaran ${K.tahun}</span>
+        </div>
+        <svg viewBox="0 0 160 110" aria-hidden="true">
+          <ellipse cx="80" cy="102" rx="70" ry="6" fill="#000" opacity=".15"/>
+          <rect x="88" y="8" width="58" height="76" rx="6" fill="#fff" transform="rotate(6 117 46)"/>
+          <g transform="rotate(6 117 46)"><rect x="96" y="18" width="30" height="5" rx="2.5" fill="#0f766e"/><rect x="96" y="30" width="42" height="4" rx="2" fill="#b7d9d4"/><rect x="96" y="40" width="36" height="4" rx="2" fill="#b7d9d4"/>
+            <circle cx="128" cy="68" r="9" fill="#22c55e"/><path d="M124 68 l3 3 l6 -6" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/></g>
+          <rect x="14" y="52" width="58" height="46" rx="4" fill="#f59e0b"/><rect x="38" y="52" width="10" height="46" fill="#fff" opacity=".35"/>
+          <rect x="30" y="22" width="46" height="32" rx="4" fill="#fcd34d"/><rect x="48" y="22" width="9" height="32" fill="#fff" opacity=".35"/>
+          <path d="M18 18 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3 l7 -3z" fill="#fde68a"/>
+        </svg>
+      </div>
       ${App.mode !== "firebase" ? `<div class="pita"><b>Mode coba:</b> data tersimpan di browser laptop ini saja.
         Rajin-rajin buat cadangan di menu <a href="#/data">Data &amp; Cadangan</a>.</div>` : ""}
       <div class="ringkas">${kartu.map((k) => `<a class="kartu" href="#/${k[3]}" style="text-decoration:none;color:inherit">

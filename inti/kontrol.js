@@ -67,9 +67,10 @@
       if (pagu != null && vK > pagu + 1) st.push("kontrak > pagu");
       if (fR != null && Math.abs(fR - vB) > 1000) st.push("BAST ≠ SPJ (" + App.rp(Math.round(vB - fR)) + ")");
       if (pagu != null && fR != null && fR > pagu + 1) st.push("SPJ > pagu");
+      if (o.nihilRek && o.nihilRek.has(g)) { st.length = 0; st.push("∅ NIHIL (ditetapkan Admin)"); }
       tot.pagu += pagu || 0; tot.dpa += vD; tot.k += vK; tot.b += vB; tot.f += fR || 0;
       tA += `<tr><td>${App.esc(kode)}</td><td>${App.esc(g)}</td><td class="angka">${pagu == null ? "-" : n(pagu)}</td><td class="angka">${n(vD)}</td><td class="angka">${n(vK)}</td><td class="angka">${n(vB)}</td>
-        <td class="angka">${fR == null ? "-" : n(fR)}</td><td class="angka">${pagu == null || fR == null ? "-" : n(pagu - fR)}</td><td class="kecil">${st.length ? '<span style="color:var(--bahaya)">⚠ ' + App.esc(st.join("; ")) + "</span>" : "✅"}</td></tr>`;
+        <td class="angka">${fR == null ? "-" : n(fR)}</td><td class="angka">${pagu == null || fR == null ? "-" : n(pagu - fR)}</td><td class="kecil">${st.length ? (/NIHIL/.test(st[0]) ? App.esc(st[0]) : '<span style="color:var(--bahaya)">⚠ ' + App.esc(st.join("; ")) + "</span>") : "✅"}</td></tr>`;
       excel.push([kode, g, pagu == null ? "" : pagu, vD, vK, vB, fR == null ? "" : fR, pagu == null || fR == null ? "" : pagu - fR, st.length ? st.join("; ") : "sesuai"]);
     });
     excel.push(["", "JUMLAH", tot.pagu, tot.dpa, tot.k, tot.b, fSub ? tot.f : "", fSub ? tot.pagu - tot.f : "", ""]);

@@ -424,9 +424,17 @@
     [/suku cadang/i, "Suku Cadang Alat Angkutan"],
     [/kegiatan kantor\s*-?\s*lainnya|kantor lainnya/i, "Alat/Bahan untuk Kegiatan Kantor Lainnya"],
   ];
-  const kelompokRekening = (nama) => {
+  // Kelompok persediaan ditentukan dari KODE rekening (config.rekeningKelompok, mis. 5.1.02.01.001.00036 = Alat/Bahan
+  // untuk Kegiatan Kantor Lainnya). Nama hanya dipakai bila kode tidak ada. Dengan begitu rekening lain yang namanya mirip
+  // (Belanja Sewa / Pemeliharaan / Modal "Alat Kantor Lainnya") TIDAK ikut dianggap persediaan.
+  const kelompokRekening = (nama, kode) => {
+    const kel = App.K.kelompok || [];
+    if (kode) {
+      const k = Object.entries(App.K.rekeningKelompok || {}).find(([, kd]) => kd && kd === String(kode).trim());
+      return k && kel.includes(k[0]) ? k[0] : "";
+    }
     const k = KATA_KELOMPOK.find(([re]) => re.test(nama || ""));
-    return k && (App.K.kelompok || []).includes(k[1]) ? k[1] : "";
+    return k && kel.includes(k[1]) ? k[1] : "";
   };
   async function bacaDpaRincian(buffer, namaFile) {
     const pdf = await bukaPdf(buffer);
@@ -522,7 +530,7 @@
         }
         const nama = bag.join(" ").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim();
         const rp = b.it.filter((x) => /^Rp/i.test(x.t)).sort((p, q) => p.x - q.x);   // murni: [jumlah]; perubahan: [sebelum, setelah, bertambah/berkurang]
-        rek = { kode: b.kode, nama, kelompok: kelompokRekening(nama), jumlah: rp.length ? rupiah(((H.perubahan && rp[1]) || rp[0]).t) : null, item: [] };
+        rek = { kode: b.kode, nama, kelompok: kelompokRekening(nama, b.kode), jumlah: rp.length ? rupiah(((H.perubahan && rp[1]) || rp[0]).t) : null, item: [] };
         H.rekening.push(rek);
       }
       rekPada[i] = rek;
@@ -588,7 +596,7 @@
       if (mTgl && !H.tanggal) { const b = BL.indexOf(mTgl[2].slice(0, 3).toLowerCase()); if (b >= 0) H.tanggal = `${mTgl[3]}-${String(b + 1).padStart(2, "0")}-${mTgl[1].padStart(2, "0")}`; }
       if (/^\d+(\.\d+){5}$/.test(a)) {
         const nilai = r.filter((c) => /^Rp/i.test(String(c).trim())).map(uangX);   // murni: [jumlah]; perubahan: [sebelum, setelah, …]
-        rek = { kode: a, nama: d, kelompok: kelompokRekening(d), jumlah: nilai.length ? (H.perubahan && nilai.length > 1 ? nilai[1] : nilai[nilai.length - 1]) : null, item: [] };
+        rek = { kode: a, nama: d, kelompok: kelompokRekening(d, a), jumlah: nilai.length ? (H.perubahan && nilai.length > 1 ? nilai[1] : nilai[nilai.length - 1]) : null, item: [] };
         H.rekening.push(rek); return;
       }
       const mSpek = d.match(/^(.*?)\s*Spesifikasi\s*:\s*(.+)$/i);

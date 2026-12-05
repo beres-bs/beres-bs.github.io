@@ -67,7 +67,7 @@ window.KONFIG = {
 
     { judul: "Lainnya", ikon: "⚙️", modul: [
         "impor",               // ⤒ Pusat Upload: satu tempat untuk semua file (DPA, SP, SPJ Fungsional/LRA, KIB)
-        "monitoring",          // Admin: bidang / sub-kegiatan mana yang belum mengerjakan input persediaan
+        "monitoring",          // Admin: Monitoring Input per bidang, per sub-kegiatan & per akun
         "hapus-upload",        // Admin: hapus data DPA / SP / kontrak hasil upload dengan centang
         "pengguna",
         "data",
@@ -91,6 +91,9 @@ window.KONFIG = {
     "Operator Persediaan":       { lihat: ["Persediaan", "Anggaran"],    tulis: ["Persediaan"] },
     "Operator Aset (KIB & KIR)": { lihat: ["KIB", "KIR"],                tulis: ["KIB", "KIR"] },
     "Operator SPJ & Barang":     { lihat: ["SPJ", "Anggaran", "Barang"], tulis: ["SPJ", "Barang"] },
+    // PPTK: sama seperti operator Persediaan, biasanya per bidang; stafnya bisa dibuatkan akun per sub-kegiatan
+    // (menu Pengguna → isian "Sub-kegiatan yang dikerjakan" & "PPTK atasan")
+    "PPTK":                      { lihat: ["SPJ", "Anggaran", "Persediaan"], tulis: ["Persediaan"] },
     "Pimpinan":                  { lihat: ["SPJ", "Anggaran", "Barang"], tulis: [] },
     // Penyedia (pihak luar): hanya melihat kontrak & data perusahaannya SENDIRI (dipilih Admin di menu Pengguna)
     "Penyedia":                  { lihat: ["spj-kontrak", "spj-penyedia"], tulis: [] },

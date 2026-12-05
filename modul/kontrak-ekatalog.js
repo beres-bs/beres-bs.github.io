@@ -15,7 +15,7 @@ App.daftarModul({
     const keg = kegiatan.filter((k) => (k.tahun == null || k.tahun == T) && App.kegBoleh(k));   // hanya bidang akun ini
     const petaKeg = Object.fromEntries(keg.map((k) => [k.id, k]));
     const petaPny = Object.fromEntries(penyedia.map((p) => [p.id, p]));
-    const terbatas = !!App.bidangSaya();
+    const terbatas = App.terbatas();
     const ekat = kontrakSemua.filter((k) => (k.tahun == null || k.tahun == T) && (k.metode === "e-Katalog" || /^EP-/i.test(k.noSp || "")) &&
       (k.kegiatan ? !!petaKeg[k.kegiatan] || !kegiatan.some((x) => x.id === k.kegiatan) && !terbatas : !terbatas));
     const st = { pilih: "", semuaSub: null };

@@ -108,6 +108,9 @@
         .forEach((c) => { if (c.kegiatan) (kontrakPer[c.kegiatan] = kontrakPer[c.kegiatan] || []).push(c); });
       await App.crud(el, {
         saringBaris: (r) => App.kegBoleh(r),
+        // cari dengan kode / nama sub-kegiatan, kegiatan, program, atau kode / nama rekening belanja (rincian DPA)
+        teksCari: (r) => App.teksCariSub(r),
+        placeholderCari: "🔍 Cari kode / nama sub-kegiatan atau kode / nama rekening belanja…",
         klikBaris: (r) => bukaKontrak(r),
         judulKlik: "Klik untuk melihat kontrak sub-kegiatan ini",
         judul: "Sub-Kegiatan & Pagu DPA",
@@ -285,7 +288,7 @@
         <div class="baris-alat" style="margin-top:6px"><button class="tombol" type="button" data-excel-dpa>⤓ Excel</button></div>
         <div class="tabel-bungkus"><table><thead><tr><th>Kode</th><th>Program / Kegiatan / Sub-Kegiatan</th><th class="angka">Pagu DPA Murni (Rp)</th>${P ? '<th class="angka">Pagu DPA Perubahan (Rp)</th><th class="angka">Bertambah / (Berkurang)</th>' : ""}</tr></thead>
         <tbody>${html || `<tr><td colspan="5" class="kosong">Belum ada sub-kegiatan.</td></tr>`}</tbody>
-        <tfoot><tr class="total"><td colspan="2">JUMLAH${App.bidangSaya() ? " (bidang Anda)" : ""}</td>${sel(xt)}</tr></tfoot></table></div></details>`;
+        <tfoot><tr class="total"><td colspan="2">JUMLAH${App.terbatas() ? " (bidang / sub-kegiatan Anda)" : ""}</td>${sel(xt)}</tr></tfoot></table></div></details>`;
     const wadah = el.querySelector(".kartu");
     wadah.parentNode.insertBefore(kartu, wadah);
     const kM = kartu.querySelector(".k-masalah");

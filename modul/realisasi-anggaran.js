@@ -30,7 +30,7 @@ App.daftarModul({
     try { Object.assign(st, JSON.parse(sessionStorage.getItem("realisasi_anggaran") || "{}"), { buka: {} }); } catch (e) {}
     const n = (v) => (Number(v) ? App.rp(Math.round(v)) : "-");
     const pct = (a, b) => (b ? (Math.round((a / b) * 1000) / 10).toLocaleString("id-ID") + "%" : "-");
-    const TERBATAS = !!App.bidangSaya();
+    const TERBATAS = App.terbatas();
     const kegDariKode = (kode) => KEG.find((k) => k.kode === kode) || null;
     const bolehSub = (kode) => { const k = kegDariKode(kode); return k ? App.kegBoleh(k) : App.bidangBoleh(App.namaBidang(App.bidangDariKode(kode))); };
     // nama sub-kegiatan / rekening bila file lama tanpa uraian

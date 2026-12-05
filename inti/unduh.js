@@ -73,7 +73,8 @@
       styles: { font: "helvetica", fontSize: 7, cellPadding: 0.9, lineColor: 0, lineWidth: 0.15, textColor: 0, valign: "middle", overflow: "linebreak" },
       headStyles: { fillColor: [232, 232, 232], textColor: 0, fontStyle: "bold", halign: "center" } });
     const tinggiTtd = (b, cat) => (cat ? doc.splitTextToSize(cat, LEBAR).length * 3.4 + 2 : 0) + (b ? 10 + Math.max(...b.kol.map((k) => k.length)) * 4.2 + 14 : 0);
-    const tulisCatatan = (t, y) => { doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); const l = doc.splitTextToSize(pdfTeks(t), LEBAR); doc.text(l, ML, y + 3); return y + l.length * 3.4 + 2; };
+    // catatan kaki: kecil, miring, warna samar
+    const tulisCatatan = (t, y) => { doc.setFont("helvetica", "italic"); doc.setFontSize(6.5); doc.setTextColor(120); const l = doc.splitTextToSize(pdfTeks(t), LEBAR); doc.text(l, ML, y + 3); doc.setTextColor(0); return y + l.length * 3 + 2; };
     const tulisTtd = (b, y) => {
       y += 6;
       const lebarK = LEBAR / Math.max(3, b.kol.length);
@@ -234,7 +235,7 @@
           r++;
         }
         else if (b.j === "teks") { gabung(r, 1, r, C); const s = ws.getCell(r, 1); s.value = b.t; s.font = { name: "Arial", size: 10, bold: !!b.tebal }; s.alignment = { wrapText: true }; r++; }
-        else if (b.j === "catatan") { gabung(r, 1, r, C); const s = ws.getCell(r, 1); s.value = b.t; s.font = { name: "Arial", size: 8, italic: true }; s.alignment = { wrapText: true, vertical: "top" }; ws.getRow(r).height = Math.max(15, Math.ceil(b.t.length / (C * 9)) * 12); r += 2; }
+        else if (b.j === "catatan") { gabung(r, 1, r, C); const s = ws.getCell(r, 1); s.value = b.t; s.font = { name: "Arial", size: 7, italic: true, color: { argb: "FF808080" } }; s.alignment = { wrapText: true, vertical: "top" }; ws.getRow(r).height = Math.max(15, Math.ceil(b.t.length / (C * 9)) * 12); r += 2; }
         else if (b.j === "tabel") tulisTabel(b);
         else if (b.j === "ttd") {
           const n = Math.max(3, b.kol.length), lebarB = Math.max(1, Math.floor(C / n));
