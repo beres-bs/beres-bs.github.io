@@ -144,8 +144,14 @@ Pengaturan tambahan di Firebase Console (disarankan):
   **✏️ KIB Perubahan / Perbaikan** (data yang sedang dipakai; sel yang berbeda dari file awal diberi warna).
   Unggah ulang file KIB **sekali** agar tab KIB Awal terisi.
 - Pembagian ke ruangan dilakukan di **KIR** (bukan di form KIB). Barang yang belum masuk ruangan ada di kelompok **⚠ Belum ditempatkan**.
-- Kotak ringkasan kondisi (Baik / Rusak Ringan / Rusak Berat) bisa diklik untuk menyaring; ada juga saringan **tahun**.
-- Klik judul kolom untuk mengurutkan (klik lagi untuk membalik urutan).
+- Saringan di atas tabel:
+  - **Semua kategori barang** — kelompok menurut kode barang, mis. *1.3.2.02 Alat Angkutan*, *1.3.2.05 Alat Kantor dan Rumah Tangga*, *1.3.2.10 Komputer*.
+  - **Semua nama barang** — mis. *Lap Top*, *Printer*, *Kursi Besi/Metal*. Setelah kategori dipilih, daftar nama hanya berisi barang di kategori itu.
+  - **Kondisi** dan **tahun**. Semua saringan bisa digabung (mis. Komputer + Rusak Berat + 2015).
+- Kotak ringkasan kondisi (Baik / Rusak Ringan / Rusak Berat) mengikuti saringan yang dipilih dan bisa diklik untuk menyaring.
+- Urutkan lewat pilihan **Urut: …** (termasuk **Urut: Kategori barang** dan **Urut: Nama / jenis barang**) atau klik judul kolom (klik lagi untuk membalik urutan).
+- Kata di kotak **Cari** juga mencocokkan nama kategori (mis. ketik "komputer" atau "angkutan").
+- Tombol **⤓ Excel** mengekspor baris yang sedang tampil, lengkap dengan kolom Kategori barang.
 
 ## Daftar Pegawai — urutan dan absen
 

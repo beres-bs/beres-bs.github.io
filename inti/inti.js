@@ -967,8 +967,9 @@
       if (o.saringBaris) data = data.filter(o.saringBaris);          // mis. pembagian kerja per bidang
       if (o.saring && st.saring !== "") data = data.filter((r) => String(r[o.saring.key]) === String(st.saring));
       isiSaringLain(data);
-      const sebelumLain = data;
-      (o.saringLain || []).forEach((s) => { const v = st.lain[s.key]; if (v != null && v !== "") data = data.filter((r) => String(r[s.key] == null ? "" : r[s.key]).trim() === String(v)); });
+      // ringkasan (kartu kondisi) dihitung dari data yang sudah tersaring kategori/nama/tahun, tetapi belum tersaring kartu itu sendiri
+      const sebelumLain = saringLainKecuali(data, (s) => s.kartu);
+      data = saringLainKecuali(data, () => false);
       if (st.cari) {
         // setiap kata yang diketik harus ada (urutan bebas) di isi baris + kata kunci tambahan modul (o.teksCari)
         const kata = st.cari.toLowerCase().split(/\s+/).filter(Boolean);
@@ -1020,13 +1021,21 @@
       dataTampil = data;
     }
 
-    // pilihan penyaring tambahan: tetap (s.pilihan) atau diambil dari isi data (mis. tahun)
+    // nilai penyaring tambahan sebuah baris: kolom data (r[key]) atau hitungan (s.nilai, mis. kategori dari kode barang)
+    const nilaiLain = (s, r) => { const v = s.nilai ? s.nilai(r) : r[s.key]; return String(v == null ? "" : v).trim(); };
+    // terapkan semua penyaring tambahan, kecuali yang memenuhi lewati(s)
+    const saringLainKecuali = (data, lewati) => (o.saringLain || []).reduce((d, s) => {
+      const v = st.lain[s.key];
+      return v == null || v === "" || lewati(s) ? d : d.filter((r) => nilaiLain(s, r) === String(v));
+    }, data);
+    // pilihan penyaring tambahan: tetap (s.pilihan) atau diambil dari isi data (mis. tahun);
+    // pilihan saling menyesuaikan, mis. setelah memilih kategori "Komputer", daftar nama barang hanya berisi barang komputer
     function isiSaringLain(data) {
       (o.saringLain || []).forEach((s) => {
         const sel = el.querySelector('.saring-lain[data-key="' + s.key + '"]');
         if (!sel) return;
         let p = s.pilihan;
-        if (!p) p = [...new Set(data.map((r) => String(r[s.key] == null ? "" : r[s.key]).trim()).filter(Boolean))].sort((a, b) => (s.turun ? b.localeCompare(a, "id", { numeric: true }) : a.localeCompare(b, "id", { numeric: true })));
+        if (!p) p = [...new Set(saringLainKecuali(data, (x) => x === s).map((r) => nilaiLain(s, r)).filter(Boolean))].sort((a, b) => (s.turun ? b.localeCompare(a, "id", { numeric: true }) : a.localeCompare(b, "id", { numeric: true })));
         const v = st.lain[s.key] || "";
         sel.innerHTML = '<option value="">Semua ' + App.esc(s.label) + "</option>" +
           p.map((x) => '<option value="' + App.esc(x) + '"' + (String(x) === v ? " selected" : "") + ">" + App.esc(x) + "</option>").join("") +
@@ -1224,10 +1233,41 @@
      + saring kondisi & tahun, rekap kondisi (klik kartu untuk menyaring, mis. barang rusak).
      Ruangan barang dipilih/dipindah di menu KIR saja.
      ------------------------------------------------------------------ */
+  /* Kategori (kelompok) barang dari kode barang BMD, mis. "1.3.2.10.01.02.001" → "1.3.2.10 Komputer"
+     (kodefikasi barang milik daerah, Permendagri 108/2016). Kode yang tidak dikenal tetap tampil sebagai kodenya. */
+  const KATEGORI_BARANG = {
+    "1.3.1.01": "Tanah",
+    "1.3.2.01": "Alat Besar", "1.3.2.02": "Alat Angkutan", "1.3.2.03": "Alat Bengkel dan Alat Ukur", "1.3.2.04": "Alat Pertanian",
+    "1.3.2.05": "Alat Kantor dan Rumah Tangga", "1.3.2.06": "Alat Studio, Komunikasi dan Pemancar", "1.3.2.07": "Alat Kedokteran dan Kesehatan",
+    "1.3.2.08": "Alat Laboratorium", "1.3.2.09": "Alat Persenjataan", "1.3.2.10": "Komputer", "1.3.2.11": "Alat Eksplorasi",
+    "1.3.2.12": "Alat Pengeboran", "1.3.2.13": "Alat Produksi, Pengolahan dan Pemurnian", "1.3.2.14": "Alat Bantu Eksplorasi",
+    "1.3.2.15": "Alat Keselamatan Kerja", "1.3.2.16": "Alat Peraga", "1.3.2.17": "Peralatan Proses/Produksi", "1.3.2.18": "Rambu-Rambu",
+    "1.3.2.19": "Peralatan Olahraga",
+    "1.3.3.01": "Bangunan Gedung", "1.3.3.02": "Monumen",
+    "1.3.4.01": "Jalan dan Jembatan", "1.3.4.02": "Bangunan Air", "1.3.4.03": "Instalasi", "1.3.4.04": "Jaringan",
+  };
+  App.kategoriBarang = (kode) => {
+    const m = String(kode || "").trim().match(/^(\d+\.\d+\.\d+\.\d+)/);
+    if (!m) return "";
+    const k = m[1].split(".").map((x, i) => (i === 3 ? x.padStart(2, "0") : x)).join(".");
+    return k + " " + (KATEGORI_BARANG[k] || "(kelompok " + k.split(".")[3] + ")");
+  };
+
   App.kibCrud = async function (el, o) {
     const kunci = "kibtab_" + (App.modulSekarang || o.judul);
     let tab = coba.ambil(kunci, "ubah");
     const ada = (key) => o.kolom.some((k) => k.key === key);
+    // kolom hitungan "Kategori barang" (dari kode): tidak tampil di tabel agar tetap ringkas,
+    // tetapi bisa disaring, dipakai mengurutkan, dicari, dan ikut ke Excel
+    if (ada("kode") && !ada("_kategori")) {
+      const i = o.kolom.findIndex((k) => k.key === "kode");
+      const cariLama = o.teksCari;
+      o = Object.assign({}, o, {
+        kolom: o.kolom.slice(0, i + 1).concat([{ key: "_kategori", label: "Kategori barang", tipe: "teks", sembunyiDiTabel: true, hitung: (r) => App.kategoriBarang(r.kode) }], o.kolom.slice(i + 1)),
+        kunciUrut: Object.assign({}, o.kunciUrut, { _kategori: (r) => App.kategoriBarang(r.kode) }),
+        teksCari: (r) => App.kategoriBarang(r.kode) + " " + (cariLama ? cariLama(r) : ""),
+      });
+    }
     const norm = (v) => (v == null ? "" : String(v).trim());
     const kolomBanding = o.kolom.filter((k) => !k.hitung && k.key !== "ruangan").map((k) => k.key);
     const beda = (r) => (r._asli ? kolomBanding.filter((k) => norm(r[k]) !== norm(r._asli[k])) : []);
@@ -1239,7 +1279,8 @@
       semua.forEach((r) => { const k = norm(r.kondisi) || "(kosong)"; per[k] = per[k] || { n: 0, nilai: 0 }; per[k].n++; per[k].nilai += Number(r.harga) || 0; });
       const kunciK = Object.keys(per).sort((a, b) => ((URUT_KONDISI.indexOf(a) + 1) || 99) - ((URUT_KONDISI.indexOf(b) + 1) || 99) || a.localeCompare(b));
       const aktif = st.lain.kondisi || "";
-      return '<span class="kecil" style="align-self:center">Rekap kondisi' + (st.lain.tahun ? " (tahun " + App.esc(st.lain.tahun) + ")" : "") + ":</span>" +
+      const ket = [st.lain._kategori, st.lain.nama, st.lain.tahun ? "tahun " + st.lain.tahun : ""].filter(Boolean).join(", ");
+      return '<span class="kecil" style="align-self:center">Rekap kondisi' + (ket ? " (" + App.esc(ket) + ")" : "") + ":</span>" +
         kunciK.map((k) => '<button type="button" class="kartu-saring' + (aktif === k ? " aktif" : "") + (/rusak/i.test(k) ? " rusak" : "") + '" data-saring-key="kondisi" data-saring-nilai="' + App.esc(k === "(kosong)" ? "" : k) + '" title="Klik untuk menampilkan barang ' + App.esc(k) + ' saja">' +
           App.esc(k) + "<b>" + App.rp(per[k].n) + '</b><span class="kecil">Rp ' + App.rp(per[k].nilai) + "</span></button>").join("");
     }
@@ -1253,7 +1294,9 @@
           ? '<p class="kecil tak-cetak">Isi persis seperti file KIB dari aplikasi BMD saat terakhir diunggah (menu Impor). Tidak bisa diubah di sini — perbaikan dilakukan di tab <b>KIB Perubahan / Perbaikan</b>.</p>'
           : '<p class="kecil tak-cetak">Baris <span style="background:#fff8e1;padding:0 4px">kuning</span> = berbeda dari file upload (isian yang diubah ditebalkan). Ruangan barang dipilih &amp; dipindah di menu <a href="#/kir">KIR</a>.</p>');
       const saringLain = [];
-      if (ada("kondisi")) saringLain.push({ key: "kondisi", label: "kondisi" });
+      if (ada("_kategori")) saringLain.push({ key: "_kategori", label: "kategori barang", nilai: (r) => App.kategoriBarang(r.kode) });
+      if (ada("nama")) saringLain.push({ key: "nama", label: "nama barang" });
+      if (ada("kondisi")) saringLain.push({ key: "kondisi", label: "kondisi", kartu: true });
       if (ada("tahun")) saringLain.push({ key: "tahun", label: "tahun", turun: true });
       const dasar = Object.assign({}, o, { kepala, saringLain: (o.saringLain || []).concat(saringLain), ringkasan });
       if (awal) {
