@@ -19,7 +19,7 @@
   App.daftarModul({
     id: "kib-a", judul: "KIB A · Tanah", ikon: "🌍", koleksi: ["kib_a"], kolom: KOLOM,
     async tampil(el) {
-      await App.crud(el, {
+      await App.kibCrud(el, {
         judul: "KIB A — Tanah", judulSatuan: "Tanah", koleksi: "kib_a", kolom: KOLOM, total: ["harga"],
         keterangan: "Kartu Inventaris Barang A: tanah milik / dikuasai OPD.",
         urut: (a, b) => String(a.kode).localeCompare(String(b.kode)) || String(a.register).localeCompare(String(b.register)),

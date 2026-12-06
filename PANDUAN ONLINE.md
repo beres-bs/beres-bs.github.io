@@ -117,10 +117,46 @@ Pengaturan tambahan di Firebase Console (disarankan):
 - **Laptop** dan **Kendaraan Dinas** diambil dari KIB B. Kendaraan dinas (kode 1.3.2.02 atau bernomor polisi) **tidak masuk KIR**.
 - Klik **🤝 Tetapkan** → pilih pegawai (dari Daftar Pegawai) atau isi manual, nomor/tanggal BAST, dan kelengkapan.
   Isian *Pemakai* di KIB B ikut diperbarui. Bila pegawai mutasi/pensiun, klik **↩️ Kembalikan**.
-- Tab **BASTB**: cetak *BASTB perorangan*, *BASTB kolektif* (satu berita acara + lampiran tanda tangan penerima), atau *BA Pengembalian* — F4 tegak, bisa diunduh Word.
-- Tab **SK Pemegang**: isi nomor/tanggal SK, menimbang, mengingat, dan tembusan, lalu cetak SK + lampiran.
+- Tab Laptop/Kendaraan punya pilihan **Semua / Sudah ada pemegang / Belum ada pemegang**. Klik kotak ringkasan
+  "Belum ada pemegang" untuk melihat dan mencetak rekap barang yang belum ada pemegangnya.
+- **⤒ Impor lampiran SK (Excel)**: pilih file lampiran SK lama (mis. *SK Laptop.xlsx* dan *SK Kendaraan.xlsx*, boleh sekaligus).
+  Aplikasi mencocokkan setiap baris dengan barang di KIB B (no. seri, no. polisi, no. rangka/mesin, register; bila KIB tidak
+  punya nomor seri → dipasangkan "≈ sejenis" menurut tahun/harga/merk — periksa tanda ≈ sebelum menyimpan).
+  Periksa/ubah nomor dan tanggal SK di layar pratinjau, lalu klik Simpan. Pemegang tercatat, dan SK masuk Riwayat.
+  Baris yang tidak ketemu tetap dicatat; kaitkan ke barangnya lewat **Riwayat → Ubah**.
+- Tab **📄 BAST**: pilih *Laptop / Kendaraan / Semua*, lalu cetak *BAST perorangan*, *BAST kolektif* (berita acara +
+  lampiran mendatar dengan tanda tangan penerima), atau *BAST Pengembalian*. **💾 Simpan ke Riwayat** menyimpan BAST kolektif
+  agar bisa dicetak ulang kapan saja. Setelah **↩️ Kembalikan**, aplikasi menawarkan langsung mencetak BAST Pengembalian.
+- Tab **SK Pemegang**: SK boleh lebih dari satu dalam setahun. Pilih SK di daftar atau **➕ SK baru**. Pilih cakupan
+  *Laptop / Kendaraan / Semua* — judul "tentang" dan menimbang ikut berubah. Kolom *tentang* dan *pejabat* boleh di-Enter
+  untuk memenggal baris. Lampiran dicetak mendatar (landscape).
+- Tab **🕘 Riwayat SK & BAST**: semua SK dan BAST kolektif yang tersimpan (buka / cetak ulang / hapus), serta riwayat serah
+  terima per barang (BAST, BAST Pengembalian, Kembalikan, Ubah). Bisa disaring Laptop / Kendaraan / Semua.
+- Tombol **Word** mengunduh file Word asli (.docx): kertas F4, rata kiri-kanan, isi tabel rata atas, lampiran mendatar,
+  kop resmi dengan logo, tanda tangan di tengah kolomnya.
 - Setiap tab punya kotak **Catatan / keterangan**. Centang **Cetak keterangan** bila catatan (dan kolom Keterangan) ikut dicetak; hilangkan centangnya bila tidak.
 - Penandatangan diambil dari menu **Penandatangan** (peran *Pengguna Anggaran* dan *Pengurus Barang*).
+- Kop surat diambil dari `config.js` → `kop` (baris nama pemda, nama OPD per baris, alamat, logo).
+
+## KIB — Awal dan Perubahan
+
+- Setiap KIB punya dua tab: **📥 KIB Awal** (persis seperti file yang diunggah, tidak bisa diubah) dan
+  **✏️ KIB Perubahan / Perbaikan** (data yang sedang dipakai; sel yang berbeda dari file awal diberi warna).
+  Unggah ulang file KIB **sekali** agar tab KIB Awal terisi.
+- Pembagian ke ruangan dilakukan di **KIR** (bukan di form KIB). Barang yang belum masuk ruangan ada di kelompok **⚠ Belum ditempatkan**.
+- Kotak ringkasan kondisi (Baik / Rusak Ringan / Rusak Berat) bisa diklik untuk menyaring; ada juga saringan **tahun**.
+- Klik judul kolom untuk mengurutkan (klik lagi untuk membalik urutan).
+
+## Daftar Pegawai — urutan dan absen
+
+- Urutkan menurut nama, golongan, jabatan, NIP, bidang, dll. (pilih di "Urutkan" atau klik judul kolom).
+- **🗒 Cetak Absen**: atur judul, sub-judul, baris isian (Hari/Tanggal, Kegiatan, …), cakupan (semua, per bidang
+  masing-masing satu lembar, atau bidang pilihan), kolom yang ditampilkan, urutan, baris kosong tambahan, dan penandatangan.
+  Bisa dicetak atau diunduh Word.
+
+## Kolom isian
+
+Kotak isian teks otomatis melebar/meninggi mengikuti isi tulisan, jadi teks panjang terlihat utuh saat diketik.
 
 ## Impor ulang KIB
 

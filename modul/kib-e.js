@@ -14,7 +14,7 @@
     { key: "ukuran", label: "Hewan/tumbuhan: ukuran", tipe: "teks", sembunyiDiTabel: true },
     { key: "jumlah", label: "Jumlah", tipe: "angka" },
     { key: "tahun", label: "Tahun cetak / pembelian", tipe: "teks" },
-    { key: "ruangan", label: "Ruangan / lokasi", tipe: "pilih", pilihan: async () => (App.pilihRuangan ? App.pilihRuangan() : []), petunjuk: "Daftar ruangan (termasuk Gudang) diisi di menu KIR → Daftar Ruangan" },
+    { key: "ruangan", label: "Ruangan / lokasi", tipe: "pilih", pilihan: async () => (App.pilihRuangan ? App.pilihRuangan() : []), sembunyiDiForm: true },
     { key: "asal", label: "Asal usul", tipe: "pilih", pilihan: P.asalUsul || [], sembunyiDiTabel: true },
     { key: "kondisi", label: "Kondisi", tipe: "pilih", pilihan: P.kondisi || [], bawaan: "Baik" },
     { key: "harga", label: "Harga (Rp)", tipe: "rupiah" },
@@ -23,7 +23,7 @@
   App.daftarModul({
     id: "kib-e", judul: "KIB E · Aset Tetap Lainnya", ikon: "📚", koleksi: ["kib_e"], kolom: KOLOM,
     async tampil(el) {
-      await App.crud(el, {
+      await App.kibCrud(el, {
         judul: "KIB E — Aset Tetap Lainnya", judulSatuan: "Aset Tetap Lainnya", koleksi: "kib_e", kolom: KOLOM, total: ["harga"],
         keterangan: "Kartu Inventaris Barang E: buku/perpustakaan, barang bercorak kesenian, hewan dan tumbuhan.",
         urut: (a, b) => String(a.kode).localeCompare(String(b.kode)) || String(a.register).localeCompare(String(b.register)),

@@ -14,7 +14,7 @@
     { key: "noMesin", label: "Nomor mesin", tipe: "teks", sembunyiDiTabel: true },
     { key: "noPolisi", label: "Nomor polisi", tipe: "teks", sembunyiDiTabel: true },
     { key: "noBpkb", label: "Nomor BPKB", tipe: "teks", sembunyiDiTabel: true },
-    { key: "ruangan", label: "Ruangan / lokasi", tipe: "pilih", pilihan: async () => (App.pilihRuangan ? App.pilihRuangan() : []), petunjuk: "Daftar ruangan (termasuk Gudang) diisi di menu KIR → Daftar Ruangan" },
+    { key: "ruangan", label: "Ruangan / lokasi", tipe: "pilih", pilihan: async () => (App.pilihRuangan ? App.pilihRuangan() : []), sembunyiDiForm: true },
     { key: "pemakai", label: "Pemakai (nama pegawai)", tipe: "teks", sembunyiDiTabel: true },
     { key: "asal", label: "Asal usul", tipe: "pilih", pilihan: P.asalUsul || [], sembunyiDiTabel: true },
     { key: "kualifikasi", label: "Kualifikasi", tipe: "pilih", pilihan: ["Intra Accountable", "Ekstra Accountable", "Aset Lainnya"], bawaan: "Intra Accountable", sembunyiDiTabel: true },
@@ -25,7 +25,7 @@
   App.daftarModul({
     id: "kib-b", judul: "KIB B · Peralatan & Mesin", ikon: "🖥️", koleksi: ["kib_b"], kolom: KOLOM,
     async tampil(el) {
-      await App.crud(el, {
+      await App.kibCrud(el, {
         judul: "KIB B — Peralatan dan Mesin", judulSatuan: "Peralatan / Mesin", koleksi: "kib_b", kolom: KOLOM, total: ["harga"],
         keterangan: "Kartu Inventaris Barang B: kendaraan, alat kantor, komputer, mebel, alat elektronik, dll.",
         saring: { key: "kualifikasi", label: "kualifikasi", pilihan: ["Intra Accountable", "Ekstra Accountable", "Aset Lainnya"] },

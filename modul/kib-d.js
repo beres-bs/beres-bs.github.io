@@ -23,7 +23,7 @@
   App.daftarModul({
     id: "kib-d", judul: "KIB D · Jalan, Irigasi & Jaringan", ikon: "🛣️", koleksi: ["kib_d"], kolom: KOLOM,
     async tampil(el) {
-      await App.crud(el, {
+      await App.kibCrud(el, {
         judul: "KIB D — Jalan, Irigasi dan Jaringan", judulSatuan: "Jalan / Irigasi / Jaringan", koleksi: "kib_d", kolom: KOLOM, total: ["harga"],
         keterangan: "Kartu Inventaris Barang D: jalan, jembatan, irigasi, instalasi dan jaringan.",
         urut: (a, b) => String(a.kode).localeCompare(String(b.kode)) || String(a.register).localeCompare(String(b.register)),

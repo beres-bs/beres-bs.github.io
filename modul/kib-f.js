@@ -20,7 +20,7 @@
   App.daftarModul({
     id: "kib-f", judul: "KIB F · Konstruksi Dlm Pengerjaan", ikon: "🏗️", koleksi: ["kib_f"], kolom: KOLOM,
     async tampil(el) {
-      await App.crud(el, {
+      await App.kibCrud(el, {
         judul: "KIB F — Konstruksi Dalam Pengerjaan", judulSatuan: "Konstruksi Dalam Pengerjaan", koleksi: "kib_f", kolom: KOLOM, total: ["harga"],
         keterangan: "Kartu Inventaris Barang F: pekerjaan konstruksi yang belum selesai pada akhir periode.",
         urut: (a, b) => String(a.nama).localeCompare(String(b.nama), "id"),

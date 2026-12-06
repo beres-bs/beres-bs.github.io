@@ -23,7 +23,7 @@
   App.daftarModul({
     id: "kib-c", judul: "KIB C · Gedung & Bangunan", ikon: "🏢", koleksi: ["kib_c"], kolom: KOLOM,
     async tampil(el) {
-      await App.crud(el, {
+      await App.kibCrud(el, {
         judul: "KIB C — Gedung dan Bangunan", judulSatuan: "Gedung / Bangunan", koleksi: "kib_c", kolom: KOLOM, total: ["harga"],
         keterangan: "Kartu Inventaris Barang C: gedung kantor, rumah dinas, bangunan lainnya.",
         urut: (a, b) => String(a.kode).localeCompare(String(b.kode)) || String(a.register).localeCompare(String(b.register)),

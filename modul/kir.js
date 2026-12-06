@@ -110,7 +110,7 @@ App.daftarModul({
       const pengurus = cariPejabat(["Pengurus Barang"]);
 
       let tb = "";
-      if (!isi.length) tb = `<tr><td colspan="17" class="kosong">Belum ada barang di ruangan ini. Barang ditempatkan lewat KIB B / KIB E (isian Ruangan), atau dari ringkasan “Belum ditempatkan”.</td></tr>`;
+      if (!isi.length) tb = `<tr><td colspan="17" class="kosong">Belum ada barang di ruangan ini. Barang ditempatkan dari ringkasan “⚠ Belum ditempatkan”: centang barangnya, pilih ruangan tujuan, lalu klik Pindahkan.</td></tr>`;
       let totJ = 0, totH = 0;
       isi.forEach((b, i) => {
         const x = barisKIR(b);

@@ -1942,6 +1942,10 @@
               rc.def.kolom.forEach(([key]) => { if (key !== "ruang" && b[key] !== undefined) d[key] = b[key]; });
               if (rc.huruf === "B") d.kualifikasi = b.kualifikasi;
               if (rc.def.ruang) { d.ruangan = idRuang(b.ruang); d.ruangBmd = b.ruang || ""; }
+              // salinan isi file apa adanya → tab "KIB Awal (sesuai file upload)" di menu KIB
+              const asli = {};
+              Object.keys(d).forEach((k) => { if (k !== "id" && k !== "ruangan" && d[k] !== undefined && d[k] !== "") asli[k] = d[k]; });
+              d._asli = asli;
               Object.assign(d, {
                 _sumber: "BMD: " + hasilBaca.namaFile + " · " + b._sheet + " baris " + b._baris,
                 _impor: kini, _oleh: oleh, _waktu: kini,

@@ -23,9 +23,11 @@ window.KONFIG = {
     kodeOpd: "",
     kota: "Manna",   // tempat penandatanganan
     kuasaPenggunaBarang: "-",   // diisi bila ada KPB (UPTD)
-    // kop surat BASTB / SK Pemegang Barang (baris alamat boleh dikosongkan)
+    // KOP SURAT RESMI (SK, BAST, absen, dll.) — sesuai contoh kop dinas: logo kiri, baris tebal di tengah, alamat, garis ganda
     pemda: "PEMERINTAH KABUPATEN BENGKULU SELATAN",
-    alamat: "",
+    opdBaris: ["BADAN PERENCANAAN PEMBANGUNAN DAERAH", "DAN PENELITIAN PENGEMBANGAN", "(BAPPEDA - LITBANG)"],
+    alamat: "Jln. Affan Bachsin Telp. Fax. (0739) 21475  M A N N A",
+    logo: "inti/logo-bs.png",
   },
 
   /* SUSUNAN MENU

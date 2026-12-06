@@ -413,6 +413,9 @@
               return '<label class="centang"><input type="checkbox" value="' + App.esc(v) + '"' + (awal.includes(v) ? " checked" : "") + "><span><b>" + App.esc(v) + "</b>" + ket + "</span></label>";
             }).join("") + "</div>";
           }
+          else if (f.tipe === "area") inp = '<textarea id="fd_' + f.id + '" rows="3">' + App.esc(f.nilai || "") + "</textarea>";
+          // teks biasa: kotak yang melebar ke bawah mengikuti panjang isian (Enter tidak membuat baris baru)
+          else if (!f.tipe || f.tipe === "text") inp = '<textarea id="fd_' + f.id + '" rows="1" class="satu-baris">' + App.esc(f.nilai || "") + "</textarea>";
           else inp = '<input id="fd_' + f.id + '" type="' + (f.tipe || "text") + '" value="' + App.esc(f.nilai || "") + '"' + (f.tipe === "password" ? ' autocomplete="new-password"' : "") + ">";
           return '<div class="isian"><label for="fd_' + f.id + '">' + App.esc(f.label) + "</label>" + inp + (f.petunjuk ? '<div class="kecil">' + App.esc(f.petunjuk) + "</div>" : "") + "</div>";
         }).join("") +
@@ -430,7 +433,34 @@
       });
       App.pasangMata(dlg);
       dlg.showModal();
+      App.pasTinggi(dlg);
     });
+
+  // Isian teks melebar otomatis: kotak teks ikut memanjang sesuai isinya saat dibuka, diklik, dan diketik.
+  // textarea.satu-baris = isian satu baris (Enter tidak membuat baris baru; tempelan berbaris jadi satu baris).
+  App.pasTinggi = (akar) => (akar || document).querySelectorAll("textarea").forEach(tinggiPas);
+  function tinggiPas(t) {
+    if (!t || t.tagName !== "TEXTAREA" || !t.isConnected) return;
+    const maks = Math.max(120, window.innerHeight * 0.6);
+    t.style.height = "auto";
+    const h = t.scrollHeight + (t.offsetHeight - t.clientHeight);
+    if (h > 0) t.style.height = Math.min(h, maks) + "px";
+    t.style.overflowY = h > maks ? "auto" : "hidden";
+  }
+  document.addEventListener("focusin", (e) => tinggiPas(e.target));
+  document.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.classList && t.classList.contains("satu-baris") && /\n/.test(t.value)) { const p = t.selectionStart; t.value = t.value.replace(/\s*\n\s*/g, " "); try { t.setSelectionRange(p, p); } catch (x) {} }
+    tinggiPas(t);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !e.target.classList || !e.target.classList.contains("satu-baris")) return;
+    e.preventDefault();
+    // seperti kotak isian biasa: Enter = tombol utama form (Simpan / OK)
+    const f = e.target.closest("form"), ok = f && f.querySelector(".dialog-kaki .tombol.utama");
+    if (ok) ok.click();
+  });
+  window.addEventListener("resize", () => App.pasTinggi());
 
   /* ------------------------------------------------------------------
      PENYIMPANAN DATA
@@ -885,9 +915,20 @@
        alatTambahan: (bilah, ctx) => {}            // tombol tambahan (opsional)
      })
      ------------------------------------------------------------------ */
+  /* Tambahan opsi App.crud:
+       kepala: "<html>"                 → disisipkan di bawah judul (mis. tab)
+       ubahData: (data) => data         → olah data sebelum tampil (mis. KIB Awal dari _asli)
+       hanyaBaca: true                  → tanpa Tambah/Ubah/Hapus
+       saringLain: [{ key, label, pilihan? }] → penyaring tambahan; tanpa pilihan = diambil dari isi data
+       kelasBaris: (r) => "kelas", kelasSel: (k, r) => "kelas"
+       ringkasan: (data, st) => "<html>" → di atas tabel (mis. rekap kondisi)
+       kunciUrut: { key: (r) => nilai } → kunci urut khusus (mis. golongan)
+     Setiap tabel bisa diurutkan: klik judul kolom, atau pilih di "Urutkan". */
   App.crud = async function (el, o) {
-    const bisaTulis = App.bolehTulis(App.modulSekarang);
-    const st = { cari: "", saring: o.saring ? (o.saring.bawaan != null ? o.saring.bawaan : "") : "" };
+    const bisaTulis = App.bolehTulis(App.modulSekarang) && !o.hanyaBaca;
+    const kunciUrutLokal = "urut_" + (App.modulSekarang || "") + "_" + (o.judul || "");
+    const urutTersimpan = coba.ambil(kunciUrutLokal, null) || {};
+    const st = { cari: "", saring: o.saring ? (o.saring.bawaan != null ? o.saring.bawaan : "") : "", lain: {}, urutKey: urutTersimpan.key || "", urutArah: urutTersimpan.arah || 1 };
     const peta = {}; // key -> { nilai: label }
     const daftarPilihan = {};
     const labelForm = {};
@@ -921,23 +962,47 @@
 
     async function gambar() {
       let data = await App.db.semua(o.koleksi);
+      if (o.ubahData) data = o.ubahData(data);
       if (o.tetap) data = data.filter((r) => Object.keys(o.tetap).every((x) => r[x] == null || r[x] == o.tetap[x]));
       if (o.saringBaris) data = data.filter(o.saringBaris);          // mis. pembagian kerja per bidang
       if (o.saring && st.saring !== "") data = data.filter((r) => String(r[o.saring.key]) === String(st.saring));
+      isiSaringLain(data);
+      const sebelumLain = data;
+      (o.saringLain || []).forEach((s) => { const v = st.lain[s.key]; if (v != null && v !== "") data = data.filter((r) => String(r[s.key] == null ? "" : r[s.key]).trim() === String(v)); });
       if (st.cari) {
         // setiap kata yang diketik harus ada (urutan bebas) di isi baris + kata kunci tambahan modul (o.teksCari)
         const kata = st.cari.toLowerCase().split(/\s+/).filter(Boolean);
         data = data.filter((r) => { const t = (kolomTabel.map((k) => String(tampilSel(k, r))).join(" ") + " " + (o.teksCari ? o.teksCari(r) : "")).toLowerCase(); return kata.every((w) => t.includes(w)); });
       }
       if (o.urut) data.sort(o.urut);
+      const kUrut = st.urutKey && o.kolom.find((k) => k.key === st.urutKey);
+      if (kUrut) {
+        const kunci = (o.kunciUrut || {})[kUrut.key] || ((r) => { const v = nilaiSel(kUrut, r); return kUrut.tipe === "pilih" ? (peta[kUrut.key][v] != null ? peta[kUrut.key][v] : v) : v; });
+        const kosong = (v) => v === "" || v == null;
+        data = data.map((r, i) => ({ r, i, v: kunci(r) })).sort((a, b) => {
+          if (kosong(a.v) !== kosong(b.v)) return kosong(a.v) ? 1 : -1;   // yang kosong selalu di bawah
+          let c;
+          if (typeof a.v === "number" && typeof b.v === "number") c = a.v - b.v;
+          else if (angkaKol(kUrut)) c = (Number(a.v) || 0) - (Number(b.v) || 0);
+          else c = String(a.v).localeCompare(String(b.v), "id", { numeric: true, sensitivity: "base" });
+          return c * st.urutArah || a.i - b.i;
+        }).map((x) => x.r);
+      }
+      const ring = el.querySelector(".ringkasan-crud");
+      if (ring) ring.innerHTML = o.ringkasan ? o.ringkasan(data, st, sebelumLain) : "";
+      const pu = el.querySelector(".pilih-urut");
+      if (pu) pu.value = st.urutKey;
+      const ar = el.querySelector(".arah-urut");
+      if (ar) { ar.textContent = st.urutArah > 0 ? "↑ A–Z" : "↓ Z–A"; ar.hidden = !st.urutKey; }
 
       let html = '<div class="tabel-bungkus"><table><thead><tr><th>No</th>';
-      kolomTabel.forEach((k) => (html += '<th class="' + (angkaKol(k) ? "angka" : "") + '">' + App.esc(k.label) + "</th>"));
+      kolomTabel.forEach((k) => (html += '<th class="bisa-urut ' + (angkaKol(k) ? "angka" : "") + '" data-urut="' + App.esc(k.key) + '" title="Klik untuk mengurutkan">' + App.esc(k.label) + (st.urutKey === k.key ? (st.urutArah > 0 ? " ▲" : " ▼") : "") + "</th>"));
       html += (bisaTulis ? '<th class="aksi"></th>' : "") + "</tr></thead><tbody>";
       if (!data.length) html += '<tr><td colspan="' + (kolomTabel.length + 2) + '" class="kosong">Belum ada data.' + (bisaTulis ? " Klik “+ Tambah”." : "") + "</td></tr>";
       data.forEach((r, i) => {
-        html += '<tr data-id="' + App.esc(r.id) + '"' + (o.klikBaris ? ' class="baris-klik"' : "") + ' title="' + App.esc(o.klikBaris && o.judulKlik ? o.judulKlik : r._oleh ? "Terakhir diubah: " + r._oleh + ", " + App.waktu(r._waktu) : "") + '"><td>' + (i + 1) + "</td>";
-        kolomTabel.forEach((k) => (html += '<td class="' + (angkaKol(k) ? "angka" : "") + '">' + tampilSel(k, r) + "</td>"));
+        const kb = [o.klikBaris ? "baris-klik" : "", o.kelasBaris ? o.kelasBaris(r) || "" : ""].filter(Boolean).join(" ");
+        html += '<tr data-id="' + App.esc(r.id) + '"' + (kb ? ' class="' + kb + '"' : "") + ' title="' + App.esc(o.klikBaris && o.judulKlik ? o.judulKlik : r._oleh ? "Terakhir diubah: " + r._oleh + ", " + App.waktu(r._waktu) : "") + '"><td>' + (i + 1) + "</td>";
+        kolomTabel.forEach((k) => (html += '<td class="' + (angkaKol(k) ? "angka " : "") + (o.kelasSel ? o.kelasSel(k, r) || "" : "") + '">' + tampilSel(k, r) + "</td>"));
         if (bisaTulis) html += '<td class="aksi"><button class="tombol kecil-btn" data-ubah="' + r.id + '">Ubah</button> <button class="tombol kecil-btn bahaya" data-hapus="' + r.id + '">Hapus</button></td>';
         html += "</tr>";
       });
@@ -954,6 +1019,26 @@
       el.querySelector(".hitung-baris").textContent = data.length + " baris";
       dataTampil = data;
     }
+
+    // pilihan penyaring tambahan: tetap (s.pilihan) atau diambil dari isi data (mis. tahun)
+    function isiSaringLain(data) {
+      (o.saringLain || []).forEach((s) => {
+        const sel = el.querySelector('.saring-lain[data-key="' + s.key + '"]');
+        if (!sel) return;
+        let p = s.pilihan;
+        if (!p) p = [...new Set(data.map((r) => String(r[s.key] == null ? "" : r[s.key]).trim()).filter(Boolean))].sort((a, b) => (s.turun ? b.localeCompare(a, "id", { numeric: true }) : a.localeCompare(b, "id", { numeric: true })));
+        const v = st.lain[s.key] || "";
+        sel.innerHTML = '<option value="">Semua ' + App.esc(s.label) + "</option>" +
+          p.map((x) => '<option value="' + App.esc(x) + '"' + (String(x) === v ? " selected" : "") + ">" + App.esc(x) + "</option>").join("") +
+          (v && !p.map(String).includes(v) ? '<option value="' + App.esc(v) + '" selected>' + App.esc(v) + "</option>" : "");
+      });
+    }
+    const aturUrut = (key, arah) => {
+      st.urutKey = key || "";
+      st.urutArah = arah || 1;
+      coba.taruh(kunciUrutLokal, { key: st.urutKey, arah: st.urutArah });
+      gambar();
+    };
 
     // Ekspor Excel: baris yang sedang tampil, SEMUA kolom (termasuk yang disembunyikan di tabel); pilihan ditulis lengkap
     let dataTampil = [];
@@ -1005,7 +1090,7 @@
       } else if (angkaKol(k)) {
         input = '<input id="' + id + '" inputmode="decimal" value="' + App.esc(v === "" ? "" : App.rp(v)) + '">';
       } else {
-        input = '<input id="' + id + '" value="' + App.esc(v) + '">';
+        input = '<textarea id="' + id + '" rows="1" class="satu-baris">' + App.esc(v) + "</textarea>";
       }
       return '<div class="isian"><label for="' + id + '" class="' + kelas + '">' + App.esc(k.label) + "</label>" + input + (k.petunjuk ? '<div class="kecil">' + App.esc(k.petunjuk) + "</div>" : "") + "</div>";
     }
@@ -1021,6 +1106,7 @@
         kolomForm.map((k) => isianHtml(k, baris ? baris[k.key] : o.saring && k.key === o.saring.key && st.saring !== "" ? st.saring : null)).join("") + infoJejak +
         '</div><div class="dialog-kaki"><button class="tombol" value="batal" formnovalidate>Batal</button><button class="tombol utama" value="simpan">Simpan</button></div></form>';
       document.body.appendChild(dlg);
+      setTimeout(() => App.pasTinggi(dlg), 0);
       dlg.querySelectorAll(".pilih-cari").forEach((w) => App.pasangCari(w, daftarPilihan[w.dataset.key]));
       dlg.querySelectorAll(".pilih-multi").forEach((w) => {
         const cari = w.querySelector(".multi-cari");
@@ -1071,23 +1157,44 @@
     await siapkanPilihan();
     el.innerHTML =
       "<h1>" + App.esc(o.judul) + "</h1>" + (o.keterangan ? '<p class="ket">' + o.keterangan + "</p>" : "") +
-      (bisaTulis ? "" : '<div class="pita">Peran Anda hanya boleh <b>melihat dan mencetak</b> menu ini.</div>') +
+      (o.kepala || "") +
+      (bisaTulis || o.hanyaBaca ? "" : '<div class="pita">Peran Anda hanya boleh <b>melihat dan mencetak</b> menu ini.</div>') +
       (o.saringBaris ? App.pitaBidang() : "") +
       '<div class="kartu"><div class="baris-alat">' +
       (bisaTulis ? '<button class="tombol utama" data-tambah>+ Tambah</button>' : "") +
       (o.saring ? '<select class="saring"><option value="">Semua ' + App.esc(o.saring.label) + "</option>" +
         o._saringPilihan.map((x) => '<option value="' + App.esc(x.nilai) + '"' + (String(x.nilai) === String(st.saring) ? " selected" : "") + ">" + App.esc(x.label) + "</option>").join("") + "</select>" : "") +
+      (o.saringLain || []).map((s) => '<select class="saring-lain" data-key="' + App.esc(s.key) + '" title="Saring menurut ' + App.esc(s.label) + '"></select>').join("") +
       '<input class="cari" type="search" placeholder="' + App.esc(o.placeholderCari || "Cari…") + '"' + (o.placeholderCari ? ' style="min-width:320px"' : "") + ">" +
+      '<select class="pilih-urut" title="Urutkan tabel menurut kolom"><option value="">↕ Urutan bawaan</option>' +
+        o.kolom.filter((k) => !k.sembunyiDiTabel || (o.kunciUrut || {})[k.key]).map((k) => '<option value="' + App.esc(k.key) + '">Urut: ' + App.esc(k.label) + "</option>").join("") + "</select>" +
+      '<button type="button" class="tombol arah-urut" title="Balik urutan" hidden></button>' +
       '<button class="tombol" data-cetak>🖨 Cetak</button>' +
       '<button class="tombol" data-excel-crud title="Ekspor data yang sedang tampil (sesuai pencarian & saringan) ke Excel">⤓ Excel</button>' +
       '<span class="alat-tambahan"></span>' +
-      '<span class="kecil dorong hitung-baris"></span></div><div class="wadah-tabel"></div></div>';
+      '<span class="kecil dorong hitung-baris"></span></div><div class="ringkasan-crud tak-cetak"></div><div class="wadah-tabel"></div></div>';
 
     if (bisaTulis) el.querySelector("[data-tambah]").onclick = () => bukaForm(null);
     el.querySelector("[data-cetak]").onclick = () => window.print();
     el.querySelector("[data-excel-crud]").onclick = () => keExcelCrud().catch((e) => App.toast("Gagal ekspor: " + e.message, 6000));
     el.querySelector(".cari").oninput = (e) => { st.cari = e.target.value; gambar(); };
     if (o.saring) el.querySelector(".saring").onchange = (e) => { st.saring = e.target.value; gambar(); };
+    el.querySelectorAll(".saring-lain").forEach((s) => (s.onchange = () => { st.lain[s.dataset.key] = s.value; gambar(); }));
+    el.querySelector(".pilih-urut").onchange = (e) => aturUrut(e.target.value, 1);
+    el.querySelector(".arah-urut").onclick = () => aturUrut(st.urutKey, -st.urutArah);
+    // klik pada ringkasan (mis. kartu kondisi) → isi penyaring tambahan
+    el.querySelector(".ringkasan-crud").onclick = (e) => {
+      const t = e.target.closest("[data-saring-key]");
+      if (!t) return;
+      st.lain[t.dataset.saringKey] = st.lain[t.dataset.saringKey] === t.dataset.saringNilai ? "" : t.dataset.saringNilai;
+      gambar();
+    };
+    el.querySelector(".wadah-tabel").addEventListener("click", (e) => {
+      const th = e.target.closest("th[data-urut]");
+      if (!th) return;
+      e.stopImmediatePropagation();
+      aturUrut(th.dataset.urut, st.urutKey === th.dataset.urut ? -st.urutArah : 1);
+    }, true);
     el.querySelector(".wadah-tabel").onclick = async (e) => {
       const ub = e.target.getAttribute("data-ubah");
       const hp = e.target.getAttribute("data-hapus");
@@ -1107,6 +1214,69 @@
     };
     if (o.alatTambahan) o.alatTambahan(el.querySelector(".alat-tambahan"), { gambar: gambar, st: st, bisaTulis: bisaTulis });
     await gambar();
+    return { gambar: gambar, st: st, data: () => dataTampil };
+  };
+
+  /* ------------------------------------------------------------------
+     KIB A–F: dua tab
+       📥 KIB Awal (sesuai file upload)  — salinan isi file BMD (_asli), hanya lihat/cetak/Excel
+       ✏️ KIB Perubahan / Perbaikan      — data kerja; baris/sel yang berbeda dari file ditandai kuning
+     + saring kondisi & tahun, rekap kondisi (klik kartu untuk menyaring, mis. barang rusak).
+     Ruangan barang dipilih/dipindah di menu KIR saja.
+     ------------------------------------------------------------------ */
+  App.kibCrud = async function (el, o) {
+    const kunci = "kibtab_" + (App.modulSekarang || o.judul);
+    let tab = coba.ambil(kunci, "ubah");
+    const ada = (key) => o.kolom.some((k) => k.key === key);
+    const norm = (v) => (v == null ? "" : String(v).trim());
+    const kolomBanding = o.kolom.filter((k) => !k.hitung && k.key !== "ruangan").map((k) => k.key);
+    const beda = (r) => (r._asli ? kolomBanding.filter((k) => norm(r[k]) !== norm(r._asli[k])) : []);
+    const URUT_KONDISI = ["Baik", "Kurang Baik", "Rusak Ringan", "Rusak Berat"];
+
+    function ringkasan(data, st, semua) {
+      if (!ada("kondisi")) return "";
+      const per = {};
+      semua.forEach((r) => { const k = norm(r.kondisi) || "(kosong)"; per[k] = per[k] || { n: 0, nilai: 0 }; per[k].n++; per[k].nilai += Number(r.harga) || 0; });
+      const kunciK = Object.keys(per).sort((a, b) => ((URUT_KONDISI.indexOf(a) + 1) || 99) - ((URUT_KONDISI.indexOf(b) + 1) || 99) || a.localeCompare(b));
+      const aktif = st.lain.kondisi || "";
+      return '<span class="kecil" style="align-self:center">Rekap kondisi' + (st.lain.tahun ? " (tahun " + App.esc(st.lain.tahun) + ")" : "") + ":</span>" +
+        kunciK.map((k) => '<button type="button" class="kartu-saring' + (aktif === k ? " aktif" : "") + (/rusak/i.test(k) ? " rusak" : "") + '" data-saring-key="kondisi" data-saring-nilai="' + App.esc(k === "(kosong)" ? "" : k) + '" title="Klik untuk menampilkan barang ' + App.esc(k) + ' saja">' +
+          App.esc(k) + "<b>" + App.rp(per[k].n) + '</b><span class="kecil">Rp ' + App.rp(per[k].nilai) + "</span></button>").join("");
+    }
+
+    async function tampil() {
+      const awal = tab === "awal";
+      const kepala = '<div class="tab-bar tak-cetak">' +
+        '<button type="button" class="tombol' + (awal ? " utama" : "") + '" data-kibtab="awal">📥 KIB Awal (sesuai file upload)</button>' +
+        '<button type="button" class="tombol' + (!awal ? " utama" : "") + '" data-kibtab="ubah">✏️ KIB Perubahan / Perbaikan</button></div>' +
+        (awal
+          ? '<p class="kecil tak-cetak">Isi persis seperti file KIB dari aplikasi BMD saat terakhir diunggah (menu Impor). Tidak bisa diubah di sini — perbaikan dilakukan di tab <b>KIB Perubahan / Perbaikan</b>.</p>'
+          : '<p class="kecil tak-cetak">Baris <span style="background:#fff8e1;padding:0 4px">kuning</span> = berbeda dari file upload (isian yang diubah ditebalkan). Ruangan barang dipilih &amp; dipindah di menu <a href="#/kir">KIR</a>.</p>');
+      const saringLain = [];
+      if (ada("kondisi")) saringLain.push({ key: "kondisi", label: "kondisi" });
+      if (ada("tahun")) saringLain.push({ key: "tahun", label: "tahun", turun: true });
+      const dasar = Object.assign({}, o, { kepala, saringLain: (o.saringLain || []).concat(saringLain), ringkasan });
+      if (awal) {
+        Object.assign(dasar, {
+          judul: o.judul + " (Awal, sesuai file upload)",
+          hanyaBaca: true,
+          ubahData: (data) => data.filter((r) => r._asli).map((r) => Object.assign({ id: r.id }, r._asli, { ruangan: r._asli.ruangBmd || "" })),
+        });
+      } else {
+        Object.assign(dasar, {
+          kelasBaris: (r) => (beda(r).length ? "berubah" : ""),
+          kelasSel: (k, r) => (r._asli && k.key !== "ruangan" && norm(r[k.key]) !== norm(r._asli[k.key]) ? "sel-berubah" : ""),
+        });
+      }
+      await App.crud(el, dasar);
+      if (awal) {
+        const semua = await App.db.semua(o.koleksi);
+        if (semua.length && !semua.some((r) => r._asli)) el.querySelector(".wadah-tabel").insertAdjacentHTML("beforebegin",
+          '<div class="pita">Tab ini terisi setelah file KIB dari aplikasi BMD <b>diunggah ulang sekali</b> di menu <a href="#/impor">Impor</a> (data lama belum menyimpan salinan file aslinya).</div>');
+      }
+      el.querySelectorAll("[data-kibtab]").forEach((b) => (b.onclick = () => { tab = b.dataset.kibtab; coba.taruh(kunci, tab); tampil(); }));
+    }
+    await tampil();
   };
 
   /* ------------------------------------------------------------------
@@ -1426,6 +1596,7 @@
     // muat file modul sesuai susunan menu di config.js
     const daftar = idDariMenu(K.menu || K.modul);
     const hilang = [];
+    await App.muatSkrip("inti/surat.js").catch((e) => console.warn("surat.js:", e));   // kop resmi + unduh Word
     await Promise.all(daftar.map((id) => App.muatSkrip("modul/" + id + ".js").catch((e) => { console.warn(e); hilang.push(id); })));
     if (hilang.length) App.toast("Modul tidak ditemukan: " + hilang.join(", ") + " — periksa config.js", 7000);
     dimuat = daftar.filter((id) => App.modul[id]);

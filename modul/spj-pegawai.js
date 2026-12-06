@@ -56,15 +56,19 @@
         keterangan: "Data pegawai untuk SPT / SPPD dan dokumen lain. Isi satu per satu, <b>unggah Excel</b> daftar pegawai (kolom Nama, NIP, Pangkat/Golongan, Jabatan, Bidang), atau ambil dari menu Penandatangan. Unggah ulang memperbarui data yang NIP-nya sama.",
         saring: { key: "bidang", label: "bidang", pilihan: App.K.bidang || [] },
         urut: (a, b) => (a.aktif === "Pindah / pensiun") - (b.aktif === "Pindah / pensiun") || urutGol(a.golongan) - urutGol(b.golongan) || String(a.nama).localeCompare(b.nama, "id"),
+        // klik judul kolom / pilih "Urut: …" → golongan diurutkan dari yang tertinggi (IV/e … I/a, lalu PPPK)
+        kunciUrut: { golongan: (r) => (r.golongan ? urutGol(r.golongan) : ""), pangkat: (r) => (r.golongan ? urutGol(r.golongan) : r.pangkat || "") },
         async sebelumSimpan(d) {
           if (d.golongan && PANGKAT[d.golongan] && !d.pangkat) d.pangkat = PANGKAT[d.golongan];
           if (d.nip) d.nip = nipBersih(d.nip) || d.nip;
         },
         alatTambahan: (bilah, ctx) => {
+          bilah.insertAdjacentHTML("beforeend", '<button class="tombol" type="button" data-absen>🗒 Cetak Absen</button>');
+          bilah.querySelector("[data-absen]").onclick = () => bukaAbsen(el).catch((e) => App.toast("Gagal membuka absen: " + e.message, 6000));
           if (!ctx.bisaTulis) return;
-          bilah.innerHTML = `<button class="tombol" type="button" data-up>⤒ Upload Excel</button><input type="file" accept=".xlsx,.xls" hidden data-file>
+          bilah.insertAdjacentHTML("beforeend", `<button class="tombol" type="button" data-up>⤒ Upload Excel</button><input type="file" accept=".xlsx,.xls" hidden data-file>
             <button class="tombol" type="button" data-format>⤓ Format Excel</button>
-            <button class="tombol" type="button" data-ttd>↻ Ambil dari Penandatangan</button>`;
+            <button class="tombol" type="button" data-ttd>↻ Ambil dari Penandatangan</button>`);
           const f = bilah.querySelector("[data-file]");
           bilah.querySelector("[data-up]").onclick = () => f.click();
           f.onchange = async () => { const x = f.files[0]; f.value = ""; if (x) await unggah(x).catch((e) => App.toast("Gagal membaca Excel: " + e.message, 7000)); };
@@ -74,6 +78,176 @@
       });
     },
   });
+
+  /* ---------------- CETAK ABSEN / DAFTAR HADIR ----------------
+     Judul, sub judul & baris keterangan bebas diubah; cakupan: semua (satu daftar), semua dipisah per bidang
+     (satu lembar per bidang), atau bidang tertentu; urutan; kolom; kop; tanda tangan. F4, cetak & Word. */
+  const KUNCI_ABSEN = "beres_absen_opsi";
+  const ABSEN_AWAL = {
+    judul: "DAFTAR HADIR PEGAWAI",
+    sub: "",
+    info: "Hari / Tanggal : ......................................................\nKegiatan : ......................................................\nTempat : ......................................................",
+    cakupan: "semua", bidang: [], status: ["PNS", "PPPK", "PPPK Paruh Waktu", "Non-ASN / Honorer", ""],
+    urut: "golongan", kolNip: true, kolGol: true, kolJab: true, kolBid: false, kolKet: true,
+    kosong: 2, kop: true, ttd: "kepala", lanskap: false, tinggi: 9,
+  };
+  async function bukaAbsen(el) {
+    let o;
+    try { o = Object.assign({}, ABSEN_AWAL, JSON.parse(localStorage.getItem(KUNCI_ABSEN) || "{}")); } catch (e) { o = Object.assign({}, ABSEN_AWAL); }
+    const [peg, pjb] = await Promise.all([App.db.semua("pegawai").catch(() => []), App.db.semua("penandatangan").catch(() => [])]);
+    const B = (App.K.bidang || []).slice();
+    const TANPA = "(Tanpa bidang)";
+    const esc = App.esc;
+    const pejabat = pjb.filter((p) => p.nama && p.aktif !== "Tidak aktif");
+    const kepala = pejabat.find((p) => /Pengguna Anggaran/.test(p.peran || "")) || pejabat[0];
+    const simpanOpsi = () => { try { localStorage.setItem(KUNCI_ABSEN, JSON.stringify(o)); } catch (e) {} };
+    const bidangOf = (p) => (p.bidang && String(p.bidang).trim()) || TANPA;
+    const URUT = {
+      golongan: (a, b) => urutGol(a.golongan) - urutGol(b.golongan) || String(a.nama).localeCompare(String(b.nama), "id"),
+      nama: (a, b) => String(a.nama).localeCompare(String(b.nama), "id"),
+      jabatan: (a, b) => String(a.jabatan || "~").localeCompare(String(b.jabatan || "~"), "id") || String(a.nama).localeCompare(String(b.nama), "id"),
+      nip: (a, b) => String(a.nip || "~").localeCompare(String(b.nip || "~")),
+      bidang: (a, b) => (B.indexOf(bidangOf(a)) + 1 || 99) - (B.indexOf(bidangOf(b)) + 1 || 99) || urutGol(a.golongan) - urutGol(b.golongan) || String(a.nama).localeCompare(String(b.nama), "id"),
+    };
+    const semuaBidang = () => { const ada = new Set(peg.map(bidangOf)); return B.filter((b) => ada.has(b)).concat([...ada].filter((b) => !B.includes(b)).sort()); };
+
+    function lembar() {
+      const terpilih = peg.filter((p) => p.nama && p.aktif !== "Pindah / pensiun" && o.status.includes(p.status || ""));
+      let kelompok;
+      if (o.cakupan === "semua") kelompok = [{ judul: "", isi: terpilih }];
+      else {
+        const daftarB = o.cakupan === "pilih" ? semuaBidang().filter((b) => o.bidang.includes(b)) : semuaBidang();
+        if (o.cakupan === "pilih-gabung") kelompok = [{ judul: "", isi: terpilih.filter((p) => daftarB.includes(bidangOf(p))) }];
+        else kelompok = daftarB.map((b) => ({ judul: b, isi: terpilih.filter((p) => bidangOf(p) === b) })).filter((k) => k.isi.length);
+      }
+      kelompok.forEach((k) => k.isi.sort(URUT[o.urut] || URUT.golongan));
+      const info = String(o.info || "").split(/\n/).map((x) => x.trim()).filter(Boolean);
+      const kol = [["no", "No", "4%"], ["nama", "Nama", ""]].concat(o.kolNip ? [["nip", "NIP", "17%"]] : [], o.kolGol ? [["gol", "Pangkat / Gol.", "14%"]] : [], o.kolJab ? [["jab", "Jabatan", "20%"]] : [],
+        o.kolBid && o.cakupan !== "bidang" ? [["bid", "Bidang", "12%"]] : [], [["ttd", "Tanda Tangan", "19%"]], o.kolKet ? [["ket", "Ket.", "7%"]] : []);
+      const sel = (k, p, i) => {
+        if (!p) return k === "no" ? `<td class="tengah">${i + 1}</td>` : k === "ttd" ? `<td class="ttd-absen" style="text-align:${i % 2 ? "center" : "left"}">${i + 1}. ..............</td>` : "<td></td>";
+        switch (k) {
+          case "no": return `<td class="tengah">${i + 1}</td>`;
+          case "nama": return `<td>${esc(p.nama)}</td>`;
+          case "nip": return `<td>${esc(p.nip || "-")}</td>`;
+          case "gol": return `<td>${esc([p.pangkat, p.golongan].filter(Boolean).join(" / ") || "-")}</td>`;
+          case "jab": return `<td>${esc(p.jabatan || "")}</td>`;
+          case "bid": return `<td>${esc(bidangOf(p) === TANPA ? "" : bidangOf(p))}</td>`;
+          case "ttd": return `<td class="ttd-absen" style="text-align:${i % 2 ? "center" : "left"}">${i + 1}. ..............</td>`;
+          default: return "<td></td>";
+        }
+      };
+      const ttdHtml = () => {
+        const p = o.ttd === "kepala" ? kepala : o.ttd && o.ttd !== "tanpa" ? pejabat.find((x) => x.id === o.ttd) : null;
+        if (!p) return "";
+        return `<table class="ttd-surat tanpa-garis"><tr><td class="kosong-ttd"></td><td>${esc((App.K.kop || {}).kota || "")}, ................................<br>${App.jabatanHtml(p.jabatan || "", 40)}<div class="ruang-ttd"></div><b><u>${esc(p.nama)}</u></b><br>${p.pangkat ? esc(p.pangkat) + "<br>" : ""}NIP. ${esc(p.nip || "")}</td></tr></table>`;
+      };
+      if (!kelompok.length || kelompok.every((k) => !k.isi.length)) return '<div class="kartu"><p class="kosong">Tidak ada pegawai yang sesuai pilihan. Periksa cakupan/bidang/status, atau isi Daftar Pegawai dulu.</p></div>';
+      return kelompok.map((k) => `<section class="lembar-cetak surat absen${o.lanskap ? " lanskap" : ""}" data-nama="Absen ${esc(k.judul || "Semua")}">
+          ${o.kop ? App.kopSurat() : ""}
+          <div class="judul-absen">${String(o.judul || "").split(/\n/).map(esc).join("<br>")}</div>
+          ${o.sub ? `<div class="sub-absen">${String(o.sub).split(/\n/).map(esc).join("<br>")}</div>` : ""}
+          ${k.judul ? `<div class="sub-absen"><b>${esc(k.judul === TANPA ? "Tanpa bidang" : /^(bidang|sekretariat)/i.test(k.judul) ? k.judul.toUpperCase() : "BIDANG " + k.judul.toUpperCase())}</b></div>` : ""}
+          ${info.length ? `<table class="tanpa-garis info-absen">${info.map((x) => { const m = x.match(/^([^:]+):(.*)$/); return m ? `<tr><td>${esc(m[1].trim())}</td><td>:</td><td>${esc(m[2].trim())}</td></tr>` : `<tr><td colspan="3">${esc(x)}</td></tr>`; }).join("")}</table>` : ""}
+          <table class="tabel-surat tabel-absen"><thead><tr>${kol.map(([, l, w]) => `<th${w ? ` style="width:${w}"` : ""}>${l}</th>`).join("")}</tr></thead>
+            <tbody>${k.isi.map((p, i) => `<tr>${kol.map(([c]) => sel(c, p, i)).join("")}</tr>`).join("")}
+            ${Array.from({ length: Math.max(0, Number(o.kosong) || 0) }, (_, j) => `<tr>${kol.map(([c]) => sel(c, null, k.isi.length + j)).join("")}</tr>`).join("")}</tbody></table>
+          ${ttdHtml()}
+        </section>`).join("");
+    }
+
+    const panel = document.createElement("div");
+    panel.className = "panel-absen";
+    el.classList.add("mode-absen");
+    el.appendChild(panel);
+    const opsiBidang = () => semuaBidang().map((b) => `<label class="centang-ringan"><input type="checkbox" class="a-bidang" value="${esc(b)}"${o.bidang.includes(b) ? " checked" : ""}> ${esc(b)}</label>`).join("");
+    const cek = (id, label) => `<label class="centang-ringan"><input type="checkbox" data-o="${id}"${o[id] ? " checked" : ""}> ${label}</label>`;
+    panel.innerHTML = `
+      <style class="gaya-absen"></style>
+      <style>
+        .mode-absen > :not(.panel-absen) { display: none !important; }
+        .panel-absen .grid-absen { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 16px; }
+        .panel-absen .grid-absen label.blok { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+        .panel-absen .grup-cek { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+        .absen { font-family: Arial, sans-serif; font-size: 13px; max-width: 860px; margin: 14px auto; background: #fff; padding: 16px 20px; box-shadow: 0 1px 4px rgba(0,0,0,.12); color: #000; }
+        .absen.lanskap { max-width: 1200px; }
+        .judul-absen { text-align: center; font-weight: bold; font-size: 14px; margin: 4px 0 2px; }
+        .sub-absen { text-align: center; margin: 0 0 4px; }
+        .info-absen { margin: 8px 0 6px; width: auto !important; } .info-absen td { padding: 1px 6px 1px 0; border: 0 !important; }
+        .info-absen td:first-child { width: 120px; }
+        .tabel-absen { width: 100%; border-collapse: collapse; }
+        .tabel-absen th, .tabel-absen td { border: 1px solid #000 !important; padding: 3px 5px; font-size: 12px; color: #000; vertical-align: top; }
+        .tabel-absen th { background: #f1f3f5; text-align: center; vertical-align: middle; text-transform: none; letter-spacing: 0; white-space: normal; }
+        .tabel-absen td.ttd-absen { vertical-align: bottom; white-space: nowrap; }
+        .absen .ttd-surat { width: 100%; margin-top: 14px; break-inside: avoid; } .absen .ttd-surat td { text-align: center; width: 50%; border: 0 !important; }
+        .absen .ruang-ttd { height: 60px; }
+        @media print {
+          .absen { box-shadow: none; margin: 0; padding: 0; max-width: none; font-size: 10.5pt; }
+          .tabel-absen th, .tabel-absen td { font-size: 9.5pt; padding: 2px 4px; }
+          .tabel-absen tr { break-inside: avoid; }
+          .absen .ruang-ttd { height: 52px; }
+        }
+      </style>
+      <h1>🗒 Cetak Absen / Daftar Hadir</h1>
+      <div class="kartu tak-cetak">
+        <div class="grid-absen">
+          <label class="blok">Judul (Enter = baris baru)<textarea data-o="judul" rows="2">${esc(o.judul)}</textarea></label>
+          <label class="blok">Sub judul (opsional, mis. nama kegiatan)<textarea data-o="sub" rows="2">${esc(o.sub)}</textarea></label>
+          <label class="blok">Baris keterangan — format <i>Label : isi</i>, satu per baris<textarea data-o="info" rows="3">${esc(o.info)}</textarea></label>
+        </div>
+        <div class="grid-absen" style="margin-top:10px">
+          <label class="blok">Cakupan<select data-o="cakupan">
+            ${[["semua", "Semua pegawai — satu daftar"], ["bidang", "Semua pegawai — dipisah per bidang (satu lembar per bidang)"], ["pilih", "Bidang tertentu — satu lembar per bidang"], ["pilih-gabung", "Bidang tertentu — digabung satu daftar"]]
+              .map(([v, l]) => `<option value="${v}"${o.cakupan === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+          <label class="blok">Urutan<select data-o="urut">
+            ${[["golongan", "Golongan / pangkat (tertinggi dulu)"], ["nama", "Nama (A–Z)"], ["jabatan", "Jabatan (A–Z)"], ["nip", "NIP"], ["bidang", "Bidang, lalu golongan"]]
+              .map(([v, l]) => `<option value="${v}"${o.urut === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+          <label class="blok">Tanda tangan di bawah<select data-o="ttd">
+            <option value="tanpa"${o.ttd === "tanpa" ? " selected" : ""}>Tanpa tanda tangan</option>
+            <option value="kepala"${o.ttd === "kepala" ? " selected" : ""}>Kepala (Pengguna Anggaran)${kepala ? " — " + esc(kepala.nama) : ""}</option>
+            ${pejabat.map((p) => `<option value="${esc(p.id)}"${o.ttd === p.id ? " selected" : ""}>${esc(p.nama)} — ${esc(p.jabatan || p.peran || "")}</option>`).join("")}</select></label>
+          <label class="blok">Baris kosong tambahan<input type="number" min="0" max="30" data-o="kosong" value="${esc(o.kosong)}"></label>
+        </div>
+        <div class="baris-bidang" style="margin-top:10px"${o.cakupan.startsWith("pilih") ? "" : " hidden"}><div class="kecil">Pilih bidang:</div><div class="grup-cek">${opsiBidang()}</div></div>
+        <div style="margin-top:10px" class="kecil">Status pegawai:</div>
+        <div class="grup-cek">${["PNS", "PPPK", "PPPK Paruh Waktu", "Non-ASN / Honorer"].map((s) => `<label class="centang-ringan"><input type="checkbox" class="a-status" value="${s}"${o.status.includes(s) ? " checked" : ""}> ${s}</label>`).join("")}</div>
+        <div style="margin-top:10px" class="kecil">Kolom & tampilan:</div>
+        <div class="grup-cek">${cek("kolNip", "NIP")}${cek("kolGol", "Pangkat / Gol.")}${cek("kolJab", "Jabatan")}${cek("kolBid", "Bidang")}${cek("kolKet", "Keterangan")}${cek("kop", "Kop surat")}${cek("lanskap", "Kertas mendatar (F4 landscape)")}</div>
+        <div class="baris-alat" style="margin:12px 0 0">
+          <button type="button" class="tombol" data-kembali>← Kembali ke Daftar Pegawai</button>
+          <button type="button" class="tombol" data-awal>↺ Isian bawaan</button>
+          <span class="dorong"></span>
+          <span class="kecil hitung-absen"></span>
+          <button type="button" class="tombol utama" data-cetak-absen>🖨 Cetak (F4)</button>
+          <button type="button" class="tombol" data-word-absen>⤓ Word</button>
+        </div>
+      </div>
+      <div class="pratinjau-absen"></div>`;
+
+    const gambar = () => {
+      panel.querySelector(".gaya-absen").textContent = o.lanskap ? "@page { size: 330mm 215mm; margin: 10mm 12mm; }" : "@page { size: 215mm 330mm; margin: 12mm 12mm 12mm 18mm; }";
+      panel.querySelector(".pratinjau-absen").innerHTML = lembar();
+      const n = panel.querySelectorAll(".pratinjau-absen .lembar-cetak").length;
+      panel.querySelector(".hitung-absen").textContent = n ? n + " lembar" : "";
+      panel.querySelector(".baris-bidang").hidden = !o.cakupan.startsWith("pilih");
+    };
+    const baca = () => {
+      panel.querySelectorAll("[data-o]").forEach((x) => { o[x.dataset.o] = x.type === "checkbox" ? x.checked : x.type === "number" ? Number(x.value) || 0 : x.value; });
+      o.bidang = [...panel.querySelectorAll(".a-bidang:checked")].map((x) => x.value);
+      o.status = [...panel.querySelectorAll(".a-status:checked")].map((x) => x.value).concat(panel.querySelector('.a-status[value="Non-ASN / Honorer"]').checked ? [""] : []);
+      simpanOpsi();
+      gambar();
+    };
+    panel.addEventListener("change", baca);
+    panel.addEventListener("input", (e) => { if (e.target.tagName === "TEXTAREA") baca(); });
+    panel.querySelector("[data-kembali]").onclick = () => { panel.remove(); el.classList.remove("mode-absen"); };
+    panel.querySelector("[data-awal]").onclick = () => { if (!confirm("Kembalikan semua isian absen ke bawaan?")) return; localStorage.removeItem(KUNCI_ABSEN); panel.remove(); el.classList.remove("mode-absen"); bukaAbsen(el); };
+    panel.querySelector("[data-cetak-absen]").onclick = () => window.print();
+    panel.querySelector("[data-word-absen]").onclick = () => App.keWord(String(o.judul || "Absen").split(/\n/)[0] + (o.cakupan === "semua" ? "" : " per bidang"), panel.querySelector(".pratinjau-absen"));
+    gambar();
+    App.pasTinggi(panel);
+    window.scrollTo(0, 0);
+  }
 
   // simpan daftar calon: cocokkan dengan data lama (NIP, lalu nama) → baru / diperbarui
   async function simpanCalon(calon, sumber) {

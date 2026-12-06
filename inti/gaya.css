@@ -191,6 +191,22 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .dialog-kaki { padding: 12px 18px; border-top: 1px solid var(--garis); display: flex; justify-content: flex-end; gap: 8px; }
 .isian label { display: block; font-size: 12px; color: var(--redup); margin-bottom: 4px; }
 .isian input, .isian select, .isian textarea { width: 100%; }
+/* tabel: urut per kolom, penyaring tambahan, ringkasan */
+th.bisa-urut { cursor: pointer; user-select: none; }
+th.bisa-urut:hover { background: #e2e8ee; color: var(--teks); }
+.ringkasan-crud:empty { display: none; }
+.ringkasan-crud { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.kartu-saring { border: 1px solid var(--garis); border-radius: 8px; padding: 6px 12px; background: #fff; cursor: pointer; font-size: 12px; text-align: left; font: inherit; }
+.kartu-saring b { display: block; font-size: 18px; }
+.kartu-saring.aktif { border-color: var(--utama); background: var(--utama-lembut); }
+.kartu-saring.rusak b { color: var(--bahaya); }
+tr.berubah td { background: #fff8e1; }
+td.sel-berubah { background: #ffe9a8 !important; font-weight: 600; }
+.tab-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+/* isian teks yang melebar mengikuti isi (lihat App.pasTinggi) */
+textarea { resize: vertical; line-height: 1.4; }
+textarea.satu-baris { resize: none; overflow: hidden; min-height: 36px; display: block; white-space: pre-wrap; word-break: break-word; }
+dialog { width: min(640px, calc(100vw - 32px)); }
 .wajib::after { content: " *"; color: var(--bahaya); }
 
 /* ---------- Login & toast ---------- */
