@@ -1760,18 +1760,42 @@
         // rencana per menu tujuan
         const perKoleksi = {};       // koleksi -> { def, barang: [] , lama: {} }
         const semua = [];
-        const dipakai = {};
+        const dipakai = {};    // id → barang file yang sudah memakainya
+        const perDasar = {};   // kode + register → barang file pertama dengan kode + register itu (untuk peringatan)
         for (const l of hasilBaca.lembar) {
           const k = l.def.koleksi;
           if (!perKoleksi[k]) {
             const lama = await App.db.semua(k).catch(() => []);
             perKoleksi[k] = { def: l.def, huruf: l.huruf, barang: [], lama: Object.fromEntries(lama.map((r) => [r.id, r])) };
           }
+          const lamaK = perKoleksi[k].lama;
           l.barang.forEach((b) => {
-            let id = "bmd_" + l.huruf + "_" + (b.kode ? idAman(b.kode) + "_" + (idAman(b.register) || "b" + b._baris) : idAman(l.sheet) + "_b" + b._baris);
-            if (l.huruf === "B") id = "bmd_" + idAman(b.kode) + "_" + (idAman(b.register) || "baris" + b._baris);   // sama dengan impor sebelumnya
-            if (dipakai[id]) { l.peringatan.push("Baris " + b._baris + ": kode + register sama dengan " + dipakai[id] + " (" + b.nama + (b.register ? " reg. " + b.register : "") + ") — tetap diimpor sebagai baris terpisah, mohon dicek di BMD."); id += "_" + b._baris; }
-            dipakai[id] = "sheet " + l.sheet + " baris " + b._baris;
+            let dasar = "bmd_" + l.huruf + "_" + (b.kode ? idAman(b.kode) + "_" + (idAman(b.register) || "b" + b._baris) : idAman(l.sheet) + "_b" + b._baris);
+            if (l.huruf === "B") dasar = "bmd_" + idAman(b.kode) + "_" + (idAman(b.register) || "baris" + b._baris);   // sama dengan impor sebelumnya
+            const pemegangDasar = perDasar[dasar];
+            // Penanda (id) barang harus tetap sama setiap impor ulang, walaupun posisi barisnya di file bergeser.
+            // Kode + register bisa sama untuk dua barang berbeda (di BMD register Aset Lainnya / Ekstra dimulai lagi dari 0000001),
+            // jadi barang yang sudah ada di aplikasi dicari menurut kualifikasi (+ tahun), bukan nomor baris.
+            const kandidat = Object.keys(lamaK).filter((id) => (id === dasar || id.startsWith(dasar + "_")) && !dipakai[id]);
+            const samaIsi = (a, c) => String(a == null ? "" : a).trim().toLowerCase() === String(c == null ? "" : c).trim().toLowerCase();
+            let id = kandidat.find((x) => samaIsi(lamaK[x].kualifikasi, b.kualifikasi) && samaIsi(lamaK[x].tahun, b.tahun)) ||
+              kandidat.find((x) => samaIsi(lamaK[x].kualifikasi, b.kualifikasi));
+            if (!id && !dipakai[dasar]) id = dasar;
+            if (!id) {
+              // barang kedua dengan kode + register sama → penanda tetap menurut kualifikasi/tahun (bukan nomor baris)
+              const kodeKual = ({ "Intra Accountable": "intra", "Ekstra Accountable": "ekstra", "Aset Lainnya": "lain" })[b.kualifikasi] || "";
+              id = dasar + "_" + ([kodeKual, idAman(b.tahun)].filter(Boolean).join("_") || "b" + b._baris);
+              if (dipakai[id]) id += "_" + b._baris;
+            }
+            if (pemegangDasar) {
+              const lain = pemegangDasar;
+              const ket = "Baris " + b._baris + " (" + b.nama + (b.register ? " reg. " + b.register : "") + (b.tahun ? ", " + b.tahun : "") + ") punya kode + register sama dengan " + lain.tempat + (lain.tahun ? " (" + lain.tahun + ")" : "");
+              if (b.kualifikasi && lain.kualifikasi && b.kualifikasi !== lain.kualifikasi)
+                (l.catatan = l.catatan || []).push(ket + ", tetapi beda kualifikasi (" + lain.kualifikasi + " vs " + b.kualifikasi + ") — barang berbeda, diimpor terpisah. Aman, tidak perlu diperbaiki.");
+              else l.peringatan.push(ket + " — tetap diimpor sebagai baris terpisah, mohon dicek di BMD apakah registernya benar.");
+            }
+            dipakai[id] = { tempat: "sheet " + l.sheet + " baris " + b._baris, kualifikasi: b.kualifikasi, tahun: b.tahun };
+            if (!perDasar[dasar]) perDasar[dasar] = dipakai[id];
             const x = Object.assign({ _id: id, _sheet: l.sheet, _huruf: l.huruf, _koleksi: k, _status: perKoleksi[k].lama[id] ? "Diperbarui" : "Baru" }, b);
             perKoleksi[k].barang.push(x);
             semua.push(x);
@@ -1830,6 +1854,7 @@
             <td class="angka">${App.rp(l.barang.length)}</td><td class="angka">${App.rp(tot)}</td><td class="angka">${l.jumlahFile == null ? "-" : App.rp(l.jumlahFile)}</td><td>${cocok}</td></tr>`;
         }).join("");
         const peringatan = hasilBaca.lembar.flatMap((l) => l.peringatan.map((p) => l.sheet + ": " + p));
+        const catatanAman = hasilBaca.lembar.flatMap((l) => (l.catatan || []).map((p) => l.sheet + ": " + p));
         const totalSemua = semua.reduce((s, b) => s + (b.harga || 0), 0);
         const tujuan = Object.values(perKoleksi).filter((p) => p.barang.length);
         const tanpaIzin = tujuan.filter((p) => !bisa(p.def.modul)).map((p) => judulMenu(p.def.modul));
@@ -1844,6 +1869,7 @@
             <div class="tabel-bungkus"><table><thead><tr><th>Sheet</th><th>Jenis → masuk ke menu</th><th>Kualifikasi</th><th class="angka">Barang</th><th class="angka">Total dihitung</th><th class="angka">Baris "Jumlah" di file</th><th>Pencocokan</th></tr></thead>
               <tbody>${tabelLembar}</tbody></table></div>
             ${peringatan.length ? `<div class="pita" style="margin-top:12px"><b>Perlu dicek (${peringatan.length}):</b><br>${peringatan.slice(0, 15).map(App.esc).join("<br>")}${peringatan.length > 15 ? "<br>…" : ""}</div>` : ""}
+            ${catatanAman.length ? `<div class="pita" style="margin-top:12px;background:var(--utama-lembut);border-color:var(--utama)">ℹ️ <b>Catatan (${catatanAman.length}) — aman:</b><br>${catatanAman.slice(0, 15).map(App.esc).join("<br>")}${catatanAman.length > 15 ? "<br>…" : ""}</div>` : ""}
             ${tanpaIzin.length ? `<div class="pita" style="margin-top:12px">Peran Anda tidak boleh mengubah: ${tanpaIzin.map(App.esc).join(", ")}. Bagian itu tidak akan diimpor.</div>` : ""}
             ${rencana.totalHapus ? `<div class="pita" style="margin-top:12px">🗑 <b>${App.rp(rencana.totalHapus)} data hasil impor sebelumnya akan dihapus</b> karena tidak ada lagi di file ini (impor ulang = data lama diganti, tidak dobel).
               Daftar lengkapnya ada di tabel <b>Perbandingan</b> di bawah (pilih “🗑 Dihapus”).</div>` : ""}
