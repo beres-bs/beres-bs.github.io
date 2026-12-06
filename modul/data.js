@@ -14,8 +14,9 @@ App.daftarModul({
       <p class="ket">Data tersimpan di: <b>${App.esc(App.db.info())}</b></p>
       <div class="kartu">
         <h2>Cadangan (backup)</h2>
-        <p class="kecil">Unduh semua data menjadi satu file .json. Simpan di D:\\ atau Google Drive. File ini juga dipakai untuk memindahkan data dari mode coba ke Firebase.
-        Yang ikut: data dari menu yang sedang aktif di config.js.</p>
+        <p class="kecil">Unduh semua data menjadi satu file .json. Setelah tombol diklik, muncul jendela <b>Simpan sebagai</b>: pilih foldernya
+        (mis. D:\\ atau folder Google Drive), lalu klik <b>Save / Simpan</b>. Bila jendela itu tidak muncul, file masuk ke folder <b>Unduhan (Downloads)</b> — tekan <b>Ctrl+J</b> untuk melihatnya.
+        Yang ikut: semua data menu (semua tahun), kecuali foto barang, akun pengguna, dan Catatan Aktivitas.</p>
         <div class="baris-alat"><button class="tombol utama" data-unduh>⤓ Unduh cadangan</button>
         <button class="tombol" data-excel>⤓ Ekspor semua ke Excel (TA ${K.tahun})</button></div>
       </div>
@@ -41,13 +42,38 @@ App.daftarModul({
     el.querySelector("[data-jumlah]").innerHTML = modul.filter((m) => m.koleksi && m.koleksi.length)
       .map((m) => `${m.ikon || ""} ${App.esc(m.judul)}: <b>${App.rp(m.koleksi.reduce((s, k) => s + isi[k].length, 0))}</b> baris`).join("<br>");
 
+    // Chrome/Edge di laptop: muncul jendela "Simpan sebagai" → pilih sendiri foldernya (mis. D:\ atau folder Google Drive).
+    // Browser lain / HP: file masuk ke folder Unduhan (Downloads) seperti biasa.
     el.querySelector("[data-unduh]").onclick = async () => {
+      const kini = new Date();
+      const tgl = kini.getFullYear() + "-" + String(kini.getMonth() + 1).padStart(2, "0") + "-" + String(kini.getDate()).padStart(2, "0");
+      const namaF = `Cadangan ${K.namaAplikasi} ${tgl}.json`;
+      // jendela simpan dibuka DULU (harus langsung setelah klik), baru data diambil dari server
+      let tujuan = null;
+      if (window.showSaveFilePicker) {
+        try {
+          tujuan = await window.showSaveFilePicker({ suggestedName: namaF, id: "cadangan-beres", startIn: "documents",
+            types: [{ description: "File cadangan BERES (.json)", accept: { "application/json": [".json"] } }] });
+        } catch (e) {
+          if (e.name === "AbortError") return App.toast("Dibatalkan — cadangan tidak disimpan.");
+          tujuan = null;   // jendela simpan tidak tersedia → unduh biasa
+        }
+      }
+      App.toast("Mengambil semua data… mohon tunggu.", 20000);
       const data = await semuaData();
-      const tgl = new Date().toISOString().slice(0, 10);
-      App.unduh(`Cadangan ${K.namaAplikasi} ${tgl}.json`, JSON.stringify({ aplikasi: K.namaAplikasi, dibuat: new Date().toISOString(), data }, null, 1), "application/json");
+      const teks = JSON.stringify({ aplikasi: K.namaAplikasi, dibuat: kini.toISOString(), data }, null, 1);
+      let pesan;
+      try {
+        if (!tujuan) throw new Error("unduh biasa");
+        const w = await tujuan.createWritable(); await w.write(teks); await w.close();
+        pesan = `✅ Cadangan disimpan sebagai “${tujuan.name}” di folder yang Anda pilih.`;
+      } catch (e) {
+        App.unduh(namaF, teks, "application/json");
+        pesan = `✅ Cadangan “${namaF}” masuk ke folder Unduhan (Downloads). Tekan Ctrl+J untuk melihat letaknya.`;
+      }
       // dicatat untuk pengingat cadangan di Beranda (Admin)
-      try { await App.db.simpan("pengaturan", { id: "cadangan", terakhir: new Date().toISOString(), oleh: (App.pengguna || {}).nama || "" }); } catch (e) { console.warn(e); }
-      App.toast("Cadangan diunduh. Simpan file ini di tempat aman (berisi SEMUA data) — jangan dibagikan lewat grup.", 7000);
+      try { await App.db.simpan("pengaturan", { id: "cadangan", terakhir: kini.toISOString(), oleh: (App.pengguna || {}).nama || "" }); } catch (e) { console.warn(e); }
+      App.toast(pesan + " File ini berisi SEMUA data — jangan dibagikan lewat grup.", 10000);
     };
 
     // satu sheet per menu, memakai judul kolom dari modulnya
