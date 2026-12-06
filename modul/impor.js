@@ -1781,6 +1781,8 @@
             let id = kandidat.find((x) => samaIsi(lamaK[x].kualifikasi, b.kualifikasi) && samaIsi(lamaK[x].tahun, b.tahun)) ||
               kandidat.find((x) => samaIsi(lamaK[x].kualifikasi, b.kualifikasi));
             if (!id && !dipakai[dasar]) id = dasar;
+            // data lama tanpa/beda kualifikasi (impor versi awal): barang kedua tetap memakai penanda lamanya, utamakan tahun yang sama
+            if (!id) { const sisa = kandidat.filter((x) => x !== dasar); id = sisa.find((x) => samaIsi(lamaK[x].tahun, b.tahun)) || sisa[0]; }
             if (!id) {
               // barang kedua dengan kode + register sama → penanda tetap menurut kualifikasi/tahun (bukan nomor baris)
               const kodeKual = ({ "Intra Accountable": "intra", "Ekstra Accountable": "ekstra", "Aset Lainnya": "lain" })[b.kualifikasi] || "";
