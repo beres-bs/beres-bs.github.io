@@ -169,6 +169,20 @@ Kotak isian teks otomatis melebar/meninggi mengikuti isi tulisan, jadi teks panj
 Saat file KIB diunggah lagi, tabel **Perbandingan** menunjukkan setiap barang: **🆕 Baru**, **✏️ Berubah** (isian lama → baru),
 **＝ Sama**, atau **🗑 Dihapus** (ada di aplikasi, tidak ada lagi di file). Perbandingan bisa diunduh ke Excel sebelum mengklik Impor.
 
+### Cara terbaik agar KIB tidak dobel dan tidak ada yang tertinggal
+
+1. Unduh KIB dari aplikasi aset (BMD) dalam bentuk **Excel** dan **PDF**, untuk semua kualifikasi sekaligus (Intra, Ekstra, Aset Lainnya).
+2. Unggah **Excel** dulu di menu Impor, lalu klik **Impor**. Excel memuat angka dan nomor yang paling persis.
+3. Unggah **PDF** dari tanggal yang sama, lalu klik **Impor**. PDF menambahkan kolom **Keterangan** (mis. siapa pemegang kendaraan),
+   yang tidak ada di Excel. Perbedaan yang hanya soal spasi diabaikan.
+4. Cek kolom **Pencocokan** di layar periksa. **✅ cocok** artinya jumlah barang dan total harga sama dengan baris "Jumlah" di file,
+   jadi tidak ada yang tertinggal.
+5. Jangan menambah barang BMD dengan **+ Tambah** di menu KIB. Perbaiki datanya di tab **KIB Perubahan / Perbaikan**.
+   Bila dulu pernah input manual, layar periksa menampilkan **⚠ barang input manual yang sama dengan barang di file**. Biarkan centang
+   **Gabungkan** aktif: baris manual diganti barang dari file, dan ruangan, keterangan, serta data Pemegang Barang-nya ikut dipindah.
+6. Barang input manual yang tidak ada di file tetap disimpan, dan ditampilkan sebagai catatan supaya bisa didaftarkan di aplikasi aset.
+7. Unggah ulang kapan saja (mis. setiap semester). Data tidak dobel, karena setiap barang dikenali dari kode + register (+ kualifikasi).
+
 ## KIR — pindah banyak barang sekaligus
 
 Buka KIR satu ruangan, centang barang di kolom paling kiri (atau kotak di judul kolom untuk semua),
