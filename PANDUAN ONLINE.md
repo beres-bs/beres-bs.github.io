@@ -201,6 +201,42 @@ Saat file KIB diunggah lagi, tabel **Perbandingan** menunjukkan setiap barang: *
 Buka KIR satu ruangan, centang barang di kolom paling kiri (atau kotak di judul kolom untuk semua),
 pilih ruangan tujuan, lalu klik **Pindahkan**. Riwayat pindah tersimpan di data barang dan di Catatan Aktivitas.
 
+## 📷 Foto barang (KIB dan KIR)
+
+Setiap barang di KIB dan KIR punya tombol **📷** di ujung kanan baris. Angka di tombol menunjukkan jumlah fotonya, misalnya 📷 2.
+Tombol ini tidak ikut tercetak dan tidak ikut PDF atau Excel.
+
+**Menambah foto** (Admin dan operator yang boleh mengubah KIB/KIR):
+
+1. Klik 📷 pada barang.
+2. Klik **📁 Pilih foto** (bisa beberapa sekaligus) atau **📷 Kamera** (di HP langsung membuka kamera).
+3. Foto otomatis dikecilkan sebelum dikirim: sisi terpanjang 1600 px, sekitar 200–250 KB per foto.
+   Foto HP yang miring ikut diputar dengan benar. Hasilnya tetap jelas bila dicetak sampai sekitar 13 cm.
+
+Setiap barang boleh punya paling banyak **3 foto**. Peran lain (misalnya Pimpinan) hanya bisa melihat dan mengunduh.
+
+**Menghapus foto:**
+
+| Yang dihapus | Caranya | Siapa |
+|---|---|---|
+| Satu foto | Tombol 🗑 di bawah foto | Yang boleh mengubah KIB/KIR |
+| Semua foto satu barang | **🗑 Hapus semua foto barang ini** di jendela foto | Yang boleh mengubah KIB/KIR |
+| Foto barang yang sudah tidak ada di KIB | Menu **Data & Cadangan** → Foto barang | Admin |
+| Foto barang Rusak Berat | Menu **Data & Cadangan** → Foto barang | Admin |
+| **Semua foto** | Menu **Data & Cadangan** → **Hapus SEMUA foto**, lalu ketik `HAPUS` | Admin |
+
+Foto yang dihapus tidak bisa dikembalikan. Penghapusan tercatat di Catatan Aktivitas.
+
+**Ruang server:** menu Data & Cadangan menampilkan jumlah foto dan perkiraan ruang terpakai dari 1 GB gratis.
+Satu foto memakai sekitar 300 KB, jadi muat sekitar 2.500–3.000 foto.
+
+**Catatan:**
+
+- Foto **tidak ikut** file cadangan .json karena terlalu besar. Untuk menyimpan salinan, unduh foto (⤓) dari jendela foto.
+- Bila kode atau register barang berganti saat KIB diimpor ulang, fotonya ikut pindah ke barang yang baru.
+- Setelah pembaruan aplikasi ini, **Admin perlu masuk sekali** supaya operator diizinkan menambah foto.
+- Di mode coba (index.html dari laptop), ruang browser hanya sekitar 5 MB, jadi hanya muat beberapa foto.
+
 ---
 
 ## Setiap kali ada perubahan aplikasi

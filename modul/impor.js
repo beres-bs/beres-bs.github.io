@@ -2038,7 +2038,7 @@
           const hapusHilang = !el.querySelector(".hapus-hilang") || el.querySelector(".hapus-hilang").checked;
           const rekamPemegang = hapusDobel || rencana.pindahList.length ? await App.db.semua("pemegang").catch(() => []) : [];
           const bisaPemegang = App.bolehTulis("pemegang");
-          let digabung = 0, pemegangPindah = 0, gantiKode = 0;
+          let digabung = 0, pemegangPindah = 0, gantiKode = 0, fotoPindah = 0;
           for (const [koleksi, rc] of tujuan) {
             status("Menyimpan " + judulMenu(rc.def.modul) + "…");
             // barang manual yang dirujuk Pemegang Barang hanya digabung bila rujukannya bisa dipindah
@@ -2098,6 +2098,7 @@
               if (pindahP.length && bisaPemegang) { await App.db.simpanBanyak("pemegang", pindahP, { aksi: "Impor KIB", ket: "pemegang ikut barang yang berganti kode/register di BMD" }); App.db.lupakan("pemegang"); pemegangPindah += pindahP.length; }
               const idLama = rc.pindah.filter((p) => bisaPemegang || !rekamPemegang.some((r) => r.barangId === p.lama.id)).map((p) => p.lama.id);
               if (idLama.length) await App.db.hapusBanyak(koleksi, idLama);
+              if (App.foto) { try { fotoPindah += await App.foto.pindahBarang(keBaruP); } catch (e) { console.warn("Foto ikut pindah:", e); } }
               gantiKode += rc.pindah.length;
             }
             const pasangan = Object.entries(gabung);   // [id barang file, barang manual]
@@ -2106,6 +2107,7 @@
               const pindah = rekamPemegang.filter((r) => keBaru[r.barangId]).map((r) => Object.assign({}, r, { barangId: keBaru[r.barangId] }));
               if (pindah.length) { await App.db.simpanBanyak("pemegang", pindah, { aksi: "Impor KIB", ket: "pemegang dipindah dari barang input manual yang dobel" }); App.db.lupakan("pemegang"); }
               await App.db.hapusBanyak(koleksi, pasangan.map(([, man]) => man.id));
+              if (App.foto) { try { fotoPindah += await App.foto.pindahBarang(keBaru); } catch (e) { console.warn("Foto ikut gabung:", e); } }
               digabung += pasangan.length; pemegangPindah += pindah.length;
             }
             App.db.lupakan(koleksi);
@@ -2130,7 +2132,8 @@
             .concat(baruRuang.length ? [`<li><b>${baruRuang.length} ruangan baru</b> → ${tautan("ruangan", "Daftar Ruangan")} (ganti namanya, mis. 013 → Gudang) · lihat ${tautan("kir", "KIR")}</li>`] : [])
             .concat(baruTtd.length ? [`<li><b>${baruTtd.length} penandatangan</b> → ${tautan("spj-penandatangan", "Penandatangan")} (${baruTtd.map((t) => App.esc(t.nama)).join(", ")})</li>`] : [])
             .concat(dipertahankan ? [`<li>${dipertahankan} barang mempertahankan perubahan yang dibuat di aplikasi</li>`] : [])
-            .concat(digabung ? [`<li>${digabung} barang input manual yang dobel digabung ke barang dari file${pemegangPindah ? ` (${pemegangPindah} data Pemegang Barang ikut dipindah)` : ""}</li>`] : []);
+            .concat(digabung ? [`<li>${digabung} barang input manual yang dobel digabung ke barang dari file${pemegangPindah ? ` (${pemegangPindah} data Pemegang Barang ikut dipindah)` : ""}</li>`] : [])
+            .concat(fotoPindah ? [`<li>📷 ${fotoPindah} foto ikut dipindah ke barang yang berganti penanda</li>`] : []);
           el.querySelector(".hasil-periksa").insertAdjacentHTML("afterbegin",
             `<div class="pita" style="background:var(--utama-lembut);border-color:var(--utama)">✅ <b>Impor selesai.</b> Data sudah masuk ke menu:<ul style="margin:6px 0 0 18px;padding:0">${baris.join("")}</ul></div>`);
           App.toast("Impor selesai.", 4000);

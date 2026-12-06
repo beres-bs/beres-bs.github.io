@@ -514,6 +514,7 @@
     },
     async hapus(k, id) { this._tulis(k, this._baca(k).filter((x) => x.id !== id)); },
     async hapusBanyak(k, ids) { const s = new Set(ids); this._tulis(k, this._baca(k).filter((x) => !s.has(x.id))); },
+    async ambil(k, id) { return this._baca(k).find((x) => x.id === id) || null; },
   };
 
   const FB_VER = "10.12.2";
@@ -651,6 +652,7 @@
         await batch.commit();
       }
     },
+    async ambil(k, id) { const d = await this._kol(k).doc(id).get(); return d.exists ? Object.assign({}, d.data(), { id: d.id }) : null; },
   };
 
   // "otomatis": dibuka dari file di laptop -> lokal; dibuka dari internet -> firebase
@@ -732,6 +734,11 @@
     },
     // khusus menu Catatan Aktivitas (Admin): dibaca langsung, tanpa cache
     async aktivitas() { return gudang.semua(KOLEKSI_LOG, null); },
+    // berkas besar (foto): satu dokumen dibaca per id, disimpan/dihapus tanpa cache & tanpa catatan aktivitas
+    // (catatannya cukup lewat data ringan foto_info)
+    async ambil(k, id) { return gudang.ambil(k, id); },
+    async simpanSenyap(k, d) { return gudang.simpan(k, d); },
+    async hapusSenyap(k, ids) { if (ids && ids.length) await gudang.hapusBanyak(k, ids); },
     lupakan(k) { if (k) delete cache[k]; else Object.keys(cache).forEach((x) => delete cache[x]); },
   };
 
@@ -747,7 +754,13 @@
        tampil   : async function(el) { ...isi halaman ke el... }
      Susunan menu & peran pengguna diatur di config.js.
      ------------------------------------------------------------------ */
-  App.daftarModul = (m) => { App.modul[m.id] = m; };
+  // Foto barang (inti/foto.js) disimpan di koleksi tersendiri; yang boleh mengubah KIB / KIR boleh menambah & menghapus foto.
+  // Koleksi ini sengaja TIDAK dimasukkan ke "koleksi" modul agar tidak ikut file cadangan .json (terlalu besar).
+  App.KOLEKSI_FOTO = ["foto_info", "foto", "foto_kecil"];
+  App.daftarModul = (m) => {
+    if (/^kib-|^kir$/.test(m.id)) m.koleksiBerkas = App.KOLEKSI_FOTO.slice();
+    App.modul[m.id] = m;
+  };
   let dimuat = [];   // modul yang berhasil dimuat
   let terlihat = []; // modul yang boleh dilihat pengguna ini
 
@@ -820,7 +833,7 @@
     App.daftarPeran().forEach((nama) => {
       const t = hakPeran(nama, "tulis");
       const ids = t === "semua" ? dimuat : [...t];
-      peta[nama] = [...new Set(ids.flatMap((id) => (App.modul[id] || {}).koleksi || []))];
+      peta[nama] = [...new Set(ids.flatMap((id) => [...((App.modul[id] || {}).koleksi || []), ...((App.modul[id] || {}).koleksiBerkas || [])]))];
     });
     return peta;
   }
@@ -959,8 +972,12 @@
     }
     const kolomTabel = o.kolom.filter((k) => !k.sembunyiDiTabel);
     const angkaKol = (k) => k.tipe === "angka" || k.tipe === "rupiah";
+    // kolom tombol di ujung kanan (tidak ikut cetak / Excel): Ubah/Hapus bagi yang boleh mengubah,
+    // + tombol khusus modul (o.aksiBaris, mis. 📷 foto) yang juga tampil bagi yang hanya melihat
+    const adaAksi = bisaTulis || !!o.aksiBaris;
 
     async function gambar() {
+      if (o.sebelumGambar) await o.sebelumGambar();
       let data = await App.db.semua(o.koleksi);
       if (o.ubahData) data = o.ubahData(data);
       if (o.tetap) data = data.filter((r) => Object.keys(o.tetap).every((x) => r[x] == null || r[x] == o.tetap[x]));
@@ -998,13 +1015,13 @@
 
       let html = '<div class="tabel-bungkus"><table><thead><tr><th>No</th>';
       kolomTabel.forEach((k) => (html += '<th class="bisa-urut ' + (angkaKol(k) ? "angka" : "") + '" data-urut="' + App.esc(k.key) + '" title="Klik untuk mengurutkan">' + App.esc(k.label) + (st.urutKey === k.key ? (st.urutArah > 0 ? " ▲" : " ▼") : "") + "</th>"));
-      html += (bisaTulis ? '<th class="aksi"></th>' : "") + "</tr></thead><tbody>";
+      html += (adaAksi ? '<th class="aksi"></th>' : "") + "</tr></thead><tbody>";
       if (!data.length) html += '<tr><td colspan="' + (kolomTabel.length + 2) + '" class="kosong">Belum ada data.' + (bisaTulis ? " Klik “+ Tambah”." : "") + "</td></tr>";
       data.forEach((r, i) => {
         const kb = [o.klikBaris ? "baris-klik" : "", o.kelasBaris ? o.kelasBaris(r) || "" : ""].filter(Boolean).join(" ");
         html += '<tr data-id="' + App.esc(r.id) + '"' + (kb ? ' class="' + kb + '"' : "") + ' title="' + App.esc(o.klikBaris && o.judulKlik ? o.judulKlik : r._oleh ? "Terakhir diubah: " + r._oleh + ", " + App.waktu(r._waktu) : "") + '"><td>' + (i + 1) + "</td>";
         kolomTabel.forEach((k) => (html += '<td class="' + (angkaKol(k) ? "angka " : "") + (o.kelasSel ? o.kelasSel(k, r) || "" : "") + '">' + tampilSel(k, r) + "</td>"));
-        if (bisaTulis) html += '<td class="aksi"><button class="tombol kecil-btn" data-ubah="' + r.id + '">Ubah</button> <button class="tombol kecil-btn bahaya" data-hapus="' + r.id + '">Hapus</button></td>';
+        if (adaAksi) html += '<td class="aksi">' + (o.aksiBaris ? o.aksiBaris(r) : "") + (bisaTulis ? '<button class="tombol kecil-btn" data-ubah="' + r.id + '">Ubah</button> <button class="tombol kecil-btn bahaya" data-hapus="' + r.id + '">Hapus</button>' : "") + "</td>";
         html += "</tr>";
       });
       if (o.total && data.length) {
@@ -1013,7 +1030,7 @@
           if (o.total.includes(k.key)) html += '<td class="angka">' + App.rp(data.reduce((s, r) => s + (Number(nilaiSel(k, r)) || 0), 0)) + "</td>";
           else html += "<td>" + (i === 0 ? "JUMLAH" : "") + "</td>";
         });
-        html += (bisaTulis ? "<td></td>" : "") + "</tr>";
+        html += (adaAksi ? '<td class="aksi"></td>' : "") + "</tr>";
       }
       html += "</tbody></table></div>";
       el.querySelector(".wadah-tabel").innerHTML = html;
@@ -1205,6 +1222,7 @@
       aturUrut(th.dataset.urut, st.urutKey === th.dataset.urut ? -st.urutArah : 1);
     }, true);
     el.querySelector(".wadah-tabel").onclick = async (e) => {
+      if (o.klikAksi && (await o.klikAksi(e))) return;   // tombol khusus modul (o.aksiBaris)
       const ub = e.target.getAttribute("data-ubah");
       const hp = e.target.getAttribute("data-hapus");
       // klik baris (bukan tombol Ubah/Hapus) → aksi khusus modul, mis. membuka daftar kontrak
@@ -1299,6 +1317,19 @@
       if (ada("kondisi")) saringLain.push({ key: "kondisi", label: "kondisi", kartu: true });
       if (ada("tahun")) saringLain.push({ key: "tahun", label: "tahun", turun: true });
       const dasar = Object.assign({}, o, { kepala, saringLain: (o.saringLain || []).concat(saringLain), ringkasan });
+      // 📷 foto barang (inti/foto.js): tombol per baris dengan jumlah foto; tidak ikut cetak / Excel
+      let petaFoto = {}, hasilCrud = null;
+      if (App.foto) Object.assign(dasar, {
+        sebelumGambar: async () => { petaFoto = await App.foto.peta(); },
+        aksiBaris: (r) => { const n = petaFoto[r.id] || 0; return '<button type="button" class="tombol kecil-btn tombol-foto' + (n ? " ada" : "") + '" data-foto="' + App.esc(r.id) + '" title="' + (n ? n + " foto — klik untuk melihat" : "Belum ada foto") + '">📷' + (n ? " " + n : "") + "</button> "; },
+        klikAksi: async (e) => {
+          const b = e.target.closest("[data-foto]");
+          if (!b) return false;
+          const r = (await App.db.semua(o.koleksi)).find((x) => x.id === b.dataset.foto);
+          if (r) App.foto.buka(o.koleksi, r, { boleh: App.bolehTulis(App.modulSekarang), setelah: () => hasilCrud && hasilCrud.gambar() });
+          return true;
+        },
+      });
       if (awal) {
         Object.assign(dasar, {
           judul: o.judul + " (Awal, sesuai file upload)",
@@ -1311,7 +1342,7 @@
           kelasSel: (k, r) => (r._asli && k.key !== "ruangan" && norm(r[k.key]) !== norm(r._asli[k.key]) ? "sel-berubah" : ""),
         });
       }
-      await App.crud(el, dasar);
+      hasilCrud = await App.crud(el, dasar);
       if (awal) {
         const semua = await App.db.semua(o.koleksi);
         if (semua.length && !semua.some((r) => r._asli)) el.querySelector(".wadah-tabel").insertAdjacentHTML("beforebegin",
@@ -1640,6 +1671,7 @@
     const daftar = idDariMenu(K.menu || K.modul);
     const hilang = [];
     await App.muatSkrip("inti/surat.js").catch((e) => console.warn("surat.js:", e));   // kop resmi + unduh Word
+    await App.muatSkrip("inti/foto.js").catch((e) => console.warn("foto.js:", e));     // foto barang KIB / KIR
     await Promise.all(daftar.map((id) => App.muatSkrip("modul/" + id + ".js").catch((e) => { console.warn(e); hilang.push(id); })));
     if (hilang.length) App.toast("Modul tidak ditemukan: " + hilang.join(", ") + " — periksa config.js", 7000);
     dimuat = daftar.filter((id) => App.modul[id]);

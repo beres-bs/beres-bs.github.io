@@ -190,6 +190,23 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .dialog-isi { padding: 16px 18px; display: grid; gap: 12px; max-height: 65vh; overflow-y: auto; }
 .dialog-kaki { padding: 12px 18px; border-top: 1px solid var(--garis); display: flex; justify-content: flex-end; gap: 8px; }
 .isian label { display: block; font-size: 12px; color: var(--redup); margin-bottom: 4px; }
+/* foto barang (inti/foto.js) */
+dialog.dialog-foto { width: min(760px, calc(100vw - 32px)); }
+dialog.dialog-foto-besar { width: min(1100px, calc(100vw - 24px)); }
+dialog.dialog-foto-besar .dialog-isi { max-height: 82vh; }
+.galeri-foto { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.galeri-foto figure { margin: 0; border: 1px solid var(--garis); border-radius: 8px; overflow: hidden; background: #fff; }
+.galeri-foto .bingkai { display: flex; align-items: center; justify-content: center; width: 100%; height: 170px; padding: 0; border: 0; background: #f1f4f6; cursor: zoom-in; }
+.galeri-foto .bingkai img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.galeri-foto figcaption { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; }
+.galeri-foto .aksi-foto { display: flex; gap: 4px; }
+.kosong-foto { grid-column: 1 / -1; text-align: center; color: var(--redup); padding: 24px; border: 1px dashed var(--garis); border-radius: 8px; }
+label.tombol { cursor: pointer; }
+.tombol-foto { opacity: .55; }
+.tombol-foto.ada { opacity: 1; font-weight: bold; }
+.meter-ruang { height: 14px; border-radius: 7px; background: #e7ecef; overflow: hidden; margin: 6px 0; }
+.meter-ruang > div { height: 100%; background: var(--utama); }
+.meter-ruang > div.penuh { background: var(--bahaya); }
 .isian input, .isian select, .isian textarea { width: 100%; }
 /* tabel: urut per kolom, penyaring tambahan, ringkasan */
 th.bisa-urut { cursor: pointer; user-select: none; }

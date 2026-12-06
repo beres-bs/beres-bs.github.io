@@ -33,7 +33,9 @@ App.daftarModul({
         });
       }
       try { pejabat = await App.db.semua("penandatangan"); } catch (e) { pejabat = []; }
+      petaFoto = App.foto ? await App.foto.peta() : {};
     }
+    let petaFoto = {};   // id barang → jumlah foto (inti/foto.js)
     await muat();
 
     const petaRuang = () => Object.fromEntries(ruangan.map((r) => [r.id, r]));
@@ -106,6 +108,8 @@ App.daftarModul({
       const isi = barang.filter((b) => ruangDari(b) === pilih)
         .sort((a, b) => String(a.kode || "").localeCompare(String(b.kode || ""), "id", { numeric: true }) || String(a.register || "").localeCompare(String(b.register || ""), "id", { numeric: true }));
       const bisaUbah = SUMBER.some((s) => App.bolehTulis(s.modul));
+      const adaAksi = bisaUbah || !!App.foto;   // kolom tombol (📷 foto / Ubah) — tidak ikut cetak & unduh
+      const tombolFoto = (b, kunci) => { if (!App.foto) return ""; const n = petaFoto[b.id] || 0; return `<button type="button" class="tombol kecil-btn tombol-foto${n ? " ada" : ""}" data-foto="${kunci}" title="${n ? n + " foto — klik untuk melihat" : "Belum ada foto"}">📷${n ? " " + n : ""}</button> `; };
       const kepala = cariPejabat(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"]);
       const pengurus = cariPejabat(["Pengurus Barang"]);
 
@@ -120,9 +124,9 @@ App.daftarModul({
         tb += `<tr>${bisaUbah ? `<td class="aksi tengah">${boleh ? `<input type="checkbox" class="pilih-barang" value="${kunci}" aria-label="Pilih ${App.esc(x.nama)}">` : ""}</td>` : ""}<td>${i + 1}</td><td>${App.esc(x.nama)}</td><td>${App.esc(x.merk)}</td><td>${App.esc(x.seri)}</td><td>${App.esc(x.ukuran)}</td><td>${App.esc(x.bahan)}</td>
           <td>${App.esc(x.tahun)}</td><td>${App.esc(x.kode)}</td><td>${App.esc(x.register)}</td><td class="angka">${App.rp(x.jumlah)}</td><td class="angka">${App.rp(x.harga)}</td>
           <td class="tengah">${x.k === "B" ? "✓" : ""}</td><td class="tengah">${x.k === "KB" ? "✓" : ""}</td><td class="tengah">${x.k === "RB" ? "✓" : ""}</td>
-          <td>${App.esc(x.ket)}</td>${bisaUbah ? `<td class="aksi">${boleh ? `<button class="tombol kecil-btn" data-ubah="${kunci}">Ubah</button>` : ""}</td>` : ""}</tr>`;
+          <td>${App.esc(x.ket)}</td>${adaAksi ? `<td class="aksi">${tombolFoto(b, kunci)}${boleh ? `<button class="tombol kecil-btn" data-ubah="${kunci}">Ubah</button>` : ""}</td>` : ""}</tr>`;
       });
-      if (isi.length) tb += `<tr class="total">${bisaUbah ? '<td class="aksi"></td>' : ""}<td></td><td colspan="8">JUMLAH</td><td class="angka">${App.rp(totJ)}</td><td class="angka">${App.rp(totH)}</td><td colspan="4"></td>${bisaUbah ? '<td class="aksi"></td>' : ""}</tr>`;
+      if (isi.length) tb += `<tr class="total">${bisaUbah ? '<td class="aksi"></td>' : ""}<td></td><td colspan="8">JUMLAH</td><td class="angka">${App.rp(totJ)}</td><td class="angka">${App.rp(totH)}</td><td colspan="4"></td>${adaAksi ? '<td class="aksi"></td>' : ""}</tr>`;
       // pindah sekaligus: centang barang → pilih ruangan tujuan → Pindahkan (tidak ikut cetak / unduh)
       const opsiTujuan = ruangan.filter((x) => x.id !== pilih).map((x) => `<option value="${App.esc(x.id)}">${App.esc(labelRuang(x))}${x.jenis === "Gudang" ? " (Gudang)" : ""}</option>`).join("");
       const barPindah = bisaUbah && isi.length ? `<div class="kartu tak-cetak pindah-bar">
@@ -150,7 +154,7 @@ App.daftarModul({
             <tr>${bisaUbah ? '<th rowspan="2" class="aksi tengah"><input type="checkbox" class="pilih-semua" title="Pilih semua" aria-label="Pilih semua"></th>' : ""}<th rowspan="2">No Urut</th><th rowspan="2">Nama Barang / Jenis Barang</th><th rowspan="2">Merk / Model</th><th rowspan="2">No. Seri Pabrik</th>
               <th rowspan="2">Ukuran</th><th rowspan="2">Bahan</th><th rowspan="2">Tahun Pembuatan / Pembelian</th><th rowspan="2">No. Kode Barang</th><th rowspan="2">Register</th>
               <th rowspan="2" class="angka">Jumlah Barang</th><th rowspan="2" class="angka">Harga Beli / Perolehan (Rp)</th><th colspan="3" class="tengah">Keadaan Barang</th>
-              <th rowspan="2">Keterangan</th>${bisaUbah ? '<th rowspan="2" class="aksi"></th>' : ""}</tr>
+              <th rowspan="2">Keterangan</th>${adaAksi ? '<th rowspan="2" class="aksi"></th>' : ""}</tr>
             <tr><th class="tengah">Baik (B)</th><th class="tengah">Kurang Baik (KB)</th><th class="tengah">Rusak Berat (RB)</th></tr>
           </thead><tbody>${tb}</tbody></table></div>
           <p class="kir-catatan">Tidak dibenarkan memindahkan barang yang ada pada daftar ini tanpa sepengetahuan Pengurus Barang dan Penanggung Jawab Ruangan.</p>
@@ -283,6 +287,15 @@ App.daftarModul({
       if (buka) { pilih = buka; try { sessionStorage.setItem("kir_ruangan", pilih); } catch (x) {} gambar(); window.scrollTo(0, 0); }
       if (ub) ubah(ub);
       if (e.target.hasAttribute("data-pindah")) pindahkan();
+      const ft = e.target.closest("[data-foto]");
+      if (ft) {
+        const [kol, id] = ft.dataset.foto.split("|");
+        const b = barang.find((x) => x._s.koleksi === kol && x.id === id);
+        if (b) {
+          const asli = Object.assign({}, b); delete asli._s;
+          App.foto.buka(kol, asli, { boleh: App.bolehTulis(b._s.modul), setelah: async () => { petaFoto = await App.foto.peta(); gambar(); } });
+        }
+      }
     };
     el.querySelector(".wadah").onchange = (e) => {
       if (e.target.classList.contains("pilih-semua")) el.querySelectorAll(".wadah .pilih-barang").forEach((x) => (x.checked = e.target.checked));

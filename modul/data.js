@@ -26,7 +26,10 @@ App.daftarModul({
       </div>
       <div class="kartu">
         <h2>Jumlah data</h2><div data-jumlah class="kecil">Menghitung…</div>
-      </div>`;
+      </div>
+      ${App.foto ? '<div class="kartu" data-panel-foto><p class="kecil">Menghitung foto…</p></div>' : ""}`;
+    // foto barang: meteran ruang server + hapus massal (inti/foto.js)
+    if (App.foto) App.foto.panel(el.querySelector("[data-panel-foto]")).catch((e) => console.warn("Panel foto:", e));
 
     // cadangan memuat SEMUA tahun, bukan hanya tahun berjalan
     async function semuaData() {
