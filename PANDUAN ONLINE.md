@@ -183,6 +183,19 @@ Saat file KIB diunggah lagi, tabel **Perbandingan** menunjukkan setiap barang: *
 6. Barang input manual yang tidak ada di file tetap disimpan, dan ditampilkan sebagai catatan supaya bisa didaftarkan di aplikasi aset.
 7. Unggah ulang kapan saja (mis. setiap semester). Data tidak dobel, karena setiap barang dikenali dari kode + register (+ kualifikasi).
 
+### Bila muncul 🆕 Baru dan 🗑 Dihapus
+
+- **🔁 Barang berganti kode/register di BMD** (mis. reklasifikasi): aplikasi mengenalinya otomatis bila tahun dan harga sama,
+  ditambah nama, merk, atau nomor pabrik/rangka/mesin/polisi yang sama. Barang itu tampil sebagai **✏️ Berubah** (kode lama → baru),
+  bukan Baru + Dihapus. Ruangan, riwayat pindah ruangan, keterangan, dan data Pemegang Barang-nya ikut pindah.
+- **🗑 Dihapus** = barang yang tidak ada lagi di file (mis. sudah dihapuskan atau dimutasi di BMD).
+  - Klik tombol **🗑 Dihapus** di tabel Perbandingan untuk melihat barangnya, atau unduh **⤓ Excel perbandingan**.
+  - Bila benar sudah tidak ada, biarkan centang **"Hapus … barang yang tidak ada lagi di file"** aktif.
+  - Bila file belum lengkap atau Anda ragu, **hilangkan centangnya**. Barang tetap disimpan dan akan muncul lagi di daftar ini pada impor berikutnya.
+  - Bila barang yang dihapus masih **dipegang pegawai**, namanya ditampilkan. Catat pengembaliannya di menu Pemegang Barang (↩️ Kembalikan).
+- **🆕 Baru** yang tersisa = barang baru di BMD (mis. pembelian tahun ini). Aman, langsung diimpor.
+- Riwayat pindah ruangan dari KIR tidak hilang saat KIB diimpor ulang.
+
 ## KIR — pindah banyak barang sekaligus
 
 Buka KIR satu ruangan, centang barang di kolom paling kiri (atau kotak di judul kolom untuk semua),

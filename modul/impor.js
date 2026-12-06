@@ -1816,6 +1816,32 @@
           pk.hapus = Object.values(pk.lama).filter((r) => (r._impor || String(r.id).startsWith("bmd_")) && !baruIds.has(r.id) &&
             (!kualFile.size || !r.kualifikasi || kualFile.has(r.kualifikasi)));
         });
+        // Barang yang di BMD berganti kode/register (mis. reklasifikasi) tampil sebagai 1 Baru + 1 Dihapus.
+        // Pasangkan bila jelas barang yang sama: tahun + harga sama, dan nama / merk / nomor pabrik-rangka-mesin-polisi sama.
+        // Data buatan aplikasi (ruangan, riwayat, pemegang) lalu dipindah ke penanda baru, bukan dihapus.
+        const nrmP = (v) => String(v == null ? "" : v).trim().toLowerCase().replace(/\s+/g, "");
+        const regSama = (a, c) => nrmP(a) === nrmP(c) || (/^\d+$/.test(nrmP(a)) && /^\d+$/.test(nrmP(c)) && Number(a) === Number(c));
+        const miripBarang = (r, b) => {
+          if (nrmP(r.tahun) !== nrmP(b.tahun) || Math.abs((Number(r.harga) || 0) - (Number(b.harga) || 0)) >= 1) return false;
+          return ["nama", "merk", "noPabrik", "noRangka", "noMesin", "noPolisi", "noBpkb"].some((k) => nrmP(r[k]) && nrmP(r[k]) === nrmP(b[k]));
+        };
+        Object.values(perKoleksi).forEach((pk) => {
+          const baruList = pk.barang.filter((b) => !pk.lama[b._id]);
+          const terpakai = new Set();
+          pk.pindah = [];
+          pk.hapus = pk.hapus.filter((r) => {
+            let c = baruList.filter((b) => !terpakai.has(b._id) && miripBarang(r, b));
+            if (c.length > 1) { const c2 = c.filter((b) => regSama(b.register, r.register)); if (c2.length) c = c2; }
+            if (c.length > 1) { const c2 = c.filter((b) => nrmP(b.kode) === nrmP(r.kode)); if (c2.length) c = c2; }
+            if (c.length > 1) { const c2 = c.filter((b) => nrmP(b.nama) === nrmP(r.nama) && nrmP(b.merk) === nrmP(r.merk)); if (c2.length) c = c2; }
+            if (c.length !== 1) return true;   // tidak pasti → tetap di daftar Dihapus
+            terpakai.add(c[0]._id);
+            c[0]._pindahDari = r;
+            pk.pindah.push({ lama: r, file: c[0] });
+            return false;
+          });
+        });
+        const pindahList = Object.values(perKoleksi).flatMap((pk) => pk.pindah);
         const totalHapus = Object.values(perKoleksi).reduce((s, pk) => s + pk.hapus.length, 0);
         // Barang yang dulu diinput manual (+ Tambah) padahal ada di file BMD → akan dobel. Dicocokkan menurut
         // kode + register; bila register kosong: kode (atau nama) + tahun + harga. Satu barang file hanya untuk satu barang manual.
@@ -1839,7 +1865,11 @@
         const dobelManual = Object.values(perKoleksi).flatMap((pk) => pk.dobelManual);
         // barang input manual yang TIDAK ada di file → mungkin belum didaftarkan di aplikasi aset (BMD)
         const manualSaja = Object.values(perKoleksi).flatMap((pk) => Object.values(pk.lama).filter((r) => !r._impor && !String(r.id).startsWith("bmd_") && !pk.dobelManual.some((p) => p.manual.id === r.id)));
-        rencana = { semua, perKoleksi, ruangInfo, ttd, totalHapus, dobelManual };
+        // barang yang akan dihapus tetapi masih tercatat di Pemegang Barang (status Aktif)
+        const rekamPmg = await App.db.semua("pemegang").catch(() => []);
+        const pegangAktif = (id) => rekamPmg.find((r) => r.barangId === id && r.status === "Aktif");
+        const hapusDipegang = Object.values(perKoleksi).flatMap((pk) => pk.hapus.filter((r) => pegangAktif(r.id)).map((r) => ({ r, p: pegangAktif(r.id) })));
+        rencana = { semua, perKoleksi, ruangInfo, ttd, totalHapus, dobelManual, pindahList };
 
         // ---- Perbandingan isi file dengan data yang sekarang ada di aplikasi: Baru / Berubah / Sama / Dihapus ----
         const labelKol = (modul, key) => ({ ruang: "Kode ruang (BMD)", kualifikasi: "Kualifikasi" })[key] ||
@@ -1853,7 +1883,7 @@
           return x !== "" && y !== "" && !isNaN(nx) && !isNaN(ny) && Math.abs(nx - ny) < 0.005;
         };
         semua.forEach((x) => {
-          const pk = perKoleksi[x._koleksi], lama = pk.lama[x._id];
+          const pk = perKoleksi[x._koleksi], lama = pk.lama[x._id] || x._pindahDari;
           if (!lama) { x._banding = "Baru"; x._ubah = []; return; }
           const ubah = [];
           pk.def.kolom.forEach(([key]) => {
@@ -1896,8 +1926,13 @@
             ${peringatan.length ? `<div class="pita" style="margin-top:12px"><b>Perlu dicek (${peringatan.length}):</b><br>${peringatan.slice(0, 15).map(App.esc).join("<br>")}${peringatan.length > 15 ? "<br>…" : ""}</div>` : ""}
             ${catatanAman.length ? `<div class="pita" style="margin-top:12px;background:var(--utama-lembut);border-color:var(--utama)">ℹ️ <b>Catatan (${catatanAman.length}) — aman:</b><br>${catatanAman.slice(0, 15).map(App.esc).join("<br>")}${catatanAman.length > 15 ? "<br>…" : ""}</div>` : ""}
             ${tanpaIzin.length ? `<div class="pita" style="margin-top:12px">Peran Anda tidak boleh mengubah: ${tanpaIzin.map(App.esc).join(", ")}. Bagian itu tidak akan diimpor.</div>` : ""}
-            ${rencana.totalHapus ? `<div class="pita" style="margin-top:12px">🗑 <b>${App.rp(rencana.totalHapus)} data hasil impor sebelumnya akan dihapus</b> karena tidak ada lagi di file ini (impor ulang = data lama diganti, tidak dobel).
-              Daftar lengkapnya ada di tabel <b>Perbandingan</b> di bawah (pilih “🗑 Dihapus”).</div>` : ""}
+            ${pindahList.length ? `<div class="pita" style="margin-top:12px;background:var(--utama-lembut);border-color:var(--utama)">🔁 <b>${App.rp(pindahList.length)} barang berganti kode/register di BMD</b> — dikenali sebagai barang yang sama (tahun, harga, dan nama/merk/nomor sama).
+              Ruangan, riwayat, keterangan, dan data Pemegang Barang-nya dipindah ke kode baru, tidak dihapus:
+              <br><span class="kecil">${pindahList.slice(0, 20).map((p) => App.esc((p.file.nama || "") + " (" + (p.file.tahun || "") + "): " + [p.lama.kode, p.lama.register].filter(Boolean).join(" reg. ") + " → " + [p.file.kode, p.file.register].filter(Boolean).join(" reg. "))).join("<br>")}${pindahList.length > 20 ? "<br>…" : ""}</span></div>` : ""}
+            ${rencana.totalHapus ? `<div class="pita" style="margin-top:12px">🗑 <b>${App.rp(rencana.totalHapus)} data hasil impor sebelumnya tidak ada lagi di file ini</b> (mis. sudah dihapuskan/dimutasi di BMD).
+              Daftar lengkapnya ada di tabel <b>Perbandingan</b> di bawah (pilih “🗑 Dihapus”). Pilihan hapus/simpan ada di bagian <b>3. Impor</b>.
+              ${hapusDipegang.length ? `<br><b>⚠ ${hapusDipegang.length} di antaranya masih tercatat dipegang pegawai:</b><br><span class="kecil">${hapusDipegang.slice(0, 15).map((x) => App.esc([x.r.nama, x.r.kode, x.r.register && "reg. " + x.r.register, x.r.tahun].filter(Boolean).join(" · ") + " — " + (x.p.nama || ""))).join("<br>")}</span>
+                <br><span class="kecil">Bila barang itu memang sudah tidak ada, catat pengembaliannya di menu Pemegang Barang (↩️ Kembalikan).</span>` : ""}</div>` : ""}
             ${dobelManual.length ? `<div class="pita" style="margin-top:12px">⚠ <b>${App.rp(dobelManual.length)} barang yang dulu diinput manual sama dengan barang di file ini</b> (akan dobel bila dibiarkan):
               <div class="tabel-bungkus" style="max-height:260px;overflow:auto;margin-top:6px"><table><thead><tr><th>Input manual di aplikasi</th><th>Barang di file BMD</th></tr></thead><tbody>
               ${dobelManual.map((p) => `<tr><td>${App.esc([p.manual.nama, p.manual.kode, p.manual.register && "reg. " + p.manual.register, p.manual.tahun, p.manual.harga != null && p.manual.harga !== "" ? "Rp " + App.rp(p.manual.harga) : ""].filter(Boolean).join(" · "))}</td>
@@ -1916,6 +1951,8 @@
           <div class="kartu"><h2>3. Impor</h2>
             <label class="centang" style="max-width:640px"><input type="checkbox" class="pertahankan" checked><span><b>Pertahankan ruangan, kondisi, dan keterangan yang sudah diubah di aplikasi</b>
               <span class="kecil">Berlaku untuk barang yang sudah pernah diimpor lalu diubah lewat KIB/KIR. Barang lain mengikuti isi file.</span></span></label>
+            ${rencana.totalHapus ? `<label class="centang" style="max-width:640px;margin-top:8px"><input type="checkbox" class="hapus-hilang" checked><span><b>Hapus ${App.rp(rencana.totalHapus)} barang yang tidak ada lagi di file</b>
+              <span class="kecil">Hilangkan centang bila file ini belum lengkap atau Anda ragu — barang itu tetap disimpan dan bisa dicek dulu.</span></span></label>` : ""}
             ${dobelManual.length ? `<label class="centang" style="max-width:640px;margin-top:8px"><input type="checkbox" class="hapus-dobel" checked><span><b>Gabungkan ${App.rp(dobelManual.length)} barang input manual yang dobel</b>
               <span class="kecil">Baris manual dihapus dan diganti barang dari file. Ruangan, pemakai, keterangan, dan data Pemegang Barang-nya dipindah ke barang dari file, jadi tidak ada yang hilang.</span></span></label>` : ""}
             <div class="baris-alat" style="margin-top:12px">
@@ -1998,9 +2035,10 @@
           let dipertahankan = 0;
           // gabungkan barang input manual yang dobel (bila dicentang): data Pemegang Barang ikut dipindah ke barang dari file
           const hapusDobel = !!(el.querySelector(".hapus-dobel") || {}).checked && rencana.dobelManual.length > 0;
-          const rekamPemegang = hapusDobel ? await App.db.semua("pemegang").catch(() => []) : [];
+          const hapusHilang = !el.querySelector(".hapus-hilang") || el.querySelector(".hapus-hilang").checked;
+          const rekamPemegang = hapusDobel || rencana.pindahList.length ? await App.db.semua("pemegang").catch(() => []) : [];
           const bisaPemegang = App.bolehTulis("pemegang");
-          let digabung = 0, pemegangPindah = 0;
+          let digabung = 0, pemegangPindah = 0, gantiKode = 0;
           for (const [koleksi, rc] of tujuan) {
             status("Menyimpan " + judulMenu(rc.def.modul) + "…");
             // barang manual yang dirujuk Pemegang Barang hanya digabung bila rujukannya bisa dipindah
@@ -2010,7 +2048,7 @@
               gabung[pr.file._id] = pr.manual;
             });
             const data = rc.barang.map((b) => {
-              const lama = rc.lama[b._id];
+              const lama = rc.lama[b._id] || b._pindahDari;   // _pindahDari: barang yang berganti kode/register di BMD
               const d = { id: b._id };
               rc.def.kolom.forEach(([key]) => { if (key !== "ruang" && b[key] !== undefined) d[key] = b[key]; });
               if (rc.huruf === "B") d.kualifikasi = b.kualifikasi;
@@ -2040,6 +2078,8 @@
                 if (!lama) { d._dibuatOleh = man._dibuatOleh || d._dibuatOleh; d._dibuatWaktu = man._dibuatWaktu || d._dibuatWaktu; }
               }
               if (lama) {
+                // isian buatan aplikasi yang tidak ada di file (mis. riwayat pindah ruangan dari KIR) jangan hilang saat impor ulang
+                Object.keys(lama).forEach((k) => { if (!(k in d) && !k.startsWith("_")) d[k] = lama[k]; });
                 ["pemakai", "ket"].forEach((k) => { if (lama[k] && !d[k]) d[k] = lama[k]; });
                 const diubahSetelahImpor = lama._impor && lama._waktu && lama._waktu > lama._impor;
                 if (pertahankan && diubahSetelahImpor) {
@@ -2050,7 +2090,16 @@
               return d;
             });
             await App.db.simpanBanyak(koleksi, data, { aksi: "Impor KIB", ket: hasilBaca.namaFile });
-            if (rc.hapus && rc.hapus.length) await App.db.hapusBanyak(koleksi, rc.hapus.map((r) => r.id));
+            if (hapusHilang && rc.hapus && rc.hapus.length) await App.db.hapusBanyak(koleksi, rc.hapus.map((r) => r.id));
+            // barang yang berganti kode/register: pemegang dipindah ke penanda baru, penanda lama dihapus
+            if (rc.pindah && rc.pindah.length) {
+              const keBaruP = Object.fromEntries(rc.pindah.map((p) => [p.lama.id, p.file._id]));
+              const pindahP = rekamPemegang.filter((r) => keBaruP[r.barangId]).map((r) => Object.assign({}, r, { barangId: keBaruP[r.barangId] }));
+              if (pindahP.length && bisaPemegang) { await App.db.simpanBanyak("pemegang", pindahP, { aksi: "Impor KIB", ket: "pemegang ikut barang yang berganti kode/register di BMD" }); App.db.lupakan("pemegang"); pemegangPindah += pindahP.length; }
+              const idLama = rc.pindah.filter((p) => bisaPemegang || !rekamPemegang.some((r) => r.barangId === p.lama.id)).map((p) => p.lama.id);
+              if (idLama.length) await App.db.hapusBanyak(koleksi, idLama);
+              gantiKode += rc.pindah.length;
+            }
             const pasangan = Object.entries(gabung);   // [id barang file, barang manual]
             if (pasangan.length) {
               const keBaru = Object.fromEntries(pasangan.map(([idBaru, man]) => [man.id, idBaru]));
@@ -2060,7 +2109,7 @@
               digabung += pasangan.length; pemegangPindah += pindah.length;
             }
             App.db.lupakan(koleksi);
-            hasilMenu.push({ modul: rc.def.modul, jumlah: data.length, dihapus: (rc.hapus || []).length });
+            hasilMenu.push({ modul: rc.def.modul, jumlah: data.length, dihapus: hapusHilang ? (rc.hapus || []).length : 0, disimpan: hapusHilang ? 0 : (rc.hapus || []).length });
           }
 
           // 3) penandatangan dari blok tanda tangan
@@ -2076,7 +2125,8 @@
           status("");
 
           const tautan = (id, teks) => `<a href="#/${id}">${App.esc(teks)}</a>`;
-          const baris = hasilMenu.map((h) => `<li><b>${App.rp(h.jumlah)} barang</b> → ${tautan(h.modul, judulMenu(h.modul))}${h.dihapus ? ` (${App.rp(h.dihapus)} data impor lama yang tidak ada di file dihapus)` : ""}</li>`)
+          const baris = hasilMenu.map((h) => `<li><b>${App.rp(h.jumlah)} barang</b> → ${tautan(h.modul, judulMenu(h.modul))}${h.dihapus ? ` (${App.rp(h.dihapus)} data impor lama yang tidak ada di file dihapus)` : ""}${h.disimpan ? ` (${App.rp(h.disimpan)} barang yang tidak ada di file tetap disimpan)` : ""}</li>`)
+            .concat(gantiKode ? [`<li>${gantiKode} barang berganti kode/register — ruangan, riwayat, dan pemegangnya ikut dipindah</li>`] : [])
             .concat(baruRuang.length ? [`<li><b>${baruRuang.length} ruangan baru</b> → ${tautan("ruangan", "Daftar Ruangan")} (ganti namanya, mis. 013 → Gudang) · lihat ${tautan("kir", "KIR")}</li>`] : [])
             .concat(baruTtd.length ? [`<li><b>${baruTtd.length} penandatangan</b> → ${tautan("spj-penandatangan", "Penandatangan")} (${baruTtd.map((t) => App.esc(t.nama)).join(", ")})</li>`] : [])
             .concat(dipertahankan ? [`<li>${dipertahankan} barang mempertahankan perubahan yang dibuat di aplikasi</li>`] : [])
