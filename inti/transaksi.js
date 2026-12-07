@@ -524,6 +524,9 @@
       }
       const isi = BARIS.filter((r) => r.barang && r.jumlah);
       if (MASUK) {
+        // barang dari SP/kontrak tahun ini semestinya "Pembelian", bukan "Saldo awal" (sisa stok tahun lalu)
+        const saSp = isi.filter((r) => r.jenisM === "Saldo awal" && (String(r.id || "").startsWith("kb_") || /^SP /.test(r.ket || "")));
+        if (saSp.length && !confirm(`${saSp.length} barang dari kontrak/SP dipilih berjenis “Saldo awal”.\nSaldo awal = sisa stok akhir tahun lalu — tidak dihitung sebagai pembelian (Monitoring & realisasi kontrak menganggapnya belum diinput).\n\nBarang dari SP tahun ${T} semestinya berjenis “Pembelian”.\nTetap simpan sebagai Saldo awal?`)) return;
         // No. & tanggal BAST/BASTHP per rekening belanja (pembelian)
         const kelBeli = [...new Set(isi.filter((r) => (r.jenisM || "Pembelian") === "Pembelian").map(kelDari))];
         const kosong = kelBeli.filter((k) => !(BAST[k] && BAST[k].no && BAST[k].tgl));

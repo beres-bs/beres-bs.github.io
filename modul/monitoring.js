@@ -56,6 +56,10 @@ App.daftarModul({
         const beliN = ls.reduce((s, l) => s + l.beliKum * l.harga, 0), pakaiN = ls.reduce((s, l) => s + l.pakai * l.harga, 0);
         const nMasuk = D.masuk.filter((r) => r.kegiatan === k.id && r.jenis !== "Saldo awal" && (Number(r.bulan) || 1) <= m).length;
         const nKeluar = D.keluar.filter((r) => r.kegiatan === k.id && (Number(r.bulan) || 1) <= m).length;
+        // saldo awal (stok akhir tahun lalu) — bila barang dari SP tahun ini dicatat sebagai saldo awal, tidak dihitung sebagai pembelian
+        const saldo = D.masuk.filter((r) => r.kegiatan === k.id && r.jenis === "Saldo awal");
+        const nSaldo = saldo.length, saldoN = saldo.reduce((s, r) => s + (Number(r.jumlah) || 0) * (Number(r.harga) || 0), 0);
+        const saldoDariSp = saldo.filter((r) => String(r.id || "").startsWith("kb_") || /^SP /.test(r.sumber || "")).length;
         let tgtKontrak = 0, tgtDpa = 0, nDpa = 0, dibeliTgt = 0;
         D.barang.forEach((b) => {
           const tk = P.targetBarang(D, b, k.id, "kontrak", batas), td = P.targetBarang(D, b, k.id, "dpa", batas);
@@ -75,14 +79,14 @@ App.daftarModul({
         const lapor = transBln ? "ada" : NIHIL.some((x) => x.kegiatan === k.id && Number(x.bulan) === m) || semuaRekNihil ? "nihil" : "belum";
         let s, ket = "";
         if (!kontrak.length && !nDpa && !nMasuk) s = "abu";
-        else if (kontrak.length && !nMasuk) s = "merah";
+        else if (kontrak.length && !nMasuk) { s = "merah"; if (saldoDariSp) ket = `Barang dari kontrak tercatat sebagai “Saldo awal” (${saldoDariSp} baris) — ubah Jenis menjadi “Pembelian” di Persediaan per Sub-Kegiatan › Januari › Barang Masuk`; }
         else if (tanpaRincian) { s = "oranye"; ket = tanpaRincian + " kontrak belum ada rincian barangnya"; }
         else if (tgtKontrak && beliN < tgtKontrak * 0.999) { s = "oranye"; ket = "Barang Masuk baru " + Math.round((beliN / tgtKontrak) * 100) + "% dari nilai kontrak"; }
         else if (adaKeluar && nMasuk && !pakaiN) { s = "oranye"; ket = "Pemakaian (Barang Keluar) belum diinput"; }
         else if (!kontrak.length && !nMasuk) s = "kuning";
         else s = "hijau";
         return { k, bidang: App.bidangSubKeg(k), kontrak, nilaiKontrak: kontrak.reduce((t, c) => t + (Number(c.nilai) || 0), 0), tanpaRincian,
-          nMasuk, beliN, nKeluar, pakaiN, target, tgtKontrak, tgtDpa, persen, akhir, s, lapor, ket: ket || STATUS[s].teks };
+          nMasuk, beliN, nKeluar, nSaldo, saldoN, saldoDariSp, pakaiN, target, tgtKontrak, tgtDpa, persen, akhir, s, lapor, ket: ket || STATUS[s].teks };
       });
     }
 
@@ -143,7 +147,7 @@ App.daftarModul({
           rS += `<tr><td class="kecil">${App.esc(d.k.kode || "")}<br>${App.esc(d.k.nama || "")}</td>
             <td class="angka">${d.kontrak.length || "-"}${d.kontrak.length ? `<div class="kecil">Rp ${App.rp(d.nilaiKontrak)}</div>` : ""}</td>
             <td class="angka">${d.kontrak.length ? (d.tanpaRincian ? `<span style="color:var(--bahaya)">${d.tanpaRincian} kosong</span>` : "lengkap") : "-"}</td>
-            <td class="angka">${d.nMasuk || "-"}${d.nMasuk ? `<div class="kecil">Rp ${App.rp(d.beliN)}</div>` : ""}</td>
+            <td class="angka">${d.nMasuk || "-"}${d.nMasuk ? `<div class="kecil">Rp ${App.rp(d.beliN)}</div>` : ""}${d.nSaldo ? `<div class="kecil"${d.saldoDariSp ? ' style="color:var(--bahaya)"' : ""}>+ saldo awal ${d.nSaldo} baris<br>Rp ${App.rp(d.saldoN)}</div>` : ""}</td>
             <td class="angka">${d.nKeluar || (d.pakaiN ? "FIFO" : "-")}${d.pakaiN ? `<div class="kecil">Rp ${App.rp(d.pakaiN)}</div>` : ""}</td>
             <td class="angka">${d.persen == null ? "-" : Math.round(d.persen) + "%"}<div class="kecil">${d.tgtKontrak ? "dari kontrak" : d.tgtDpa ? "dari DPA" : ""}</div></td>
             <td class="kecil">${AKUN ? App.esc((petaAkunSub[d.k.id] || []).sort((x, y) => App.daftarPeranDari(y.subKegiatan).length - App.daftarPeranDari(x.subKegiatan).length).map((a) => a.nama).join(", ") || "— belum ada akun —") : "-"}</td>
@@ -154,8 +158,11 @@ App.daftarModul({
       });
       const tanpaSub = D.kontrak.filter((c) => !c.kegiatan || !D.petaKeg[c.kegiatan]).length;
       const masukTanpaSub = D.masuk.filter((r) => r.jenis !== "Saldo awal" && (!r.kegiatan || !D.petaKeg[r.kegiatan])).length;
+      const salahSaldo = data.filter((d) => d.saldoDariSp);
       el.querySelector(".wadah-cetak").innerHTML = `
         ${tanpaSub || masukTanpaSub ? `<div class="pita tak-cetak">⚠ ${tanpaSub ? `<b>${tanpaSub}</b> kontrak belum dipilih sub-kegiatannya (<a href="#/kontrak-ekatalog">Kontrak e-Katalog</a>). ` : ""}${masukTanpaSub ? `<b>${masukTanpaSub}</b> Barang Masuk (pembelian) tanpa sub-kegiatan (<a href="#/persediaan-sub">Persediaan per Sub-Kegiatan</a>).` : ""}</div>` : ""}
+        ${salahSaldo.length ? `<div class="pita tak-cetak">⚠ Barang dari kontrak/SP tahun ${T} tercatat sebagai <b>Saldo awal</b> (bukan Pembelian) di: ${salahSaldo.map((d) => `<b>${App.esc(d.k.kode || "")}</b> (${d.saldoDariSp} baris)`).join(", ")}.
+          Saldo awal = sisa stok akhir tahun lalu, sehingga tidak dihitung sebagai Barang Masuk. Buka <a href="#/persediaan-sub">Persediaan per Sub-Kegiatan</a> › bulan Januari › Barang Masuk, ubah kolom Jenis menjadi “Pembelian”, pilih bulan BAST yang benar bila perlu, lalu Simpan.</div>` : ""}
         <section class="lembar-cetak" data-nama="Monitoring">
           <div class="ctk-judul">MONITORING INPUT PERSEDIAAN PER BIDANG, SUB-KEGIATAN & AKUN<br>S.D. ${App.esc(BLN[m - 1].toUpperCase())} ${T}</div>
           <p class="kecil"><b>A. Ringkasan per bidang</b> (sub-kegiatan yang punya barang persediaan di DPA, kontrak, atau pembelian)</p>

@@ -42,26 +42,28 @@ App.daftarModul({
       const bln = masuk.reduce((m, r) => Math.max(m, r.bulan || 0), 0);
       const nilaiM = (r) => (Number(r.jumlah) || 0) * (Number(r.harga) || 0);
       const totalM = masuk.reduce((s, r) => s + nilaiM(r), 0);
-      kartu.push(["⬇️ Persediaan masuk " + K.tahun, "Rp " + App.rp(totalM), (bln ? "Terakhir terisi: " + App.BULAN[bln - 1] : "Belum ada barang masuk") + lingkup, idMasuk, "masuk"]);
+      const saldoM = masuk.filter((r) => r.jenis === "Saldo awal").reduce((s, r) => s + nilaiM(r), 0);
+      kartu.push(["⬇️ Persediaan masuk " + K.tahun, "Rp " + App.rp(totalM), (bln ? "Terakhir terisi: " + App.BULAN[bln - 1] : "Belum ada barang masuk") + (saldoM ? " · termasuk saldo awal Rp " + App.rp(saldoM) : "") + lingkup, idMasuk, "masuk"]);
       // rincian: per sub-kegiatan × bulan; klik baris → langsung ke Persediaan per Sub-Kegiatan (sub & bulan itu, tab Barang Masuk)
       rincian.masuk = () => {
         const g = {};
         masuk.forEach((r) => {
-          const k = petaKeg[r.kegiatan] || null, b = Number(r.bulan) || 0;
-          const kunci = (k ? k.id : "_tanpa") + "|" + b;
-          const x = g[kunci] || (g[kunci] = { k, b, n: 0, nilai: 0 });
+          const k = petaKeg[r.kegiatan] || null, b = Number(r.bulan) || 0, j = r.jenis || "Pembelian";
+          const kunci = (k ? k.id : "_tanpa") + "|" + b + "|" + j;
+          const x = g[kunci] || (g[kunci] = { k, b, j, n: 0, nilai: 0 });
           x.n++; x.nilai += nilaiM(r);
         });
         const baris = Object.values(g).sort((a, c) => String(a.k ? a.k.kode : "~").localeCompare(String(c.k ? c.k.kode : "~"), "id", { numeric: true }) || a.b - c.b);
         const perBln = Array.from({ length: 12 }, (_, i) => masuk.filter((r) => Number(r.bulan) === i + 1).reduce((s, r) => s + nilaiM(r), 0));
         bukaRincian("Asal angka: Persediaan masuk " + K.tahun + lingkup,
-          `<p class="kecil">Jumlah dari semua isian <b>Barang Masuk</b> (jumlah × harga) tahun ${K.tahun}.
+          `<p class="kecil">Jumlah dari semua isian <b>Barang Masuk</b> (jumlah × harga) tahun ${K.tahun}, termasuk <b>Saldo awal</b> (sisa stok akhir tahun lalu).
+            Barang dari kontrak/SP tahun ini seharusnya berjenis <b>Pembelian</b> — bila tercatat Saldo awal, Monitoring menganggapnya belum diinput.
             <b>Klik satu baris</b> untuk langsung membuka sub-kegiatan dan bulan itu di menu <b>Persediaan per Sub-Kegiatan</b> → tab Barang Masuk.</p>
-          <div class="tabel-bungkus"><table><thead><tr><th>Sub-kegiatan</th><th>Bidang</th><th>Bulan</th><th class="angka">Baris</th><th class="angka">Nilai (Rp)</th></tr></thead><tbody>
+          <div class="tabel-bungkus"><table><thead><tr><th>Sub-kegiatan</th><th>Bidang</th><th>Bulan</th><th>Jenis</th><th class="angka">Baris</th><th class="angka">Nilai (Rp)</th></tr></thead><tbody>
           ${baris.map((x) => `<tr class="${x.k && idMasuk === "persediaan-sub" ? "baris-klik" : ""}" ${x.k && idMasuk === "persediaan-sub" ? `data-ke-sub="${App.esc(x.k.id)}" data-ke-bulan="${x.b}" style="cursor:pointer" title="Buka di Persediaan per Sub-Kegiatan"` : ""}>
             <td>${x.k ? App.esc(x.k.kode + " " + x.k.nama) : "<i>(tanpa sub-kegiatan)</i>"}</td><td class="kecil">${x.k ? App.esc(App.bidangSubKeg(x.k)) : "-"}</td>
-            <td>${x.b ? App.BULAN[x.b - 1] : "-"}</td><td class="angka">${App.rp(x.n)}</td><td class="angka">${App.rp(x.nilai)}</td></tr>`).join("")}
-          </tbody><tfoot><tr><th colspan="4">Jumlah</th><th class="angka">${App.rp(totalM)}</th></tr></tfoot></table></div>
+            <td>${x.b ? App.BULAN[x.b - 1] : "-"}</td><td class="kecil">${x.j === "Saldo awal" ? "<b>Saldo awal</b>" : App.esc(x.j)}</td><td class="angka">${App.rp(x.n)}</td><td class="angka">${App.rp(x.nilai)}</td></tr>`).join("")}
+          </tbody><tfoot><tr><th colspan="5">Jumlah</th><th class="angka">${App.rp(totalM)}</th></tr></tfoot></table></div>
           <h3 style="margin:14px 0 6px">Per bulan</h3>
           <div class="tabel-bungkus"><table><thead><tr>${App.BULAN.map((b) => `<th>${App.esc(b.slice(0, 3))}</th>`).join("")}</tr></thead>
             <tbody><tr>${perBln.map((v) => `<td class="angka kecil">${v ? App.rp(v) : "-"}</td>`).join("")}</tr></tbody></table></div>`,
