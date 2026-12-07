@@ -102,15 +102,16 @@ window.KONFIG = {
   peran: {
     "Admin":                     { lihat: "semua",                       tulis: "semua" },
     // Anggaran (Sub-Kegiatan & Pagu DPA, Kontrak e-Katalog): hanya Admin yang boleh mengubah, peran lain hanya melihat
-    "Operator SPJ":              { lihat: ["SPJ", "Anggaran"],           tulis: ["SPJ"] },
+    "Operator SPJ":              { lihat: ["SPJ", "Kepegawaian", "Anggaran"], tulis: ["SPJ"] },   // Daftar Pegawai: lihat saja
     "Operator Barang":           { lihat: ["Barang", "Anggaran"],        tulis: ["Barang"] },
     "Operator Persediaan":       { lihat: ["Persediaan", "Anggaran"],    tulis: ["Persediaan"] },
     "Operator Aset (KIB & KIR)": { lihat: ["KIB", "KIR", "Pemegang Barang"], tulis: ["KIB", "KIR", "Pemegang Barang"] },
     "Operator SPJ & Barang":     { lihat: ["SPJ", "Anggaran", "Barang"], tulis: ["SPJ", "Barang"] },
-    // PPTK: sama seperti operator Persediaan, biasanya per bidang; stafnya bisa dibuatkan akun per sub-kegiatan
-    // (menu Pengguna → isian "Sub-kegiatan yang dikerjakan" & "PPTK atasan")
-    "PPTK":                      { lihat: ["SPJ", "Anggaran", "Persediaan"], tulis: ["Persediaan"] },
-    "Pimpinan":                  { lihat: ["SPJ", "Anggaran", "Barang"], tulis: [] },
+    // PPTK: hanya MELIHAT & mencetak (tidak bisa mengubah). Data dibatasi bidangnya: centang Bidang di menu Pengguna.
+    // Stafnya bisa dibuatkan akun per sub-kegiatan (menu Pengguna → "Sub-kegiatan yang dikerjakan" & "PPTK atasan")
+    "PPTK":                      { lihat: ["SPJ", "Anggaran", "Persediaan", "KIR", "Kepegawaian"], tulis: [] },
+    // Pimpinan: melihat & mencetak semua menu kerja (tidak termasuk menu Admin di "Lainnya"), tidak bisa mengubah
+    "Pimpinan":                  { lihat: ["Kepegawaian", "SPJ", "Anggaran", "Barang"], tulis: [] },
     // Data Kepegawaian (Daftar Pegawai): hanya Admin & akun yang dicentang peran ini oleh Admin di menu Pengguna
     "Operator Kepegawaian":      { lihat: ["Kepegawaian"],                tulis: ["Kepegawaian"] },
     // Penyedia (pihak luar): hanya melihat kontrak & data perusahaannya SENDIRI (dipilih Admin di menu Pengguna)

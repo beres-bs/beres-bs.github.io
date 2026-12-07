@@ -1068,7 +1068,17 @@
   };
   App.adalahAdmin = (peranList) => hakGabung("tulis", peranList) === "semua";
   App.modulAktif = () => terlihat.slice();
-  App.daftarPeran = () => Object.keys(K.peran || {});
+  // urutan peran (centang & daftar pengguna): hak PALING BANYAK di atas — banyak menu yang boleh diubah, lalu yang boleh dilihat
+  App.daftarPeran = () => {
+    const nilai = (p) => {
+      const t = hakPeran(p, "tulis"), l = hakPeran(p, "lihat");
+      if (t === "semua") return [1e6, 1e6];
+      const lihat = l === "semua" ? 1e5 : new Set([...l, ...t]).size;
+      return [t.size, lihat];
+    };
+    const asal = Object.keys(K.peran || {});
+    return asal.slice().sort((a, b) => { const x = nilai(a), y = nilai(b); return y[0] - x[0] || y[1] - x[1] || asal.indexOf(a) - asal.indexOf(b); });
+  };
 
   // peta peran -> koleksi yang boleh ditulis (dipakai aturan keamanan Firestore)
   function petaPeran() {

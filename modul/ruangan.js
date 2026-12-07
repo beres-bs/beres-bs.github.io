@@ -5,6 +5,7 @@
     { key: "kode", label: "Kode ruangan", tipe: "teks", petunjuk: "Contoh: R.01, GD.01" },
     { key: "nama", label: "Nama ruangan", tipe: "teks", wajib: true, petunjuk: "Contoh: Ruang Kepala Badan, Ruang Bidang PSI, Gudang" },
     { key: "jenis", label: "Jenis", tipe: "pilih", pilihan: JENIS, bawaan: "Ruang kerja" },
+    { key: "bidang", label: "Bidang pemakai ruangan", tipe: "pilih", pilihan: () => [""].concat(App.K.bidang || []), petunjuk: "Akun yang dibatasi per bidang (mis. PPTK) hanya melihat KIR ruangan bidangnya. Kosongkan untuk ruangan umum." },
     { key: "lokasi", label: "Gedung / lantai", tipe: "teks" },
     { key: "pj", label: "Penanggung jawab ruangan", tipe: "teks" },
     { key: "pjNip", label: "NIP penanggung jawab", tipe: "teks", sembunyiDiTabel: true },
@@ -25,6 +26,7 @@
     async tampil(el) {
       await App.crud(el, {
         judul: "Daftar Ruangan", judulSatuan: "Ruangan", koleksi: "ruangan", kolom: KOLOM, urut: urut,
+        saringBaris: (r) => { const s = App.bidangSaya(); return !s || (!!r.bidang && s.includes(App.namaBidang(r.bidang))); },
         keterangan: "Semua ruangan kantor, <b>termasuk Gudang</b> tempat menyimpan barang yang belum/tidak dipakai. Dipakai untuk mengisi lokasi barang di KIB B &amp; E, lalu dicetak sebagai Kartu Inventaris Ruangan (KIR).",
         async sebelumHapus(id) {
           const dipakai = (await App.db.semua("kib_b")).some((r) => r.ruangan === id) || (await App.db.semua("kib_e")).some((r) => r.ruangan === id);

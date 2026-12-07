@@ -44,6 +44,16 @@ App.daftarModul({
           barang.push(Object.assign({}, r, { _s: s }));
         });
       }
+      // akun dibatasi bidang (mis. PPTK): hanya ruangan bidangnya (kolom Bidang di Daftar Ruangan) & barang di ruangan itu
+      const bdSaya = App.bidangSaya();
+      if (bdSaya) {
+        ruangan = ruangan.filter((r) => r.bidang && bdSaya.includes(App.namaBidang(r.bidang)));
+        const boleh = new Set(ruangan.map((r) => r.id));
+        barang = barang.filter((b) => boleh.has(b.ruangan));
+        kendaraan = []; nKendaraan = 0;
+        nBaris = {};
+        barang.forEach((b) => (nBaris[b._s.koleksi] = (nBaris[b._s.koleksi] || 0) + 1));
+      }
       try { pejabat = await App.db.semua("penandatangan"); } catch (e) { pejabat = []; }
       petaFoto = App.foto ? await App.foto.peta() : {};
     }

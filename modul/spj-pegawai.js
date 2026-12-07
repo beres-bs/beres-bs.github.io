@@ -55,6 +55,12 @@
   const nipBersih = (s) => String(s || "").replace(/\D/g, "");
   const idDari = (p) => (nipBersih(p.nip).length >= 8 ? "pg_" + nipBersih(p.nip) : "pgn_" + norm(p.nama).slice(0, 60));
 
+  // Akun dibatasi bidang (mis. PPTK): hanya pegawai yang bidangnya sama. Admin / akun tanpa bidang: semua.
+  const pegawaiBoleh = (p) => {
+    const s = App.bidangSaya();
+    return !s || (!!p.bidang && s.includes(App.namaBidang(p.bidang)));
+  };
+
   App.daftarModul({
     id: "spj-pegawai", judul: "Daftar Pegawai", ikon: "🧑‍💼", koleksi: ["pegawai"], kolom: KOLOM,
     async tampil(el) {
@@ -70,7 +76,9 @@
           return true;
         },
         judul: "Daftar Pegawai", judulSatuan: "Pegawai", koleksi: "pegawai", kolom: KOLOM,
-        keterangan: "Data pegawai untuk SPT / SPPD dan dokumen lain. Isi satu per satu, <b>unggah Excel</b> daftar pegawai (kolom Nama, NIP, Pangkat/Golongan, Jabatan, Bidang), atau ambil dari menu Penandatangan. Unggah ulang memperbarui data yang NIP-nya sama.<br>" +
+        // akun yang dibatasi per bidang (mis. PPTK): hanya pegawai bidangnya
+        saringBaris: pegawaiBoleh,
+        keterangan: App.pitaBidang() + "Data pegawai untuk SPT / SPPD dan dokumen lain. Isi satu per satu, <b>unggah Excel</b> daftar pegawai (kolom Nama, NIP, Pangkat/Golongan, Jabatan, Bidang), atau ambil dari menu Penandatangan. Unggah ulang memperbarui data yang NIP-nya sama.<br>" +
           "<b>Ubah</b> = membetulkan salah ketik (berlaku untuk semua dokumen, juga dokumen lama). <b>🕘 Ganti data</b> = perubahan resmi mulai tanggal tertentu (gelar baru, naik pangkat, jabatan baru): dokumen sebelum tanggal itu tetap memakai data lama.",
         saring: { key: "bidang", label: "bidang", pilihan: App.K.bidang || [] },
         urut: (a, b) => (a.aktif === "Pindah / pensiun") - (b.aktif === "Pindah / pensiun") || urutGol(a.golongan) - urutGol(b.golongan) || String(a.nama).localeCompare(b.nama, "id"),
@@ -116,7 +124,8 @@
   async function bukaAbsen(el) {
     let o;
     try { o = Object.assign({}, ABSEN_AWAL, JSON.parse(localStorage.getItem(KUNCI_ABSEN) || "{}")); } catch (e) { o = Object.assign({}, ABSEN_AWAL); }
-    const [peg, pjb] = await Promise.all([App.db.semua("pegawai").catch(() => []), App.db.semua("penandatangan").catch(() => [])]);
+    const [pegSemua, pjb] = await Promise.all([App.db.semua("pegawai").catch(() => []), App.db.semua("penandatangan").catch(() => [])]);
+    const peg = pegSemua.filter(pegawaiBoleh);
     const B = (App.K.bidang || []).slice();
     const TANPA = "(Tanpa bidang)";
     const esc = App.esc;
