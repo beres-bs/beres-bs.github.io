@@ -10,16 +10,20 @@ App.daftarModul({
     const tahunIni = (arr) => arr.filter((r) => r.tahun == null || r.tahun == K.tahun);
 
     const kartu = [];
+    // akun dibatasi bidang / sub-kegiatan (mis. PPTK): angka di kartu hanya untuk bidangnya — sama dengan isi menunya
+    const terbatas = App.terbatas();
+    const petaKeg = terbatas ? Object.fromEntries((await App.db.semua("kegiatan").catch(() => [])).map((k) => [k.id, k])) : {};
+    const lingkup = terbatas ? " · " + (App.subSaya() ? "sub-kegiatan Anda" : "bidang " + App.bidangSaya().join(", ")) : "";
     if (ada("spj-kontrak")) {
       const PNY = App.penyediaSaya();
-      const kontrak = tahunIni(await App.db.semua("kontrak")).filter((r) => PNY == null || r.penyedia === PNY);
-      kartu.push(["🧾 Kontrak " + K.tahun, App.rp(kontrak.length), "Nilai Rp " + App.rp(kontrak.reduce((s, r) => s + (r.nilai || 0), 0)), "spj-kontrak"]);
+      const kontrak = tahunIni(await App.db.semua("kontrak")).filter((r) => (PNY == null || r.penyedia === PNY) && (!terbatas || !r.kegiatan || App.kegBoleh(petaKeg[r.kegiatan])));
+      kartu.push(["🧾 Kontrak " + K.tahun, App.rp(kontrak.length), "Nilai Rp " + App.rp(kontrak.reduce((s, r) => s + (r.nilai || 0), 0)) + lingkup, "spj-kontrak"]);
     }
     const idMasuk = ["persediaan-sub", "masuk"].find(ada);
     if (idMasuk) {
-      const masuk = tahunIni(await App.db.semua("masuk"));
+      const masuk = tahunIni(await App.db.semua("masuk")).filter((r) => !terbatas || (!!r.kegiatan && !!petaKeg[r.kegiatan] && App.kegBoleh(petaKeg[r.kegiatan])));
       const bln = masuk.reduce((m, r) => Math.max(m, r.bulan || 0), 0);
-      kartu.push(["⬇️ Persediaan masuk " + K.tahun, "Rp " + App.rp(masuk.reduce((s, r) => s + (r.jumlah || 0) * (r.harga || 0), 0)), "Terakhir terisi: " + (bln ? App.BULAN[bln - 1] : "—"), idMasuk]);
+      kartu.push(["⬇️ Persediaan masuk " + K.tahun, "Rp " + App.rp(masuk.reduce((s, r) => s + (r.jumlah || 0) * (r.harga || 0), 0)), (bln ? "Terakhir terisi: " + App.BULAN[bln - 1] : "Belum ada barang masuk") + lingkup, idMasuk]);
     }
     if (ada("barang")) {
       kartu.push(["🏷️ Jenis barang persediaan", App.rp((await App.db.semua("barang")).length), "di Master Barang", "barang"]);
