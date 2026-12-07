@@ -12,18 +12,61 @@ App.daftarModul({
     const kartu = [];
     // akun dibatasi bidang / sub-kegiatan (mis. PPTK): angka di kartu hanya untuk bidangnya — sama dengan isi menunya
     const terbatas = App.terbatas();
-    const petaKeg = terbatas ? Object.fromEntries((await App.db.semua("kegiatan").catch(() => [])).map((k) => [k.id, k])) : {};
+    const petaKeg = Object.fromEntries((await App.db.semua("kegiatan").catch(() => [])).map((k) => [k.id, k]));
+    const rincian = {};   // id kartu → fungsi pembuka rincian (asal angka di kartu)
     const lingkup = terbatas ? " · " + (App.subSaya() ? "sub-kegiatan Anda" : "bidang " + App.bidangSaya().join(", ")) : "";
     if (ada("spj-kontrak")) {
       const PNY = App.penyediaSaya();
       const kontrak = tahunIni(await App.db.semua("kontrak")).filter((r) => (PNY == null || r.penyedia === PNY) && (!terbatas || !r.kegiatan || App.kegBoleh(petaKeg[r.kegiatan])));
-      kartu.push(["🧾 Kontrak " + K.tahun, App.rp(kontrak.length), "Nilai Rp " + App.rp(kontrak.reduce((s, r) => s + (r.nilai || 0), 0)) + lingkup, "spj-kontrak"]);
+      kartu.push(["🧾 Kontrak " + K.tahun, App.rp(kontrak.length), "Nilai Rp " + App.rp(kontrak.reduce((s, r) => s + (r.nilai || 0), 0)) + lingkup, "spj-kontrak", "kontrak"]);
+      rincian.kontrak = () => {
+        const g = {};
+        kontrak.forEach((r) => {
+          const k = petaKeg[r.kegiatan];
+          const kunci = k ? k.id : "_tanpa";
+          const x = g[kunci] || (g[kunci] = { k, n: 0, nilai: 0 });
+          x.n++; x.nilai += Number(r.nilai) || 0;
+        });
+        const baris = Object.values(g).sort((a, b) => String(a.k ? a.k.kode : "~").localeCompare(String(b.k ? b.k.kode : "~"), "id", { numeric: true }));
+        bukaRincian("Asal angka: Kontrak " + K.tahun + lingkup,
+          `<p class="kecil">Jumlah kontrak di menu <b>Kontrak &amp; Pencairan</b> tahun ${K.tahun}, dikelompokkan per sub-kegiatan.</p>
+          <div class="tabel-bungkus"><table><thead><tr><th>Sub-kegiatan</th><th>Bidang</th><th class="angka">Kontrak</th><th class="angka">Nilai (Rp)</th></tr></thead><tbody>
+          ${baris.map((x) => `<tr><td>${x.k ? App.esc(x.k.kode + " " + x.k.nama) : "<i>(belum dipilih sub-kegiatannya)</i>"}</td><td class="kecil">${x.k ? App.esc(App.bidangSubKeg(x.k)) : "-"}</td><td class="angka">${App.rp(x.n)}</td><td class="angka">${App.rp(x.nilai)}</td></tr>`).join("")}
+          </tbody><tfoot><tr><th colspan="2">Jumlah</th><th class="angka">${App.rp(kontrak.length)}</th><th class="angka">${App.rp(kontrak.reduce((s, r) => s + (r.nilai || 0), 0))}</th></tr></tfoot></table></div>`,
+          "spj-kontrak", "Buka Kontrak & Pencairan");
+      };
     }
     const idMasuk = ["persediaan-sub", "masuk"].find(ada);
     if (idMasuk) {
       const masuk = tahunIni(await App.db.semua("masuk")).filter((r) => !terbatas || (!!r.kegiatan && !!petaKeg[r.kegiatan] && App.kegBoleh(petaKeg[r.kegiatan])));
       const bln = masuk.reduce((m, r) => Math.max(m, r.bulan || 0), 0);
-      kartu.push(["⬇️ Persediaan masuk " + K.tahun, "Rp " + App.rp(masuk.reduce((s, r) => s + (r.jumlah || 0) * (r.harga || 0), 0)), (bln ? "Terakhir terisi: " + App.BULAN[bln - 1] : "Belum ada barang masuk") + lingkup, idMasuk]);
+      const nilaiM = (r) => (Number(r.jumlah) || 0) * (Number(r.harga) || 0);
+      const totalM = masuk.reduce((s, r) => s + nilaiM(r), 0);
+      kartu.push(["⬇️ Persediaan masuk " + K.tahun, "Rp " + App.rp(totalM), (bln ? "Terakhir terisi: " + App.BULAN[bln - 1] : "Belum ada barang masuk") + lingkup, idMasuk, "masuk"]);
+      // rincian: per sub-kegiatan × bulan; klik baris → langsung ke Persediaan per Sub-Kegiatan (sub & bulan itu, tab Barang Masuk)
+      rincian.masuk = () => {
+        const g = {};
+        masuk.forEach((r) => {
+          const k = petaKeg[r.kegiatan] || null, b = Number(r.bulan) || 0;
+          const kunci = (k ? k.id : "_tanpa") + "|" + b;
+          const x = g[kunci] || (g[kunci] = { k, b, n: 0, nilai: 0 });
+          x.n++; x.nilai += nilaiM(r);
+        });
+        const baris = Object.values(g).sort((a, c) => String(a.k ? a.k.kode : "~").localeCompare(String(c.k ? c.k.kode : "~"), "id", { numeric: true }) || a.b - c.b);
+        const perBln = Array.from({ length: 12 }, (_, i) => masuk.filter((r) => Number(r.bulan) === i + 1).reduce((s, r) => s + nilaiM(r), 0));
+        bukaRincian("Asal angka: Persediaan masuk " + K.tahun + lingkup,
+          `<p class="kecil">Jumlah dari semua isian <b>Barang Masuk</b> (jumlah × harga) tahun ${K.tahun}.
+            <b>Klik satu baris</b> untuk langsung membuka sub-kegiatan dan bulan itu di menu <b>Persediaan per Sub-Kegiatan</b> → tab Barang Masuk.</p>
+          <div class="tabel-bungkus"><table><thead><tr><th>Sub-kegiatan</th><th>Bidang</th><th>Bulan</th><th class="angka">Baris</th><th class="angka">Nilai (Rp)</th></tr></thead><tbody>
+          ${baris.map((x) => `<tr class="${x.k && idMasuk === "persediaan-sub" ? "baris-klik" : ""}" ${x.k && idMasuk === "persediaan-sub" ? `data-ke-sub="${App.esc(x.k.id)}" data-ke-bulan="${x.b}" style="cursor:pointer" title="Buka di Persediaan per Sub-Kegiatan"` : ""}>
+            <td>${x.k ? App.esc(x.k.kode + " " + x.k.nama) : "<i>(tanpa sub-kegiatan)</i>"}</td><td class="kecil">${x.k ? App.esc(App.bidangSubKeg(x.k)) : "-"}</td>
+            <td>${x.b ? App.BULAN[x.b - 1] : "-"}</td><td class="angka">${App.rp(x.n)}</td><td class="angka">${App.rp(x.nilai)}</td></tr>`).join("")}
+          </tbody><tfoot><tr><th colspan="4">Jumlah</th><th class="angka">${App.rp(totalM)}</th></tr></tfoot></table></div>
+          <h3 style="margin:14px 0 6px">Per bulan</h3>
+          <div class="tabel-bungkus"><table><thead><tr>${App.BULAN.map((b) => `<th>${App.esc(b.slice(0, 3))}</th>`).join("")}</tr></thead>
+            <tbody><tr>${perBln.map((v) => `<td class="angka kecil">${v ? App.rp(v) : "-"}</td>`).join("")}</tr></tbody></table></div>`,
+          idMasuk, "Buka Persediaan per Sub-Kegiatan");
+      };
     }
     if (ada("barang")) {
       kartu.push(["🏷️ Jenis barang persediaan", App.rp((await App.db.semua("barang")).length), "di Master Barang", "barang"]);
@@ -78,8 +121,32 @@ App.daftarModul({
       </div>
       ${App.mode !== "firebase" ? `<div class="pita"><b>Mode coba:</b> data tersimpan di browser laptop ini saja.
         Rajin-rajin buat cadangan di menu <a href="#/data">Data &amp; Cadangan</a>.</div>` : pitaCadangan}
-      <div class="ringkas">${kartu.map((k) => `<a class="kartu" href="#/${k[3]}" style="text-decoration:none;color:inherit">
-        <div class="kecil">${k[0]}</div><div class="angka-besar">${k[1]}</div><div class="kecil">${k[2]}</div></a>`).join("")}</div>
+      <div class="ringkas">${kartu.map((k) => `<a class="kartu" href="#/${k[3]}"${k[4] ? ` data-rincian="${k[4]}" title="Klik untuk melihat asal angka ini"` : ""} style="text-decoration:none;color:inherit">
+        <div class="kecil">${k[0]}</div><div class="angka-besar">${k[1]}</div><div class="kecil">${k[2]}</div>${k[4] ? '<div class="kecil" style="margin-top:4px;color:var(--utama)">🔍 Klik untuk rincian</div>' : ""}</a>`).join("")}</div>
       ${blok}`;
+    el.querySelectorAll("[data-rincian]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); rincian[a.dataset.rincian](); }));
+
+    // jendela rincian: tabel asal angka + tombol ke menunya
+    function bukaRincian(judul, isi, idMenu, labelMenu) {
+      const dlg = document.createElement("dialog");
+      dlg.style.maxWidth = "1000px"; dlg.style.width = "95vw";
+      dlg.innerHTML = `<div class="dialog-kepala">🔍 ${App.esc(judul)}</div><div class="dialog-isi">${isi}</div>
+        <div class="dialog-kaki"><button class="tombol" type="button" data-ke-menu>${App.esc(labelMenu)}</button><button class="tombol utama" type="button" data-tutup>Tutup</button></div>`;
+      document.body.appendChild(dlg);
+      dlg.addEventListener("close", () => dlg.remove());
+      dlg.querySelector("[data-tutup]").onclick = () => dlg.close();
+      dlg.querySelector("[data-ke-menu]").onclick = () => { dlg.close(); location.hash = "#/" + idMenu; };
+      dlg.addEventListener("click", (e) => {
+        const tr = e.target.closest("[data-ke-sub]");
+        if (!tr) return;
+        try {
+          sessionStorage.setItem("transaksi_sub", JSON.stringify({ sub: tr.dataset.keSub, bulan: Number(tr.dataset.keBulan) || App.bulanIni() }));
+          sessionStorage.setItem("persediaan_sub_tab", JSON.stringify({ tab: "masuk" }));
+        } catch (x) {}
+        dlg.close();
+        location.hash = "#/persediaan-sub";
+      });
+      dlg.showModal();
+    }
   },
 });
