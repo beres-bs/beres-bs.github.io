@@ -1,6 +1,6 @@
 /* Modul: Kartu Inventaris Ruangan (KIR)
    Mengumpulkan barang KIB B (Peralatan & Mesin) dan KIB E (Aset Tetap Lainnya)
-   per ruangan — termasuk Gudang — lengkap dengan kondisi B/KB/RB dan keterangan.
+   per ruangan — termasuk Gudang — lengkap dengan kondisi (satu kolom teks, seperti KIB) dan keterangan.
    Kendaraan dinas (Alat Angkutan / bernomor polisi) TIDAK masuk KIR: lihat Pemegang Barang → Kendaraan Dinas.
    Laptop & PC ikut KIR (bawaan); centang "Sertakan laptop & PC" bisa dimatikan untuk cetak KIR tanpa laptop/PC.
    Lokasi, kondisi, dan keterangan bisa diubah langsung dari sini; beberapa barang sekaligus
@@ -18,6 +18,10 @@ App.daftarModul({
       { koleksi: "kib_e", modul: "kib-e", jenis: "KIB E" },
     ];
     const KODE_KONDISI = { "Baik": "B", "Kurang Baik": "KB", "Rusak Berat": "RB" };
+    // kolom dokumen KIR: [judul, lebar % dari lebar kertas F4 mendatar] — dipakai layar, cetak, PDF & Excel
+    // Kondisi satu kolom berisi teks (Baik / Kurang Baik / Rusak Berat), sama seperti KIB.
+    const KOLOM = [["No Urut", 3], ["Nama Barang / Jenis Barang", 17], ["Merk / Model", 11], ["No. Seri Pabrik", 10], ["Ukuran", 5], ["Bahan", 6],
+      ["Tahun Pembuatan / Pembelian", 5], ["No. Kode Barang", 10], ["Register", 5], ["Jumlah Barang", 4], ["Harga Beli / Perolehan (Rp)", 8], ["Kondisi", 6], ["Keterangan", 10]];
     const BELUM = "_belum";
 
     let ruangan = [], barang = [], pejabat = [], nKendaraan = 0;
@@ -76,7 +80,7 @@ App.daftarModul({
         register: b.register || "",
         jumlah: jumlahDari(b),
         harga: Number(b.harga) || 0,
-        k: KODE_KONDISI[b.kondisi] || "",
+        kondisi: b.kondisi || "",
         ket: [b.ket, b.pemakai ? "Pemakai: " + b.pemakai : ""].filter(Boolean).join("; "),
       };
     }
@@ -130,7 +134,7 @@ App.daftarModul({
       const pengurus = cariPejabat(["Pengurus Barang"]);
 
       let tb = "";
-      if (!isi.length) tb = `<tr><td colspan="17" class="kosong">Belum ada barang di ruangan ini. Barang ditempatkan dari ringkasan “⚠ Belum ditempatkan”: centang barangnya, pilih ruangan tujuan, lalu klik Pindahkan.</td></tr>`;
+      if (!isi.length) tb = `<tr><td colspan="15" class="kosong">Belum ada barang di ruangan ini. Barang ditempatkan dari ringkasan “⚠ Belum ditempatkan”: centang barangnya, pilih ruangan tujuan, lalu klik Pindahkan.</td></tr>`;
       let totJ = 0, totH = 0;
       isi.forEach((b, i) => {
         const x = barisKIR(b);
@@ -138,11 +142,10 @@ App.daftarModul({
         const boleh = App.bolehTulis(b._s.modul);
         const kunci = App.esc(b._s.koleksi + "|" + b.id);
         tb += `<tr>${bisaUbah ? `<td class="aksi tengah">${boleh ? `<input type="checkbox" class="pilih-barang" value="${kunci}" aria-label="Pilih ${App.esc(x.nama)}">` : ""}</td>` : ""}<td>${i + 1}</td><td>${App.esc(x.nama)}</td><td>${App.esc(x.merk)}</td><td>${App.esc(x.seri)}</td><td>${App.esc(x.ukuran)}</td><td>${App.esc(x.bahan)}</td>
-          <td>${App.esc(x.tahun)}</td><td>${App.esc(x.kode)}</td><td>${App.esc(x.register)}</td><td class="angka">${App.rp(x.jumlah)}</td><td class="angka">${App.rp(x.harga)}</td>
-          <td class="tengah">${x.k === "B" ? "✓" : ""}</td><td class="tengah">${x.k === "KB" ? "✓" : ""}</td><td class="tengah">${x.k === "RB" ? "✓" : ""}</td>
-          <td>${App.esc(x.ket)}</td>${adaAksi ? `<td class="aksi">${tombolFoto(b, kunci)}${boleh ? `<button class="tombol kecil-btn" data-ubah="${kunci}">Ubah</button>` : ""}</td>` : ""}</tr>`;
+          <td class="tengah">${App.esc(x.tahun)}</td><td class="nowrap">${App.esc(x.kode)}</td><td class="tengah">${App.esc(x.register)}</td><td class="angka">${App.rp(x.jumlah)}</td><td class="angka">${App.rp(x.harga)}</td>
+          <td class="tengah">${App.esc(x.kondisi)}</td><td>${App.esc(x.ket)}</td>${adaAksi ? `<td class="aksi">${tombolFoto(b, kunci)}${boleh ? `<button class="tombol kecil-btn" data-ubah="${kunci}">Ubah</button>` : ""}</td>` : ""}</tr>`;
       });
-      if (isi.length) tb += `<tr class="total">${bisaUbah ? '<td class="aksi"></td>' : ""}<td></td><td colspan="8">JUMLAH</td><td class="angka">${App.rp(totJ)}</td><td class="angka">${App.rp(totH)}</td><td colspan="4"></td>${adaAksi ? '<td class="aksi"></td>' : ""}</tr>`;
+      if (isi.length) tb += `<tr class="total">${bisaUbah ? '<td class="aksi"></td>' : ""}<td></td><td colspan="8">JUMLAH</td><td class="angka">${App.rp(totJ)}</td><td class="angka">${App.rp(totH)}</td><td colspan="2"></td>${adaAksi ? '<td class="aksi"></td>' : ""}</tr>`;
       // pindah sekaligus: centang barang → pilih ruangan tujuan → Pindahkan (tidak ikut cetak / unduh)
       const opsiTujuan = ruangan.filter((x) => x.id !== pilih).map((x) => `<option value="${App.esc(x.id)}">${App.esc(labelRuang(x))}${x.jenis === "Gudang" ? " (Gudang)" : ""}</option>`).join("");
       const barPindah = bisaUbah && isi.length ? `<div class="kartu tak-cetak pindah-bar">
@@ -166,12 +169,9 @@ App.daftarModul({
             <tr><td>OPD</td><td>: ${App.esc(kop.opd || K.instansi || "")}</td><td></td><td></td></tr>
             <tr><td>RUANGAN</td><td>: <b>${App.esc(r.nama)}</b></td><td class="kanan">NO. KODE RUANGAN</td><td>: ${App.esc(r.kode || "-")}</td></tr>
           </tbody></table>
-          <div class="tabel-bungkus"><table class="kir-tabel"><thead>
-            <tr>${bisaUbah ? '<th rowspan="2" class="aksi tengah"><input type="checkbox" class="pilih-semua" title="Pilih semua" aria-label="Pilih semua"></th>' : ""}<th rowspan="2">No Urut</th><th rowspan="2">Nama Barang / Jenis Barang</th><th rowspan="2">Merk / Model</th><th rowspan="2">No. Seri Pabrik</th>
-              <th rowspan="2">Ukuran</th><th rowspan="2">Bahan</th><th rowspan="2">Tahun Pembuatan / Pembelian</th><th rowspan="2">No. Kode Barang</th><th rowspan="2">Register</th>
-              <th rowspan="2" class="angka">Jumlah Barang</th><th rowspan="2" class="angka">Harga Beli / Perolehan (Rp)</th><th colspan="3" class="tengah">Keadaan Barang</th>
-              <th rowspan="2">Keterangan</th>${adaAksi ? '<th rowspan="2" class="aksi"></th>' : ""}</tr>
-            <tr><th class="tengah">Baik (B)</th><th class="tengah">Kurang Baik (KB)</th><th class="tengah">Rusak Berat (RB)</th></tr>
+          <div class="tabel-bungkus"><table class="kir-tabel" data-lebar="${KOLOM.map((k) => k[1]).join(",")}"><thead>
+            <tr>${bisaUbah ? '<th class="aksi tengah"><input type="checkbox" class="pilih-semua" title="Pilih semua" aria-label="Pilih semua"></th>' : ""}${KOLOM.map((k) => `<th style="width:${k[1]}%">${k[0]}</th>`).join("")}${adaAksi ? '<th class="aksi"></th>' : ""}</tr>
+            <tr class="kir-nomor">${bisaUbah ? '<th class="aksi"></th>' : ""}${KOLOM.map((k, i) => `<th>${i + 1}</th>`).join("")}${adaAksi ? '<th class="aksi"></th>' : ""}</tr>
           </thead><tbody>${tb}</tbody></table></div>
           <p class="kir-catatan">Tidak dibenarkan memindahkan barang yang ada pada daftar ini tanpa sepengetahuan Pengurus Barang dan Penanggung Jawab Ruangan.</p>
           <div class="ttd">

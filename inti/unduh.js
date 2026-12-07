@@ -31,6 +31,8 @@
         if (e.classList.contains("ttd") || e.classList.contains("ctk-ttd"))
           return blok.push({ j: "ttd", kol: [...e.querySelectorAll(".ttd-kol")].map((k) => [...k.children].map((d) => ({ t: bersih(d.innerText), nama: d.classList.contains("ttd-nama"), ruang: d.classList.contains("ttd-ruang") }))) });
         if (e.classList.contains("ctk-catatan")) return blok.push({ j: "catatan", t: bersih(e.innerText) });
+        // catatan dokumen (mis. KIR "Tidak dibenarkan memindahkan …"): tetap di atas tanda tangan, huruf hitam miring
+        if (e.classList.contains("kir-catatan")) return blok.push({ j: "catatan", t: bersih(e.innerText), tegas: true });
         if (/^(P|H1|H2|H3)$/.test(e.tagName)) return bersih(e.innerText) && blok.push({ j: "teks", t: bersih(e.innerText), tebal: /^(H\d)$/.test(e.tagName) || !!e.querySelector("b") });
         if (e.children.length) return jalan(e);
         if (bersih(e.innerText)) blok.push({ j: "teks", t: bersih(e.innerText) });
@@ -46,7 +48,9 @@
         t: bersih(c.innerText), cs: c.colSpan || 1, rs: c.rowSpan || 1, kanan: c.classList.contains("angka"), tengah: c.classList.contains("tengah") || kepala,
         tebal: tebal || c.tagName === "TH" || !!c.querySelector("b"), merah: c.classList.contains("merah"), kepala }));
     }).filter((r) => r.length);
-    return { j: "tabel", kepala: ambil(t.tHead ? [t.tHead] : [], true), isi: ambil(t.tBodies, false).concat(ambil(t.tFoot ? [t.tFoot] : [], false)) };
+    // data-lebar="3,17,..." = lebar tiap kolom (% lebar kertas), tanpa kolom aksi → PDF & Excel memakai lebar yang sama
+    const lebar = (t.dataset.lebar || "").split(",").map(Number).filter((x) => x > 0);
+    return { j: "tabel", lebar: lebar.length ? lebar : null, kepala: ambil(t.tHead ? [t.tHead] : [], true), isi: ambil(t.tBodies, false).concat(ambil(t.tFoot ? [t.tFoot] : [], false)) };
   }
   const daftarLembar = (wadah) => {
     const w = wadah || document.getElementById("isi");
@@ -69,28 +73,35 @@
     const doc = baru();
     const rentang = [];
     const sel = (c) => ({ content: pdfTeks(c.t), colSpan: c.cs, rowSpan: c.rs, styles: { halign: c.kanan ? "right" : c.tengah ? "center" : "left", fontStyle: c.tebal ? "bold" : "normal", textColor: c.merah ? [180, 0, 0] : 0 } });
+    let lebarAktif = null;   // lebar kolom (%) tabel yang sedang ditulis, bila ditetapkan
     const opsiTabel = (head, body, y) => ({ head, body, startY: y, theme: "grid", margin: { left: ML, right: MR, top: MT, bottom: MB }, showHead: "everyPage", rowPageBreak: "avoid",
+      columnStyles: lebarAktif ? Object.fromEntries(lebarAktif.map((p, i) => [i, { cellWidth: LEBAR * p / lebarAktif.reduce((a, b) => a + b, 0) }])) : {},
       styles: { font: "helvetica", fontSize: 7, cellPadding: 0.9, lineColor: 0, lineWidth: 0.15, textColor: 0, valign: "middle", overflow: "linebreak" },
       headStyles: { fillColor: [232, 232, 232], textColor: 0, fontStyle: "bold", halign: "center" } });
-    const tinggiTtd = (b, cat) => (cat ? doc.splitTextToSize(cat, LEBAR).length * 3.4 + 2 : 0) + (b ? 10 + Math.max(...b.kol.map((k) => k.length)) * 4.2 + 14 : 0);
-    // catatan kaki: kecil, miring, warna samar
-    const tulisCatatan = (t, y) => { doc.setFont("helvetica", "italic"); doc.setFontSize(6.5); doc.setTextColor(120); const l = doc.splitTextToSize(pdfTeks(t), LEBAR); doc.text(l, ML, y + 3); doc.setTextColor(0); return y + l.length * 3 + 2; };
+    // tanda tangan: teks panjang (mis. jabatan Kepala OPD) dilipat dalam lebar kolomnya, tidak keluar kertas
+    const lebarTtd = (b) => LEBAR / Math.max(3, b.kol.length) - 6;
+    const barisTtd = (b, d) => { doc.setFontSize(8.5); doc.setFont("helvetica", d.nama ? "bold" : "normal"); return pdfTeks(d.t) ? doc.splitTextToSize(pdfTeks(d.t), lebarTtd(b)) : [""]; };
+    // tinggi tiap baris ke-j (jabatan, ruang, nama, NIP) = yang tertinggi di antara kolom → nama & NIP tetap sejajar
+    const tinggiBarisTtd = (b) => { const t = []; b.kol.forEach((k) => k.forEach((d, j) => (t[j] = Math.max(t[j] || 0, d.ruang ? 15 : barisTtd(b, d).length * 4.2)))); return t; };
+    const tinggiKolTtd = (b) => tinggiBarisTtd(b).reduce((s, x) => s + x, 0);
+    const tinggiCat = (c) => { doc.setFontSize(c.tegas ? 8 : 6.5); return doc.splitTextToSize(pdfTeks(c.t), LEBAR).length * (c.tegas ? 3.6 : 3) + 2; };
+    const tinggiTtd = (b, cats) => (cats || []).reduce((s, c) => s + tinggiCat(c), 0) + (b ? 6 + tinggiKolTtd(b) + 6 : 0);
+    // catatan kaki: kecil, miring, warna samar · catatan dokumen (tegas): miring, hitam
+    const tulisCatatan = (c, y) => { doc.setFont("helvetica", "italic"); doc.setFontSize(c.tegas ? 8 : 6.5); doc.setTextColor(c.tegas ? 0 : 120); const l = doc.splitTextToSize(pdfTeks(c.t), LEBAR); doc.text(l, ML, y + 3); doc.setTextColor(0); return y + l.length * (c.tegas ? 3.6 : 3) + 2; };
     const tulisTtd = (b, y) => {
       y += 6;
-      const lebarK = LEBAR / Math.max(3, b.kol.length);
-      doc.setFontSize(8.5);
+      const lebarK = LEBAR / Math.max(3, b.kol.length), tb = tinggiBarisTtd(b);
       b.kol.forEach((k, i) => {
         const x = ML + lebarK * i + lebarK / 2;
         let yy = y;
-        k.forEach((d) => {
-          if (d.ruang) { yy += 15; return; }
-          doc.setFont("helvetica", d.nama ? "bold" : "normal");
-          const t = pdfTeks(d.t);
-          if (t) { doc.text(t, x, yy, { align: "center" }); if (d.nama && !/^\(\.+\)$/.test(t)) { const w = doc.getTextWidth(t); doc.setLineWidth(0.2); doc.line(x - w / 2, yy + 0.6, x + w / 2, yy + 0.6); } }
-          yy += 4.2;
+        k.forEach((d, j) => {
+          if (!d.ruang) barisTtd(b, d).forEach((t, n) => {
+            if (t) { doc.text(t, x, yy + n * 4.2, { align: "center" }); if (d.nama && !/^\(\.+\)$/.test(t)) { const w = doc.getTextWidth(t); doc.setLineWidth(0.2); doc.line(x - w / 2, yy + n * 4.2 + 0.6, x + w / 2, yy + n * 4.2 + 0.6); } }
+          });
+          yy += tb[j];
         });
       });
-      return y + Math.max(...b.kol.map((k) => k.length)) * 4.2 + 14;
+      return y + tinggiKolTtd(b) + 6;
     };
     ls.forEach((l, li) => {
       if (li) doc.addPage();
@@ -102,16 +113,17 @@
         if (b.j === "judul") { doc.setFont("helvetica", "bold"); doc.setFontSize(11); b.baris.forEach((t) => { muat(5); doc.text(pdfTeks(t), W / 2, y + 4, { align: "center" }); y += 5; }); y += 3; }
         else if (b.j === "info") { doc.setFontSize(8.5); b.baris.forEach((r) => { muat(4.5); doc.setFont("helvetica", "normal"); doc.text(pdfTeks(r[0] || ""), ML, y + 3); doc.text(": " + pdfTeks(r.slice(1).join(" ")), ML + 48, y + 3); y += 4.3; }); y += 2; }
         else if (b.j === "teks") { muat(5); doc.setFont("helvetica", b.tebal ? "bold" : "normal"); doc.setFontSize(8.5); const t = doc.splitTextToSize(pdfTeks(b.t), LEBAR); doc.text(t, ML, y + 3.5); b._pos = { hal: doc.getNumberOfPages(), y0: y, y1: y + t.length * 4 + 1.5, t }; y += t.length * 4 + 1.5; }
-        else if (b.j === "catatan") { if (!b._sudah) { muat(6); y = tulisCatatan(b.t, y); } }
+        else if (b.j === "catatan") { if (!b._sudah) { muat(6); y = tulisCatatan(b, y); } }
         else if (b.j === "ttd") { if (!b._sudah) { muat(tinggiTtd(b)); y = tulisTtd(b, y); } }
         else if (b.j === "tabel") {
           const head = b.kepala.map((r) => r.map(sel)), body = b.isi.map((r) => r.map(sel));
+          lebarAktif = b.lebar;
           // tabel terakhir sebelum tanda tangan: baris akhir + catatan + tanda tangan tidak boleh terpisah
           const sisa = blok.slice(bi + 1);
           const iTtd = sisa.findIndex((x) => x.j === "ttd"), adaTabelLagi = iTtd >= 0 && sisa.slice(0, iTtd).some((x) => x.j === "tabel");
           if (iTtd >= 0 && !adaTabelLagi) {
-            const ttd = sisa[iTtd], cat = sisa.slice(0, iTtd).filter((x) => x.j === "catatan").map((x) => x.t).join("\n");
-            const perlu = tinggiTtd(ttd, cat);
+            const ttd = sisa[iTtd], cats = sisa.slice(0, iTtd).filter((x) => x.j === "catatan");
+            const perlu = tinggiTtd(ttd, cats);
             const coba = baru(); coba.autoTable(opsiTabel(head, body, y));
             const akhir = coba.lastAutoTable.finalY;
             if (akhir + perlu > H - MB && body.length > 2) {
@@ -129,7 +141,7 @@
               doc.autoTable(opsiTabel(head, body, y));
             } else doc.autoTable(opsiTabel(head, body, y));
             y = doc.lastAutoTable.finalY + 2;
-            if (cat) y = tulisCatatan(cat, y);
+            cats.forEach((c) => (y = tulisCatatan(c, y)));
             if (y + tinggiTtd(ttd) > H - MB) { doc.addPage(); y = MT; }
             y = tulisTtd(ttd, y);
             sisa.slice(0, iTtd + 1).forEach((x) => { if (x.j === "catatan" || x.j === "ttd") x._sudah = true; });
@@ -193,6 +205,8 @@
             c += s.cs;
           });
         });
+        // lebar kolom ditetapkan (data-lebar): dibagi dari ±170 satuan = lebar F4 mendatar
+        if (b.lebar) { const tot = b.lebar.reduce((a, x) => a + x, 0); b.lebar.forEach((p, i) => { if (i < C) lebarKol[i] = Math.max(4, Math.round(170 * p / tot * 10) / 10); }); }
       });
       const lebarRentang = (c1, c2) => lebarKol.slice(c1 - 1, c2).reduce((t, w) => t + w, 0);
       let r = 1, judulTabel = null;
@@ -235,7 +249,7 @@
           r++;
         }
         else if (b.j === "teks") { gabung(r, 1, r, C); const s = ws.getCell(r, 1); s.value = b.t; s.font = { name: "Arial", size: 10, bold: !!b.tebal }; s.alignment = { wrapText: true }; r++; }
-        else if (b.j === "catatan") { gabung(r, 1, r, C); const s = ws.getCell(r, 1); s.value = b.t; s.font = { name: "Arial", size: 7, italic: true, color: { argb: "FF808080" } }; s.alignment = { wrapText: true, vertical: "top" }; ws.getRow(r).height = Math.max(15, Math.ceil(b.t.length / (C * 9)) * 12); r += 2; }
+        else if (b.j === "catatan") { gabung(r, 1, r, C); const s = ws.getCell(r, 1); s.value = b.t; s.font = b.tegas ? { name: "Arial", size: 9, italic: true } : { name: "Arial", size: 7, italic: true, color: { argb: "FF808080" } }; s.alignment = { wrapText: true, vertical: "top" }; ws.getRow(r).height = Math.max(15, Math.ceil(b.t.length / Math.max(20, lebarRentang(1, C) * (b.tegas ? 1 : 1.3))) * (b.tegas ? 13 : 12)); r += 2; }
         else if (b.j === "tabel") tulisTabel(b);
         else if (b.j === "ttd") {
           const n = Math.max(3, b.kol.length), lebarB = Math.max(1, Math.floor(C / n));
@@ -247,8 +261,9 @@
               const s = ws.getCell(r + j, c1);
               s.value = d.ruang ? "" : d.t;
               s.font = { name: "Arial", size: 10, bold: d.nama, underline: d.nama && !/^\(\.+\)$/.test(d.t) };
-              s.alignment = { horizontal: "center" };
+              s.alignment = { horizontal: "center", vertical: "top", wrapText: true };
               if (d.ruang) ws.getRow(r + j).height = 48;
+              else { const g = Math.ceil(String(d.t).length * 1.1 / Math.max(8, lebarRentang(c1, c2))); if (g > 1) ws.getRow(r + j).height = Math.max(ws.getRow(r + j).height || 15, 14 * g); }
             });
           });
           r += tinggi + 1;

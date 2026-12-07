@@ -281,6 +281,16 @@ Menurut Permendagri 47/2021, KIR memuat semua barang yang ada di ruangan, termas
   Pita 💻 menunjukkan berapa yang disembunyikan; pita ini tidak ikut tercetak.
 Pilihan ini diingat di perangkat yang sama. Data barang tidak berubah; ini hanya pilihan tampilan dan cetak.
 
+## KIR — format cetak F4
+
+- Keadaan barang ditulis dalam **satu kolom Kondisi**: Baik, Kurang Baik, atau Rusak Berat, sama seperti di KIB.
+  Kolom B / KB / RB dengan tanda ✓ sudah tidak dipakai, jadi tabelnya lebih ringkas.
+- Tabel punya 13 kolom dengan baris nomor kolom (1–13). Lebar tiap kolom sudah diatur pas untuk F4 mendatar,
+  dan lebarnya sama di cetak langsung, PDF, dan Excel.
+- Judul tabel diulang di setiap halaman. Kalimat "Tidak dibenarkan memindahkan…" selalu berada di atas tanda tangan.
+- Jabatan yang panjang dilipat menjadi dua baris. Nama dan NIP ketiga penandatangan tetap sejajar.
+- Ringkasan per ruangan tetap menampilkan jumlah B / KB / RB per ruangan.
+
 ## 📷 Foto barang (KIB dan KIR)
 
 Setiap barang di KIB dan KIR punya tombol **📷** di ujung kanan baris. Angka di tombol menunjukkan jumlah fotonya, misalnya 📷 2.
