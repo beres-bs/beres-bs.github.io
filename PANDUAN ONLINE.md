@@ -241,6 +241,15 @@ Saat file KIB diunggah lagi, tabel **Perbandingan** menunjukkan setiap barang: *
 Buka KIR satu ruangan, centang barang di kolom paling kiri (atau kotak di judul kolom untuk semua),
 pilih ruangan tujuan, lalu klik **Pindahkan**. Riwayat pindah tersimpan di data barang dan di Catatan Aktivitas.
 
+## KIR — dengan atau tanpa laptop & PC
+
+Di bagian atas menu KIR ada centang **💻 Sertakan laptop & PC** (bawaannya tercentang).
+Menurut Permendagri 47/2021, KIR memuat semua barang yang ada di ruangan, termasuk laptop.
+- **Tercentang**: laptop, notebook, dan PC ikut tampil, dicetak, dan diunduh (PDF/Excel).
+- **Tidak tercentang**: laptop & PC disembunyikan dari KIR dan ringkasan, termasuk jumlah dan nilainya.
+  Pita 💻 menunjukkan berapa yang disembunyikan; pita ini tidak ikut tercetak.
+Pilihan ini diingat di perangkat yang sama. Data barang tidak berubah; ini hanya pilihan tampilan dan cetak.
+
 ## 📷 Foto barang (KIB dan KIR)
 
 Setiap barang di KIB dan KIR punya tombol **📷** di ujung kanan baris. Angka di tombol menunjukkan jumlah fotonya, misalnya 📷 2.

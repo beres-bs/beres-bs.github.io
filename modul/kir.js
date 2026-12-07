@@ -2,6 +2,7 @@
    Mengumpulkan barang KIB B (Peralatan & Mesin) dan KIB E (Aset Tetap Lainnya)
    per ruangan — termasuk Gudang — lengkap dengan kondisi B/KB/RB dan keterangan.
    Kendaraan dinas (Alat Angkutan / bernomor polisi) TIDAK masuk KIR: lihat Pemegang Barang → Kendaraan Dinas.
+   Laptop & PC ikut KIR (bawaan); centang "Sertakan laptop & PC" bisa dimatikan untuk cetak KIR tanpa laptop/PC.
    Lokasi, kondisi, dan keterangan bisa diubah langsung dari sini; beberapa barang sekaligus
    bisa dicentang lalu dipindahkan ke ruangan lain. */
 App.daftarModul({
@@ -43,6 +44,18 @@ App.daftarModul({
     const jumlahDari = (b) => (b._s.koleksi === "kib_e" ? Number(b.jumlah) || 1 : 1);
     const labelRuang = (r) => (r.kode ? r.kode + " · " : "") + r.nama;
 
+    // pilihan "Sertakan laptop & PC" (bawaan: ya — menurut Permendagri 47/2021 KIR memuat semua barang di ruangan).
+    // Bila tidak dicentang, laptop/notebook & PC (KIB B) disembunyikan dari KIR, ringkasan, cetak, PDF, dan Excel.
+    let sertakanLaptop = true;
+    try { sertakanLaptop = localStorage.getItem("beres_kir_laptop") !== "0"; } catch (e) {}
+    const adalahLaptopPC = (b) => b._s.koleksi === "kib_b" && !!App.adalahKomputerPegang && App.adalahKomputerPegang(b);
+    const tampak = () => (sertakanLaptop ? barang : barang.filter((b) => !adalahLaptopPC(b)));
+    const pitaLaptop = (arr) => {
+      if (sertakanLaptop) return "";
+      const n = arr.filter(adalahLaptopPC).length;
+      return n ? `<div class="pita tak-cetak">💻 ${App.rp(n)} laptop / PC <b>tidak disertakan</b> di sini. Centang <b>Sertakan laptop &amp; PC</b> di atas untuk menampilkannya lagi.</div>` : "";
+    };
+
     let pilih = "";
     try { pilih = sessionStorage.getItem("kir_ruangan") || ""; } catch (e) {}
     if (pilih && pilih !== BELUM && !ruangan.some((r) => r.id === pilih)) pilih = "";
@@ -71,7 +84,8 @@ App.daftarModul({
     // ---------- Ringkasan semua ruangan ----------
     function gambarRingkasan() {
       const kelompok = {};
-      barang.forEach((b) => { const id = ruangDari(b); (kelompok[id] = kelompok[id] || []).push(b); });
+      const daftar = tampak();
+      daftar.forEach((b) => { const id = ruangDari(b); (kelompok[id] = kelompok[id] || []).push(b); });
       const hitung = (arr) => {
         const h = { n: 0, B: 0, KB: 0, RB: 0, nilai: 0 };
         (arr || []).forEach((b) => { const j = jumlahDari(b); h.n += j; const k = KODE_KONDISI[b.kondisi]; if (k) h[k] += j; h.nilai += Number(b.harga) || 0; });
@@ -79,7 +93,7 @@ App.daftarModul({
       };
       const baris = ruangan.map((r) => Object.assign({ id: r.id, label: labelRuang(r), jenis: r.jenis || "", pj: r.pj || "" }, hitung(kelompok[r.id])));
       if (kelompok[BELUM]) baris.push(Object.assign({ id: BELUM, label: "⚠ Belum ditempatkan", jenis: "—", pj: "" }, hitung(kelompok[BELUM])));
-      const tot = hitung(barang);
+      const tot = hitung(daftar);
 
       let html = `<div class="tabel-bungkus"><table><thead><tr><th>No</th><th>Ruangan</th><th>Jenis</th><th>Penanggung jawab</th>
         <th class="angka">Jumlah barang</th><th class="angka">B</th><th class="angka">KB</th><th class="angka">RB</th><th class="angka">Nilai (Rp)</th><th class="aksi"></th></tr></thead><tbody>`;
@@ -93,6 +107,7 @@ App.daftarModul({
       html += "</tbody></table></div>";
       if (kelompok[BELUM]) html = `<div class="pita">Ada ${App.rp(hitung(kelompok[BELUM]).n)} barang di KIB B/E yang <b>belum ditempatkan</b> di ruangan mana pun. Buka baris merah, centang barangnya, lalu pilih ruangan tujuan dan klik <b>Pindahkan</b>.</div>` + html;
       if (nKendaraan) html = `<div class="pita">🚗 ${App.rp(nKendaraan)} kendaraan dinas di KIB B tidak dimasukkan ke KIR (kendaraan bukan barang ruangan). Lihat ${App.bolehLihat("pemegang") ? '<a href="#/pemegang">Pemegang Barang → Kendaraan Dinas</a>' : "menu Pemegang Barang → Kendaraan Dinas"}.</div>` + html;
+      html = pitaLaptop(barang) + html;
       el.querySelector(".wadah").innerHTML = `<div class="kartu"><h2>Ringkasan per ruangan</h2>${html}</div>`;
     }
 
@@ -105,7 +120,8 @@ App.daftarModul({
 
     function gambarKIR() {
       const r = pilih === BELUM ? { nama: "Belum ditempatkan", kode: "-", pj: "", pjNip: "" } : petaRuang()[pilih];
-      const isi = barang.filter((b) => ruangDari(b) === pilih)
+      const diRuang = barang.filter((b) => ruangDari(b) === pilih);
+      const isi = tampak().filter((b) => ruangDari(b) === pilih)
         .sort((a, b) => String(a.kode || "").localeCompare(String(b.kode || ""), "id", { numeric: true }) || String(a.register || "").localeCompare(String(b.register || ""), "id", { numeric: true }));
       const bisaUbah = SUMBER.some((s) => App.bolehTulis(s.modul));
       const adaAksi = bisaUbah || !!App.foto;   // kolom tombol (📷 foto / Ubah) — tidak ikut cetak & unduh
@@ -141,7 +157,7 @@ App.daftarModul({
       const ttd = (atas, jabatan, nama, nip) => `<div class="ttd-kol"><div>${atas}</div><div>${App.esc(jabatan)}</div><div class="ttd-ruang"></div>
         <div class="ttd-nama">${App.esc(nama || "(..................................)")}</div><div>${nip ? "NIP. " + App.esc(nip) : "NIP. .................................."}</div></div>`;
 
-      el.querySelector(".wadah").innerHTML = barPindah + `
+      el.querySelector(".wadah").innerHTML = pitaLaptop(diRuang) + barPindah + `
         <div class="kartu dokumen-kir">
           <div class="kir-judul">KARTU INVENTARIS RUANGAN (KIR)</div>
           <table class="kir-kop"><tbody>
@@ -264,6 +280,7 @@ App.daftarModul({
       <div class="baris-alat">
         <select class="pilih-ruang"></select>
         <label class="hanya-kir kecil">Tanggal TTD <input type="date" class="tgl-ttd" value="${tanggal}"></label>
+        <label class="kecil" title="Bila tidak dicentang, laptop/notebook dan PC tidak ikut tampil, dicetak, maupun diunduh"><input type="checkbox" class="sertakan-laptop"${sertakanLaptop ? " checked" : ""}> 💻 Sertakan laptop &amp; PC</label>
         <button class="tombol hanya-kir" data-cetak>🖨 Cetak KIR</button>
         <button class="tombol hanya-kir" data-pdf>⤓ PDF</button>
         <button class="tombol hanya-kir" data-excel>⤓ Excel</button>
@@ -275,7 +292,12 @@ App.daftarModul({
       try { sessionStorage.setItem("kir_ruangan", pilih); } catch (x) {}
       gambar();
     };
-    el.querySelector(".tgl-ttd").onchange = (e) => { tanggal = e.target.value || tanggal; gambar(); };
+    el.querySelector(".sertakan-laptop").onchange = (e) => {
+      sertakanLaptop = e.target.checked;
+      try { localStorage.setItem("beres_kir_laptop", sertakanLaptop ? "1" : "0"); } catch (x) {}
+      gambar();
+    };
+    el.querySelector(".tgl-ttd").onchange =(e) => { tanggal = e.target.value || tanggal; gambar(); };
     el.querySelector("[data-cetak]").onclick = () => window.print();
     // unduh langsung seperti cetakan
     const namaKir = () => "KIR " + ((pilih === BELUM ? { nama: "Belum ditempatkan" } : petaRuang()[pilih]) || {}).nama;
