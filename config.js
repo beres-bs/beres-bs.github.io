@@ -107,9 +107,9 @@ window.KONFIG = {
     "Operator Persediaan":       { lihat: ["Persediaan", "Anggaran"],    tulis: ["Persediaan"] },
     "Operator Aset (KIB & KIR)": { lihat: ["KIB", "KIR", "Pemegang Barang"], tulis: ["KIB", "KIR", "Pemegang Barang"] },
     "Operator SPJ & Barang":     { lihat: ["SPJ", "Anggaran", "Barang"], tulis: ["SPJ", "Barang"] },
-    // PPTK: hanya MELIHAT ("kir" = Kartu Inventaris Ruangan saja, tanpa Daftar Ruangan) & mencetak (tidak bisa mengubah). Data dibatasi bidangnya: centang Bidang di menu Pengguna.
+    // PPTK: hanya MELIHAT (KIR = Kartu Inventaris Ruangan + Daftar Ruangan, ruangan bidangnya saja) & mencetak (tidak bisa mengubah). Data dibatasi bidangnya: centang Bidang di menu Pengguna.
     // Stafnya bisa dibuatkan akun per sub-kegiatan (menu Pengguna → "Sub-kegiatan yang dikerjakan" & "PPTK atasan")
-    "PPTK":                      { lihat: ["SPJ", "Anggaran", "Persediaan", "kir", "Kepegawaian"], tulis: [] },
+    "PPTK":                      { lihat: ["SPJ", "Anggaran", "Persediaan", "KIR", "Kepegawaian"], tulis: [] },
     // Pimpinan: melihat & mencetak semua menu kerja (tidak termasuk menu Admin di "Lainnya"), tidak bisa mengubah
     "Pimpinan":                  { lihat: ["Kepegawaian", "SPJ", "Anggaran", "Barang"], tulis: [] },
     // Data Kepegawaian (Daftar Pegawai): hanya Admin & akun yang dicentang peran ini oleh Admin di menu Pengguna
