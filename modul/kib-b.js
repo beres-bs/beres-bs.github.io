@@ -22,12 +22,17 @@
     { key: "harga", label: "Harga (Rp)", tipe: "rupiah" },
     { key: "ket", label: "Keterangan", tipe: "catatan" },
   ];
+  const statusKir = (r) => (App.adalahKendaraan(r) ? "Tidak masuk KIR (kendaraan dinas)" : "Masuk KIR");
   App.daftarModul({
     id: "kib-b", judul: "KIB B · Peralatan & Mesin", ikon: "🖥️", koleksi: ["kib_b"], kolom: KOLOM,
     async tampil(el) {
       await App.kibCrud(el, {
-        judul: "KIB B — Peralatan dan Mesin", judulSatuan: "Peralatan / Mesin", koleksi: "kib_b", kolom: KOLOM, total: ["harga"],
-        keterangan: "Kartu Inventaris Barang B: kendaraan, alat kantor, komputer, mebel, alat elektronik, dll.",
+        judul: "KIB B — Peralatan dan Mesin", judulSatuan: "Peralatan / Mesin", koleksi: "kib_b", total: ["harga"],
+        // penanda hitungan: kendaraan dinas (kode 1.3.2.02 Alat Angkutan / bernomor polisi) tidak masuk KIR
+        kolom: KOLOM.concat([{ key: "_kir", label: "Status KIR", tipe: "teks", sembunyiDiTabel: true, hitung: statusKir }]),
+        saringLain: [{ key: "_kir", label: "status KIR", nilai: statusKir }],
+        keterangan: "Kartu Inventaris Barang B: kendaraan, alat kantor, komputer, mebel, alat elektronik, dll. " +
+          "Kendaraan dinas (kode 1.3.2.02 Alat Angkutan atau bernomor polisi) tidak masuk KIR — pilih saringan “status KIR” untuk melihatnya.",
         saring: { key: "kualifikasi", label: "kualifikasi", pilihan: ["Intra Accountable", "Ekstra Accountable", "Aset Lainnya"] },
         alatTambahan: (bilah) => {
           if (App.bolehLihat("impor")) bilah.innerHTML = '<a class="tombol" href="#/impor" style="text-decoration:none">⤒ Impor dari Excel BMD</a>';

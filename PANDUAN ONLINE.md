@@ -293,6 +293,23 @@ Pilihan ini diingat di perangkat yang sama. Data barang tidak berubah; ini hanya
   Centang tidak hilang saat tabel diurutkan.
 - Cetak, PDF, dan Excel hanya berisi barang yang tampil. Saringan yang dipakai ikut tertulis di kop.
 
+## KIR — barang apa saja yang tidak masuk KIR
+
+Di Ringkasan KIR ada kotak **🧮 Asal jumlah barang di KIR**. Klik kotak itu untuk melihat rinciannya:
+
+| | Contoh |
+|---|---|
+| Barang di KIB B | 387 |
+| − Kendaraan dinas (kode 1.3.2.02 Alat Angkutan atau bernomor polisi) | 26 |
+| + Barang di KIB E (dihitung menurut kolom jumlah) | 3 |
+| − Laptop & PC, hanya bila centang 💻 dimatikan | 0 |
+| **= Jumlah barang di KIR** | **364** |
+
+- Selain kendaraan dinas, semua barang KIB B masuk KIR. KIB A, C, D, dan F tidak masuk KIR karena bukan barang di dalam ruangan.
+- **Penanda di KIB B**: pilih saringan **status KIR** → *Tidak masuk KIR (kendaraan dinas)*. Kolom *Status KIR* juga ikut di unduhan Excel KIB B.
+- **Penanda di KIR → 📋 Semua barang**: saringan **Sumber** (KIB B / KIB E). Penghitungnya menampilkan jumlah baris dan jumlah barang,
+  karena satu baris KIB E bisa berisi beberapa barang.
+
 ## KIR — format cetak F4
 
 - Keadaan barang ditulis dalam **satu kolom Kondisi**: Baik, Kurang Baik, atau Rusak Berat, sama seperti di KIB.

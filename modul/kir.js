@@ -29,16 +29,17 @@ App.daftarModul({
     const BELUM = "_belum", SEMUA = "_semua";
     const URUT_KONDISI = ["Baik", "Kurang Baik", "Rusak Berat"];
 
-    let ruangan = [], barang = [], pejabat = [], nKendaraan = 0;
+    let ruangan = [], barang = [], pejabat = [], nKendaraan = 0, kendaraan = [], nBaris = {};
     async function muat() {
       ruangan = (await App.db.semua("ruangan")).sort(App.urutRuangan || (() => 0));
       barang = [];
-      nKendaraan = 0;
+      nKendaraan = 0; kendaraan = []; nBaris = {};
       for (const s of SUMBER) {
         let rows = [];
         try { rows = await App.db.semua(s.koleksi); } catch (e) { console.warn(e); }
+        nBaris[s.koleksi] = rows.length;
         rows.forEach((r) => {
-          if (s.koleksi === "kib_b" && App.adalahKendaraan(r)) { nKendaraan++; return; }   // kendaraan dinas bukan isi ruangan
+          if (s.koleksi === "kib_b" && App.adalahKendaraan(r)) { nKendaraan++; kendaraan.push(r); return; }   // kendaraan dinas bukan isi ruangan
           barang.push(Object.assign({}, r, { _s: s }));
         });
       }
@@ -72,7 +73,7 @@ App.daftarModul({
     let urut = { k: "kode", arah: 1 };
     try { urut = Object.assign(urut, JSON.parse(sessionStorage.getItem("kir_urut") || "{}")); } catch (e) {}
     // saringan tampilan "Semua barang"
-    const saring = { cari: "", kondisi: "", ruang: "" };
+    const saring = { cari: "", kondisi: "", ruang: "", sumber: "" };
     // tanggal hari ini menurut jam laptop/HP (bukan UTC, supaya pagi hari tidak mundur sehari)
     const kini = new Date();
     let tanggal = kini.getFullYear() + "-" + String(kini.getMonth() + 1).padStart(2, "0") + "-" + String(kini.getDate()).padStart(2, "0");
@@ -134,6 +135,29 @@ App.daftarModul({
       hitungPilih();
     }
 
+    // ---------- Asal jumlah KIR: KIB B − kendaraan dinas + KIB E (− laptop/PC bila disembunyikan) ----------
+    function asalJumlah(totKir) {
+      const nB = nBaris.kib_b || 0, nE = nBaris.kib_e || 0;
+      const brgE = barang.filter((b) => b._s.koleksi === "kib_e"), jmlE = brgE.reduce((s, b) => s + jumlahDari(b), 0);
+      const sembunyi = sertakanLaptop ? 0 : barang.filter(adalahLaptopPC).length;
+      const perJenis = {}; kendaraan.forEach((b) => { const k = b.nama || "Kendaraan"; perJenis[k] = (perJenis[k] || 0) + 1; });
+      const rincianK = Object.entries(perJenis).sort((a, b) => b[1] - a[1]).map(([k, n]) => App.esc(k) + " " + App.rp(n)).join(", ");
+      const lihatK = App.bolehLihat("pemegang") ? '<a href="#/pemegang">Pemegang Barang → Kendaraan Dinas</a>' : "menu Pemegang Barang → Kendaraan Dinas";
+      const baris = (a, b, c, kelas) => `<tr${kelas ? ` class="${kelas}"` : ""}><td>${a}</td><td class="angka">${b}</td><td class="kecil">${c}</td></tr>`;
+      return `<details class="kartu tak-cetak asal-jumlah"><summary><b>🧮 Asal jumlah barang di KIR: ${App.rp(totKir)}</b>
+          <span class="kecil">— KIB B ${App.rp(nB)} − kendaraan ${App.rp(nKendaraan)}${nE ? " + KIB E " + App.rp(jmlE) : ""}${sembunyi ? " − laptop/PC " + App.rp(sembunyi) : ""} (klik untuk rincian)</span></summary>
+        <table style="width:auto;margin-top:8px"><tbody>
+          ${baris("Barang di KIB B (Peralatan &amp; Mesin)", App.rp(nB), "semua baris KIB B")}
+          ${baris("− Kendaraan dinas", App.rp(nKendaraan), (rincianK || "tidak ada") + ". Kode 1.3.2.02 Alat Angkutan atau bernomor polisi — bukan barang ruangan, dikelola di " + lihatK + ".")}
+          ${baris("+ Barang di KIB E (Aset Tetap Lainnya)", App.rp(jmlE), nE ? App.rp(nE) + " baris" + (jmlE !== nE ? " (KIB E dihitung menurut kolom jumlah)" : "") + " — buku, barang bercorak seni, dll." : "belum ada data KIB E")}
+          ${sembunyi ? baris("− Laptop &amp; PC disembunyikan", App.rp(sembunyi), "centang 💻 Sertakan laptop &amp; PC tidak aktif") : ""}
+          ${baris("= Jumlah barang di KIR", App.rp(totKir), "semua ruangan + belum ditempatkan", "total")}
+        </tbody></table>
+        <p class="kecil" style="margin:6px 0 0">KIB A (tanah), C (gedung), D (jalan/jaringan), dan F (konstruksi) memang tidak masuk KIR karena bukan barang di dalam ruangan.
+          Di menu KIB B, saringan <b>status KIR</b> menampilkan barang yang tidak masuk KIR. Di <b>📋 Semua barang</b>, saringan <b>Sumber</b> memisahkan KIB B dan KIB E.</p>
+      </details>`;
+    }
+
     // ---------- Ringkasan semua ruangan ----------
     function gambarRingkasan() {
       const kelompok = {};
@@ -159,8 +183,7 @@ App.daftarModul({
       if (baris.length) html += `<tr class="total"><td></td><td colspan="3">JUMLAH</td><td class="angka">${App.rp(tot.n)}</td><td class="angka">${App.rp(tot.B)}</td><td class="angka">${App.rp(tot.KB)}</td><td class="angka">${App.rp(tot.RB)}</td><td class="angka">${App.rp(tot.nilai)}</td><td class="aksi"></td></tr>`;
       html += "</tbody></table></div>";
       if (kelompok[BELUM]) html = `<div class="pita">Ada ${App.rp(hitung(kelompok[BELUM]).n)} barang di KIB B/E yang <b>belum ditempatkan</b> di ruangan mana pun. Buka baris merah, centang barangnya, lalu pilih ruangan tujuan dan klik <b>Pindahkan</b>.</div>` + html;
-      if (nKendaraan) html = `<div class="pita">🚗 ${App.rp(nKendaraan)} kendaraan dinas di KIB B tidak dimasukkan ke KIR (kendaraan bukan barang ruangan). Lihat ${App.bolehLihat("pemegang") ? '<a href="#/pemegang">Pemegang Barang → Kendaraan Dinas</a>' : "menu Pemegang Barang → Kendaraan Dinas"}.</div>` + html;
-      html = pitaLaptop(barang) + html;
+      html = asalJumlah(tot.n) + pitaLaptop(barang) + html;
       el.querySelector(".wadah").innerHTML = `<div class="kartu"><div class="baris-alat" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Ringkasan per ruangan</h2>
         <button class="tombol" data-buka="${SEMUA}" title="Semua barang dalam satu tabel: cari, saring, urutkan, centang & pindahkan">📋 Lihat semua barang</button></div>${html}</div>`;
     }
@@ -248,8 +271,8 @@ App.daftarModul({
         const x = barisKIR(b), rid = ruangDari(b), nr = namaRuangDari(b);
         const boleh = App.bolehTulis(b._s.modul);
         const kunci = App.esc(b._s.koleksi + "|" + b.id);
-        const cari = [x.nama, x.merk, x.seri, x.kode, x.register, x.tahun, nr || "belum ditempatkan", x.ket, x.kondisi].join(" ").toLowerCase();
-        tb += `<tr data-cari="${App.esc(cari)}" data-kondisi="${App.esc(x.kondisi)}" data-ruang="${App.esc(rid)}" data-j="${x.jumlah}" data-h="${x.harga}"${rid === BELUM ? ' class="minus"' : ""}>
+        const cari = [x.nama, x.merk, x.seri, x.kode, x.register, x.tahun, nr || "belum ditempatkan", x.ket, x.kondisi, b._s.jenis].join(" ").toLowerCase();
+        tb += `<tr data-cari="${App.esc(cari)}" data-kondisi="${App.esc(x.kondisi)}" data-ruang="${App.esc(rid)}" data-sumber="${b._s.koleksi}" data-j="${x.jumlah}" data-h="${x.harga}"${rid === BELUM ? ' class="minus"' : ""}>
           ${bisaUbah ? `<td class="aksi tengah">${boleh ? `<input type="checkbox" class="pilih-barang" value="${kunci}" aria-label="Pilih ${App.esc(x.nama)}">` : ""}</td>` : ""}<td class="no">${i + 1}</td>
           <td>${nr ? App.esc(nr) : "Belum ditempatkan"}</td><td>${App.esc(x.nama)}</td><td>${App.esc(x.merk)}</td><td>${App.esc(x.seri)}</td><td class="tengah">${App.esc(x.tahun)}</td>
           <td class="nowrap">${App.esc(x.kode)}</td><td class="tengah">${App.esc(x.register)}</td><td class="angka">${App.rp(x.jumlah)}</td><td class="angka">${App.rp(x.harga)}</td>
@@ -263,6 +286,7 @@ App.daftarModul({
           <div class="baris-alat" style="margin:0">
             <input type="search" class="cari-semua" placeholder="🔍 Cari nama, merk, kode, register, ruangan, keterangan…" value="${App.esc(saring.cari)}" style="min-width:300px;flex:1">
             <label class="kecil">Kondisi <select class="saring-kondisi"><option value="">Semua</option>${opsiKondisi}</select></label>
+            <label class="kecil">Sumber <select class="saring-sumber"><option value="">KIB B + E</option><option value="kib_b"${saring.sumber === "kib_b" ? " selected" : ""}>KIB B</option><option value="kib_e"${saring.sumber === "kib_e" ? " selected" : ""}>KIB E</option></select></label>
             <label class="kecil">Ruangan <select class="saring-ruang"><option value="">Semua ruangan</option>${opsiRuang}</select></label>
             <span class="kecil n-tampil"></span>
           </div>
@@ -290,7 +314,7 @@ App.daftarModul({
       [...t.tBodies[0].rows].forEach((r) => {
         if (!r.dataset.cari) return;
         semua++;
-        const ok = kata.every((k) => r.dataset.cari.includes(k)) && (!saring.kondisi || r.dataset.kondisi === saring.kondisi) && (!saring.ruang || r.dataset.ruang === saring.ruang);
+        const ok = kata.every((k) => r.dataset.cari.includes(k)) && (!saring.kondisi || r.dataset.kondisi === saring.kondisi) && (!saring.ruang || r.dataset.ruang === saring.ruang) && (!saring.sumber || r.dataset.sumber === saring.sumber);
         r.style.display = ok ? "" : "none";
         if (!ok) { const c = r.querySelector(".pilih-barang"); if (c) c.checked = false; return; }
         n++; j += Number(r.dataset.j) || 0; h += Number(r.dataset.h) || 0;
@@ -298,10 +322,10 @@ App.daftarModul({
       });
       const tj = t.querySelector(".tot-j"), th = t.querySelector(".tot-h");
       if (tj) { tj.textContent = App.rp(j); th.textContent = App.rp(h); }
-      const s = w.querySelector(".n-tampil"); if (s) s.textContent = n === semua ? `${App.rp(n)} barang` : `${App.rp(n)} dari ${App.rp(semua)} barang`;
+      const s = w.querySelector(".n-tampil"); if (s) s.textContent = (n === semua ? `${App.rp(n)} baris` : `${App.rp(n)} dari ${App.rp(semua)} baris`) + ` · ${App.rp(j)} barang`;
       // keterangan saringan ikut di kop cetakan
       const kb = w.querySelector(".kir-kop tbody"); let rs = kb.querySelector(".kop-saring");
-      const ket = [saring.ruang ? "Ruangan " + (saring.ruang === BELUM ? "Belum ditempatkan" : labelRuang(petaRuang()[saring.ruang] || { nama: "" })) : "", saring.kondisi ? "Kondisi " + saring.kondisi : "", saring.cari ? "Kata cari “" + saring.cari + "”" : ""].filter(Boolean).join("; ");
+      const ket = [saring.ruang ? "Ruangan " + (saring.ruang === BELUM ? "Belum ditempatkan" : labelRuang(petaRuang()[saring.ruang] || { nama: "" })) : "", saring.kondisi ? "Kondisi " + saring.kondisi : "", saring.sumber ? (saring.sumber === "kib_b" ? "KIB B" : "KIB E") : "", saring.cari ? "Kata cari “" + saring.cari + "”" : ""].filter(Boolean).join("; ");
       if (ket) { if (!rs) { rs = document.createElement("tr"); rs.className = "kop-saring"; kb.appendChild(rs); } rs.innerHTML = `<td>SARINGAN</td><td>: ${App.esc(ket)}</td><td></td><td></td>`; }
       else if (rs) rs.remove();
       hitungPilih();
@@ -449,6 +473,7 @@ App.daftarModul({
       if (e.target.matches(".pilih-semua, .pilih-barang, .tujuan-pindah")) hitungPilih();
       if (e.target.classList.contains("saring-kondisi")) { saring.kondisi = e.target.value; terapkanSaring(); }
       if (e.target.classList.contains("saring-ruang")) { saring.ruang = e.target.value; terapkanSaring(); }
+      if (e.target.classList.contains("saring-sumber")) { saring.sumber = e.target.value; terapkanSaring(); }
     };
     el.querySelector(".wadah").oninput = (e) => {
       if (e.target.classList.contains("cari-semua")) { saring.cari = e.target.value.trim(); terapkanSaring(); }
