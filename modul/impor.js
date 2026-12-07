@@ -1747,19 +1747,24 @@
         }
       }
 
-      // Perbaikan yang dibuat di aplikasi (isi berbeda dari "KIB Awal" upload sebelumnya, mis. lewat Pemegang Barang → Ubah data)
-      // dipertahankan selama isian itu di BMD belum berubah; isian kosong di file (mis. nomor seri) tidak menghapus isian aplikasi.
-      // Bila BMD sudah mengubah isian tersebut, isi BMD yang dipakai.
-      const KUNCI_BMD = new Set(["id", "ruang", "ruangan", "ruangBmd", "kualifikasi", "kode", "register", "harga"]);
-      const pakaiIsianAplikasi = (key, fileV, lama) => {
-        if (!lama || KUNCI_BMD.has(key)) return false;
+      // Isian yang DITANYAKAN sebelum impor (pengguna memilih: pakai isi aplikasi atau isi file BMD):
+      //  "kosong"    : file BMD kosong, di aplikasi terisi (mis. nomor seri)                        → bawaan: aplikasi
+      //  "perbaikan" : diperbaiki di aplikasi (≠ KIB Awal upload sebelumnya), di BMD tidak berubah  → bawaan: aplikasi
+      //  "keduanya"  : diperbaiki di aplikasi DAN di BMD juga berubah, isinya berbeda               → bawaan: BMD
+      // Kode, register, harga, kualifikasi, ruang tetap mengikuti BMD. Keterangan & pemakai kosong di file tidak ditanyakan (tetap).
+      const KUNCI_BMD = new Set(["id", "ruang", "ruangan", "ruangBmd", "kualifikasi", "kode", "register", "harga", "ket", "pemakai"]);
+      const sNilai = (v) => String(v == null ? "" : v).replace(/\s+/g, "").toLowerCase();
+      const jenisBeda = (key, fileV, lama) => {
+        if (!lama || KUNCI_BMD.has(key) || fileV === undefined) return null;
         const app = lama[key];
-        if (app == null || app === "") return false;
-        if (fileV == null || fileV === "") return true;
-        if (!lama._asli) return false;
-        const s = (v) => String(v == null ? "" : v).replace(/\s+/g, "").toLowerCase();
-        return s(app) !== s(lama._asli[key]) && s(fileV) === s(lama._asli[key]);
+        if (app == null || app === "" || sNilai(app) === sNilai(fileV)) return null;
+        if (fileV == null || fileV === "") return "kosong";
+        if (!lama._asli) return null;
+        const asli = lama._asli[key];
+        if (sNilai(app) === sNilai(asli)) return null;          // tidak diubah di aplikasi → perubahan BMD biasa
+        return sNilai(fileV) === sNilai(asli) ? "perbaikan" : "keduanya";
       };
+      const BAWAAN_PILIH = { kosong: "app", perbaikan: "app", keduanya: "bmd" };
 
       async function periksa() {
         const wadah = el.querySelector(".hasil-periksa");
@@ -1898,13 +1903,15 @@
         };
         semua.forEach((x) => {
           const pk = perKoleksi[x._koleksi], lama = pk.lama[x._id] || x._pindahDari;
+          x._pilih = [];
           if (!lama) { x._banding = "Baru"; x._ubah = []; return; }
           const ubah = [];
           pk.def.kolom.forEach(([key]) => {
             if (key === "ruang") { if (lama.ruangBmd !== undefined && !samaNilai(x.ruang, lama.ruangBmd)) ubah.push({ key, lama: lama.ruangBmd, baru: x.ruang }); return; }
             if (x[key] === undefined) return;
             if ((key === "ket" || key === "pemakai") && (x[key] == null || x[key] === "")) return;   // isian kosong di file tidak menghapus isian aplikasi
-            if (pakaiIsianAplikasi(key, x[key], lama)) return;   // perbaikan di aplikasi dipertahankan
+            const j = jenisBeda(key, x[key], lama);
+            if (j) { x._pilih.push({ key, jenis: j, app: lama[key], file: x[key], label: labelKol(pk.def.modul, key) }); ubah.push({ key, lama: lama[key], baru: x[key], tanya: true }); return; }
             if (!samaNilai(x[key], lama[key])) ubah.push({ key, lama: lama[key], baru: x[key] });
           });
           if (x._huruf === "B" && lama.kualifikasi && !samaNilai(x.kualifikasi, lama.kualifikasi)) ubah.push({ key: "kualifikasi", lama: lama.kualifikasi, baru: x.kualifikasi });
@@ -1914,7 +1921,28 @@
         const dihapusList = Object.values(perKoleksi).flatMap((pk) => pk.hapus.map((r) => Object.assign({}, r, { _huruf: pk.huruf, _banding: "Dihapus", _ubah: [], ruang: r.ruangBmd || "" })));
         const daftarBanding = semua.concat(dihapusList);
         const nB = (s) => daftarBanding.filter((x) => x._banding === s).length;
-        const teksUbah = (x) => x._ubah.map((u) => u.label + ": " + teksNilai(u.key, u.lama) + " → " + teksNilai(u.key, u.baru)).join("; ");
+        const teksUbah = (x) => x._ubah.map((u) => u.label + ": " + teksNilai(u.key, u.lama) + " → " + teksNilai(u.key, u.baru) + (u.tanya ? " (dipilih sebelum impor)" : "")).join("; ");
+        // isian yang ditanyakan: aplikasi vs file BMD
+        const daftarTanya = semua.flatMap((x) => (x._pilih || []).map((p) => Object.assign({ x }, p)));
+        const KET_JENIS = { kosong: "kosong di file BMD", perbaikan: "diperbaiki di aplikasi, BMD tidak berubah", keduanya: "diperbaiki di aplikasi dan BMD juga berubah" };
+        const kartuTanya = !daftarTanya.length ? "" : `
+          <div class="kartu kartu-tanya"><h2>❓ Isian yang berbeda antara aplikasi dan file BMD (${App.rp(daftarTanya.length)})</h2>
+            <p class="kecil">Isian di bawah ini pernah diisi / diperbaiki di aplikasi (mis. lewat KIB B atau Pemegang Barang → ✏️ Ubah data) dan berbeda dengan file BMD.
+              Pilih yang dipakai untuk setiap isian. Kode barang, register, harga, dan kualifikasi selalu mengikuti BMD.</p>
+            <div class="baris-alat">
+              <button type="button" class="tombol" data-tanya-semua="app">Semua pakai isi aplikasi</button>
+              <button type="button" class="tombol" data-tanya-semua="bmd">Semua pakai isi BMD</button>
+              <button type="button" class="tombol" data-tanya-semua="awal">Kembalikan pilihan bawaan</button>
+              <span class="kecil">Bawaan: isi aplikasi, kecuali bila BMD juga mengubah isian itu (bawaan isi BMD).</span>
+            </div>
+            <div class="tabel-bungkus" style="max-height:360px;overflow:auto"><table><thead><tr><th>No</th><th>Kode barang · Reg.</th><th>Nama barang</th><th>Isian</th><th>Isi di aplikasi</th><th>Isi file BMD</th><th>Dipakai</th></tr></thead><tbody>
+              ${daftarTanya.map((t, i) => `<tr><td>${i + 1}</td><td style="white-space:nowrap">${App.esc(t.x.kode || "")}<br><span class="kecil">Reg. ${App.esc(t.x.register || "")}</span></td><td>${App.esc(t.x.nama || "")}</td>
+                <td><b>${App.esc(t.label)}</b><br><span class="kecil">${KET_JENIS[t.jenis]}</span></td>
+                <td style="color:var(--utama)">${App.esc(teksNilai(t.key, t.app))}</td><td style="color:var(--bahaya)">${App.esc(teksNilai(t.key, t.file))}</td>
+                <td><select class="pilih-isian" data-id="${App.esc(t.x._id)}" data-key="${App.esc(t.key)}" data-awal="${BAWAAN_PILIH[t.jenis]}">
+                  <option value="app"${BAWAAN_PILIH[t.jenis] === "app" ? " selected" : ""}>Isi aplikasi</option><option value="bmd"${BAWAAN_PILIH[t.jenis] === "bmd" ? " selected" : ""}>Isi BMD</option></select></td></tr>`).join("")}
+            </tbody></table></div>
+          </div>`;
 
         const bisa = (modul) => App.bolehTulis(modul);
         const tabelLembar = hasilBaca.lembar.map((l) => {
@@ -1963,9 +1991,11 @@
               ${ttd.map((t) => `<tr><td>Penandatangan</td><td><b>${App.esc(t.nama)}</b> · NIP ${App.esc(t.nip)}<br><span class="kecil">${App.esc(t.jabatan)}</span></td><td>${t.sudahAda ? "✅ sudah ada" : "➕ akan ditambahkan sebagai <b>" + App.esc(t.peran) + "</b>"}</td></tr>`).join("")}
             </tbody></table></div>
           </div>
+          ${kartuTanya}
           <div class="kartu"><h2>3. Impor</h2>
+            ${daftarTanya.length ? `<p class="kecil">❓ ${App.rp(daftarTanya.length)} isian yang berbeda antara aplikasi dan BMD mengikuti pilihan Anda di atas.</p>` : ""}
             <label class="centang" style="max-width:640px"><input type="checkbox" class="pertahankan" checked><span><b>Pertahankan ruangan, kondisi, dan keterangan yang sudah diubah di aplikasi</b>
-              <span class="kecil">Berlaku untuk barang yang sudah pernah diimpor lalu diubah lewat KIB/KIR. Barang lain mengikuti isi file.</span></span></label>
+              <span class="kecil">Berlaku untuk barang yang sudah pernah diimpor lalu diubah lewat KIB/KIR. Isian yang ditanyakan di bagian ❓ tetap mengikuti pilihan Anda di sana.</span></span></label>
             ${rencana.totalHapus ? `<label class="centang" style="max-width:640px;margin-top:8px"><input type="checkbox" class="hapus-hilang" checked><span><b>Hapus ${App.rp(rencana.totalHapus)} barang yang tidak ada lagi di file</b>
               <span class="kecil">Hilangkan centang bila file ini belum lengkap atau Anda ragu — barang itu tetap disimpan dan bisa dicek dulu.</span></span></label>` : ""}
             ${dobelManual.length ? `<label class="centang" style="max-width:640px;margin-top:8px"><input type="checkbox" class="hapus-dobel" checked><span><b>Gabungkan ${App.rp(dobelManual.length)} barang input manual yang dobel</b>
@@ -1988,6 +2018,9 @@
           </div>`;
         const tb = wadah.querySelector("[data-impor]");
         if (tb) tb.onclick = () => impor(tb);
+        wadah.querySelectorAll("[data-tanya-semua]").forEach((t) => (t.onclick = () => {
+          wadah.querySelectorAll(".pilih-isian").forEach((s) => (s.value = t.dataset.tanyaSemua === "awal" ? s.dataset.awal : t.dataset.tanyaSemua));
+        }));
 
         const IKON_B = { Baru: "🆕", Berubah: "✏️", Sama: "＝", Dihapus: "🗑" };
         const stB = { status: "", cari: "" };
@@ -2001,7 +2034,7 @@
           wadah.querySelector(".isi-banding").innerHTML = rows.length ? rows.map((b, i) => `<tr class="${b._banding === "Dihapus" ? "dibuang" : ""}"><td>${i + 1}</td><td style="white-space:nowrap">${IKON_B[b._banding]} ${b._banding}</td>
             <td>${b._huruf}</td><td>${App.esc(b.kualifikasi || "")}</td><td>${App.esc(b.kode)}</td><td>${App.esc(b.register)}</td><td>${App.esc(b.nama)}</td>
             <td>${App.esc(b.tahun)}</td><td>${App.esc(b.ruang || "")}</td><td>${App.esc(b.kondisi)}</td><td class="angka">${App.rp(b.harga)}</td>
-            <td class="kecil">${b._ubah.map((u) => `<div><b>${App.esc(u.label)}</b>: <span style="color:var(--bahaya)">${App.esc(teksNilai(u.key, u.lama))}</span> → <span style="color:var(--utama)">${App.esc(teksNilai(u.key, u.baru))}</span></div>`).join("")}</td></tr>`).join("")
+            <td class="kecil">${b._ubah.map((u) => `<div>${u.tanya ? "❓ " : ""}<b>${App.esc(u.label)}</b>: <span style="color:var(--bahaya)">${App.esc(teksNilai(u.key, u.lama))}</span> → <span style="color:var(--utama)">${App.esc(teksNilai(u.key, u.baru))}</span>${u.tanya ? ' <span class="kecil">(pilih di bagian ❓)</span>' : ""}</div>`).join("")}</td></tr>`).join("")
             : '<tr><td colspan="12" class="kosong">Tidak ada baris.</td></tr>';
         };
         wadah.querySelectorAll("[data-banding]").forEach((t) => (t.onclick = () => {
@@ -2047,7 +2080,8 @@
           const p = App.pengguna || {};
           const oleh = (p.nama || "") + (p.nip ? " (" + p.nip + ")" : "");
           const kini = new Date().toISOString();
-          let dipertahankan = 0;
+          let dipertahankan = 0, nPakaiApp = 0, nPakaiBmd = 0;
+          const pilihanIsian = new Map([...el.querySelectorAll(".pilih-isian")].map((s) => [s.dataset.id + "|" + s.dataset.key, s.value]));
           // gabungkan barang input manual yang dobel (bila dicentang): data Pemegang Barang ikut dipindah ke barang dari file
           const hapusDobel = !!(el.querySelector(".hapus-dobel") || {}).checked && rencana.dobelManual.length > 0;
           const hapusHilang = !el.querySelector(".hapus-hilang") || el.querySelector(".hapus-hilang").checked;
@@ -2079,7 +2113,6 @@
               // Keterangan hanya ada di PDF KIB (Excel BMD tidak memuatnya): jangan hilang dari KIB Awal saat Excel diunggah sesudahnya
               if (lama && lama._asli) ["ket", "pemakai"].forEach((k) => { if (!asli[k] && lama._asli[k]) asli[k] = lama._asli[k]; });
               d._asli = asli;
-              if (lama) Object.keys(d).forEach((k) => { if (pakaiIsianAplikasi(k, d[k], lama)) d[k] = lama[k]; });
               Object.assign(d, {
                 _sumber: "BMD: " + hasilBaca.namaFile + " · " + b._sheet + " baris " + b._baris,
                 _impor: kini, _oleh: oleh, _waktu: kini,
@@ -2102,6 +2135,15 @@
                   ["ruangan", "kondisi", "ket"].forEach((k) => { if (lama[k] != null) d[k] = lama[k]; });
                   dipertahankan++;
                 }
+                // ❓ isian yang berbeda antara aplikasi dan BMD: ikuti pilihan pengguna di bagian ❓
+                rc.def.kolom.forEach(([k]) => {
+                  if (k === "ruang") return;
+                  const j = jenisBeda(k, b[k], lama);
+                  if (!j) return;
+                  const v = pilihanIsian.get(b._id + "|" + k) || BAWAAN_PILIH[j];
+                  d[k] = v === "app" ? lama[k] : b[k];
+                  if (v === "app") nPakaiApp++; else nPakaiBmd++;
+                });
               }
               return d;
             });
@@ -2148,6 +2190,7 @@
             .concat(baruRuang.length ? [`<li><b>${baruRuang.length} ruangan baru</b> → ${tautan("ruangan", "Daftar Ruangan")} (ganti namanya, mis. 013 → Gudang) · lihat ${tautan("kir", "KIR")}</li>`] : [])
             .concat(baruTtd.length ? [`<li><b>${baruTtd.length} penandatangan</b> → ${tautan("spj-penandatangan", "Penandatangan")} (${baruTtd.map((t) => App.esc(t.nama)).join(", ")})</li>`] : [])
             .concat(dipertahankan ? [`<li>${dipertahankan} barang mempertahankan perubahan yang dibuat di aplikasi</li>`] : [])
+            .concat(nPakaiApp + nPakaiBmd ? [`<li>❓ Isian yang berbeda aplikasi–BMD: ${nPakaiApp} memakai isi aplikasi, ${nPakaiBmd} memakai isi BMD</li>`] : [])
             .concat(digabung ? [`<li>${digabung} barang input manual yang dobel digabung ke barang dari file${pemegangPindah ? ` (${pemegangPindah} data Pemegang Barang ikut dipindah)` : ""}</li>`] : [])
             .concat(fotoPindah ? [`<li>📷 ${fotoPindah} foto ikut dipindah ke barang yang berganti penanda</li>`] : []);
           el.querySelector(".hasil-periksa").insertAdjacentHTML("afterbegin",

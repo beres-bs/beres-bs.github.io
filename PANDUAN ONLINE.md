@@ -151,7 +151,11 @@ Pengaturan tambahan di Firebase Console (disarankan):
       (Kode Barang dan Noreg tidak bisa diubah karena dipakai untuk mencocokkan dengan BMD);
     - pemegang: pilih dari Daftar Pegawai (nama, NIP, dan jabatan langsung terisi), merk menurut SK, nomor/tanggal BAST, kelengkapan, keterangan;
     - NIP dan jabatan pegawai terdaftar yang diperbaiki **ikut disimpan di Daftar Pegawai**.
-    Data yang diperbaiki di aplikasi sebaiknya juga dibetulkan di aplikasi BMD, supaya tidak berbeda saat KIB diunggah ulang.
+    Data yang diperbaiki di aplikasi sebaiknya juga dibetulkan di aplikasi BMD.
+  - Saat KIB diunggah ulang, isian yang **berbeda antara aplikasi dan file BMD ditanyakan dulu** di bagian **❓** (sebelum tombol Impor).
+    Untuk setiap isian pilih **Isi aplikasi** atau **Isi BMD**, atau pakai tombol *Semua pakai isi aplikasi* / *Semua pakai isi BMD*.
+    Pilihan bawaannya isi aplikasi, kecuali bila BMD juga mengubah isian itu (bawaannya isi BMD). Kode barang, register, harga,
+    dan kualifikasi selalu mengikuti BMD.
   - **Keterangan per pemegang**: klik **✏️ Ubah data** pada baris barang (tab Laptop & PC atau Kendaraan), atau isi kolom
     KETERANGAN di Format Excel isian. Kotak **📝 Catatan / keterangan** di bawah daftar adalah catatan umum untuk seluruh lembar.
 - Tab **📄 BAST**: pilih *Laptop / Kendaraan / Semua*, lalu cetak *BAST perorangan*, *BAST kolektif* (berita acara +
