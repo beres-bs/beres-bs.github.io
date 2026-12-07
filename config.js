@@ -42,7 +42,10 @@ window.KONFIG = {
         "spj-kontrak",
         "spj-penyedia",
         "spj-penandatangan",
-        "spj-pegawai",         // Daftar Pegawai (nama, NIP, pangkat/golongan, jabatan, bidang) — untuk SPT / SPPD
+    ]},
+
+    { judul: "Kepegawaian", ikon: "🧑‍💼", modul: [
+        "spj-pegawai",         // Daftar Pegawai (nama, NIP, pangkat/golongan, jabatan, bidang) — untuk SPT / SPPD, Pemegang Barang, absen
     ]},
 
     { judul: "Anggaran", ikon: "💰", modul: [
@@ -99,15 +102,16 @@ window.KONFIG = {
   peran: {
     "Admin":                     { lihat: "semua",                       tulis: "semua" },
     // Anggaran (Sub-Kegiatan & Pagu DPA, Kontrak e-Katalog): hanya Admin yang boleh mengubah, peran lain hanya melihat
-    "Operator SPJ":              { lihat: ["SPJ", "Anggaran"],           tulis: ["SPJ"] },
+    // "Kepegawaian" (Daftar Pegawai) dulu bagian dari SPJ → haknya disamakan dengan SPJ
+    "Operator SPJ":              { lihat: ["SPJ", "Kepegawaian", "Anggaran"], tulis: ["SPJ", "Kepegawaian"] },
     "Operator Barang":           { lihat: ["Barang", "Anggaran"],        tulis: ["Barang"] },
     "Operator Persediaan":       { lihat: ["Persediaan", "Anggaran"],    tulis: ["Persediaan"] },
     "Operator Aset (KIB & KIR)": { lihat: ["KIB", "KIR", "Pemegang Barang"], tulis: ["KIB", "KIR", "Pemegang Barang"] },
-    "Operator SPJ & Barang":     { lihat: ["SPJ", "Anggaran", "Barang"], tulis: ["SPJ", "Barang"] },
+    "Operator SPJ & Barang":     { lihat: ["SPJ", "Kepegawaian", "Anggaran", "Barang"], tulis: ["SPJ", "Kepegawaian", "Barang"] },
     // PPTK: sama seperti operator Persediaan, biasanya per bidang; stafnya bisa dibuatkan akun per sub-kegiatan
     // (menu Pengguna → isian "Sub-kegiatan yang dikerjakan" & "PPTK atasan")
-    "PPTK":                      { lihat: ["SPJ", "Anggaran", "Persediaan"], tulis: ["Persediaan"] },
-    "Pimpinan":                  { lihat: ["SPJ", "Anggaran", "Barang"], tulis: [] },
+    "PPTK":                      { lihat: ["SPJ", "Kepegawaian", "Anggaran", "Persediaan"], tulis: ["Persediaan"] },
+    "Pimpinan":                  { lihat: ["SPJ", "Kepegawaian", "Anggaran", "Barang"], tulis: [] },
     // Penyedia (pihak luar): hanya melihat kontrak & data perusahaannya SENDIRI (dipilih Admin di menu Pengguna)
     "Penyedia":                  { lihat: ["spj-kontrak", "spj-penyedia"], tulis: [] },
   },
