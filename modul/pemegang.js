@@ -1264,7 +1264,7 @@ App.daftarModul({
           no: col(/^no\.?$/), jenis: col(/jenis|nama barang/), reg: col(/register|^noreg|^no\.?\s*reg/), merk: col(/merk/), seri: col(/seri/), tahun: col(/tahun/), asal: col(/asal/),
           rangka: col(/rangka/), mesin: col(/mesin/), nopol: col(/no\.?\s*pol/), bpkb: col(/^no\.?\s*bpkb/), keberadaan: col(/keberadaan/), pajak: col(/pajak/),
           harga: col(/harga/), kondisi: col(/kondisi/), nama: col(/pemegang|pengguna/), jabatan: col(/jabatan/), ket: col(/keterangan/),
-          kode: col(/^kode/), nip: col(/^nip/), merkSk: col(/merk.*\(\s*sk\s*\)/),
+          kode: col(/^kode/), nip: col(/^nip/), merkSk: col(/merk.*\(\s*sk\s*\)/), bidang: col(/^bidang|unit kerja/),
         };
         // format isian: "MERK / TYPE (KIB B)" hanya untuk dilihat; merk tulisan SK ada di kolom "MERK / TYPE (SK)"
         c.merk = H.findIndex((x) => /merk/.test(x) && !/\(\s*sk\s*\)/.test(x));
@@ -1293,7 +1293,7 @@ App.daftarModul({
             noRangka: v("rangka"), noMesin: v("mesin"), noPolisi: v("nopol"), noBpkb: v("bpkb"), keberadaanBpkb: v("keberadaan"), jatuhTempoPajak: tglDari(v("pajak")),
             harga: angkaDari(v("harga")), kondisi: besarAwal(v("kondisi").toLowerCase()), nama: v("nama"),
             jabatan: v("jabatan") || (kend || adaJabatan ? "" : v("ket")), ket: kend || adaJabatan ? v("ket") : "",
-            kode: v("kode"), nip: v("nip").replace(/[^\d]/g, ""),
+            kode: v("kode"), nip: v("nip").replace(/[^\d]/g, ""), bidang: v("bidang"),
             // merk menurut SK: kolom (SK) di format isian; di lampiran SK lama = kolom MERK / TYPE itu sendiri
             merkSk: c.merkSk >= 0 ? v("merkSk") : format || merkKib ? "" : v("merk"),
           });
@@ -1404,13 +1404,14 @@ App.daftarModul({
         { judul: "NAMA PEMEGANG", lebar: 32, jenis: "pegawai" },
         { judul: "NIP", lebar: 21, jenis: "otomatis", dari: "nip", teks: true },
         { judul: "JABATAN", lebar: 32, jenis: "otomatis", dari: "jabatan" },
+        { judul: "BIDANG", lebar: 30, jenis: "otomatis", dari: "bidang" },
         { judul: "KETERANGAN", lebar: 26, jenis: "isi" },
       ]);
       const baris = isi.map((b, i) => {
         const p = aktifUntuk(b.id) || {};
         const awal = [i + 1, b._yatim ? "" : b.kode || "", b._yatim ? "" : b.register || "", String(b.tahun || ""), b.nama || "", b._yatim ? "" : b.merk || "", p.merkSk || (b._yatim ? b.merk || "" : "")];
         const nomor = kend ? [App.nopolBersih(b.noPolisi || ""), b.noRangka || "", b.noMesin || "", b.noBpkb || "", p.asal || b.asal || "", p.keberadaanBpkb || "", tglId(p.jatuhTempoPajak)] : [b.noPabrik || ""];
-        return awal.concat(nomor, [Number(b.harga) || 0, b.kondisi || "", p.nama || "", p.nip || "", p.jabatan || "", p.ket || ""]);
+        return awal.concat(nomor, [Number(b.harga) || 0, b.kondisi || "", p.nama || "", p.nip || "", p.jabatan || "", p.bidang ? App.namaBidang(p.bidang) : "", p.ket || ""]);
       });
       const nTanpa = isi.filter((b) => b._yatim).length;
       const petunjuk = [
@@ -1421,12 +1422,12 @@ App.daftarModul({
         "   • Biru     — dari KIB B, hanya untuk dilihat. Bila salah, perbaiki di aplikasi lewat ✏️ Ubah data (tersimpan ke KIB B) atau di aplikasi BMD.",
         "   • Kuning   — isi / perbaiki: " + (kend ? "MERK / TYPE (SK), ASAL USUL, KEBERADAAN BPKB, JATUH TEMPO PAJAK, KETERANGAN." : "MERK / TYPE (SK), NO. SERI PABRIK, KETERANGAN."),
         "   • Hijau    — NAMA PEMEGANG: klik sel, lalu klik panah ▼ dan pilih nama dari Daftar Pegawai (di Excel 365 boleh mengetik sebagian nama untuk mencari).",
-        "   • Hijau muda — NIP dan JABATAN terisi OTOMATIS mengikuti nama yang dipilih (rumus dari lembar “Daftar Pegawai”).",
+        "   • Hijau muda — NIP, JABATAN, dan BIDANG terisi OTOMATIS mengikuti nama yang dipilih (rumus dari lembar “Daftar Pegawai”).",
         "",
         "LANGKAH:",
         "1. Isi NOMOR dan TANGGAL SK di kotak kuning bagian atas (tanggal: hari-bulan-tahun, mis. 01-06-2026).",
-        "2. Untuk setiap barang, pilih NAMA PEMEGANG dari daftar. NIP dan JABATAN ikut berubah sendiri.",
-        "   Pegawai yang tidak ada di daftar: ketik namanya (Excel bertanya → klik Yes), lalu ketik sendiri NIP dan JABATAN-nya.",
+        "2. Untuk setiap barang, pilih NAMA PEMEGANG dari daftar. NIP, JABATAN, dan BIDANG ikut berubah sendiri.",
+        "   Pegawai yang tidak ada di daftar: ketik namanya (Excel bertanya → klik Yes), lalu ketik sendiri NIP, JABATAN, dan BIDANG-nya.",
         "   Lebih baik tambahkan dulu pegawainya di aplikasi (menu Daftar Pegawai), lalu unduh ulang format ini.",
         "3. Barang yang tidak dipegang siapa pun: kosongkan NAMA PEMEGANG (baris itu dilewati).",
         "4. Pindah pemegang: cukup pilih nama pemegang baru pada baris barangnya.",
@@ -1534,11 +1535,12 @@ App.daftarModul({
             const u = Object.assign({}, ada, {
               barang: Object.assign({}, ada.barang || {}, salinBarang(dariFile), salinBarang(b || {}), salinBarang({ noPabrik: dariFile.noPabrik })),
               jabatan: (pgS && pgS.jabatan) || x.jabatan || ada.jabatan || "", nip: (pgS && pgS.nip) || ada.nip || x.nip || "", ket: x.ket || ada.ket || "",
+              bidang: (pgS && pgS.bidang) || x.bidang || ada.bidang || "",
               merkSk: x.merkSk || ada.merkSk || "",
               asal: x.asal || ada.asal || "", keberadaanBpkb: x.keberadaanBpkb || ada.keberadaanBpkb || "", jatuhTempoPajak: x.jatuhTempoPajak || ada.jatuhTempoPajak || "",
             });
             delete u._pgCocok;
-            const kunciB = (r) => JSON.stringify([r.barang, r.jabatan, r.nip, r.ket, r.merkSk || "", r.asal || "", r.keberadaanBpkb || "", r.jatuhTempoPajak || ""]);
+            const kunciB = (r) => JSON.stringify([r.barang, r.jabatan, r.nip, r.ket, r.bidang || "", r.merkSk || "", r.asal || "", r.keberadaanBpkb || "", r.jatuhTempoPajak || ""]);
             if (kunciB(u) !== kunciB(ada)) { if (dariSk(ada) || !ada._sumber) u._sumber = ada._sumber || "Lampiran SK " + p.file; u._oleh = o; u._waktu = kini; perbarui.push(u); }
             masuk.push(u);
             return;
@@ -1552,7 +1554,7 @@ App.daftarModul({
             barangId: b ? b.id : "", barang: Object.assign(salinBarang(dariFile), b ? salinBarang(b) : {}, salinBarang({ noPabrik: dariFile.noPabrik })),
             merkSk: x.merkSk || (b && merkSkLama.get(b.id)) || "",
             pegawaiId: pg ? pg.id : "", nama: pg ? pg.nama : x.nama, nip: (pg && pg.nip) || x.nip || "", jabatan: (pg && pg.jabatan) || x.jabatan || "",
-            pangkat: pg ? pg.pangkat || "" : "", golongan: pg ? pg.golongan || "" : "", bidang: pg ? pg.bidang || "" : "",
+            pangkat: pg ? pg.pangkat || "" : "", golongan: pg ? pg.golongan || "" : "", bidang: (pg && pg.bidang) || x.bidang || "",
             noBast: "", tglBast: p.tglSk || "", kondisi: x.kondisi || (b && b.kondisi) || "Baik", kelengkapan: "", ket: x.ket || "",
             asal: x.asal || "", keberadaanBpkb: x.keberadaanBpkb || "", jatuhTempoPajak: x.jatuhTempoPajak || "",
             noSkSumber: p.noSk, skSumber: skId, _sumber: "Lampiran SK " + p.file + " · " + p.sheet + " baris " + x.baris,
