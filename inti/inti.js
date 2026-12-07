@@ -777,7 +777,11 @@
     async login(nip, sandi) {
       await this.auth.signInWithEmailAndPassword(await this.emailLogin(nip), sandi);
       // kata sandi lama yang belum memenuhi syarat baru → diminta mengganti setelah masuk
-      try { if (App.cekSandi(sandi, nip)) sessionStorage.setItem(awalan + "sandi_lemah", "1"); else sessionStorage.removeItem(awalan + "sandi_lemah"); } catch (e) {}
+      try {
+        if (App.cekSandi(sandi, nip)) sessionStorage.setItem(awalan + "sandi_lemah", "1"); else sessionStorage.removeItem(awalan + "sandi_lemah");
+        // kata sandi awal = NIP (diberikan Admin): WAJIB diganti saat masuk pertama
+        if (String(sandi).replace(/\s/g, "") === String(nip).trim()) sessionStorage.setItem(awalan + "sandi_nip", "1"); else sessionStorage.removeItem(awalan + "sandi_nip");
+      } catch (e) {}
       try { sessionStorage.setItem(awalan + "baru_masuk", "1"); } catch (e) {}
       location.reload();
     },
@@ -1741,7 +1745,7 @@
     if (h.baru === h.lama) { App.toast("Kata sandi baru harus berbeda dari yang lama."); return false; }
     try {
       await gudang.gantiSandi(h.lama, h.baru);
-      try { sessionStorage.removeItem(awalan + "sandi_lemah"); } catch (x) {}
+      try { sessionStorage.removeItem(awalan + "sandi_lemah"); sessionStorage.removeItem(awalan + "sandi_nip"); } catch (x) {}
       App.catatAktivitas("Ganti kata sandi", "akun", { ket: "kata sandi sendiri" });
       App.toast("Kata sandi sudah diganti.");
       return true;
@@ -1922,11 +1926,21 @@
         App.catatAktivitas("Keluar otomatis", "akun", { ket: (K.keluarOtomatisMenit || 30) + " menit tanpa aktivitas" });
         setTimeout(() => gudang.keluar(), 300);
       });
-      let baruMasuk = false, lemah = false;
-      try { baruMasuk = !!sessionStorage.getItem(awalan + "baru_masuk"); sessionStorage.removeItem(awalan + "baru_masuk"); lemah = !!sessionStorage.getItem(awalan + "sandi_lemah"); } catch (x) {}
+      let baruMasuk = false, lemah = false, sandiNip = false;
+      try { baruMasuk = !!sessionStorage.getItem(awalan + "baru_masuk"); sessionStorage.removeItem(awalan + "baru_masuk"); lemah = !!sessionStorage.getItem(awalan + "sandi_lemah"); sandiNip = !!sessionStorage.getItem(awalan + "sandi_nip"); } catch (x) {}
       if (baruMasuk) App.catatAktivitas("Masuk", "akun", { ket: "TA " + K.tahun });
+      // kata sandi awal = NIP: wajib diganti; bila dibatalkan → keluar (NIP mudah diketahui orang lain)
+      if (sandiNip) setTimeout(async () => {
+        const pesan = "🔐 <b>Selamat datang!</b> Anda masuk dengan <b>kata sandi awal (NIP)</b>. Karena NIP mudah diketahui orang lain, Anda <b>wajib membuat kata sandi sendiri</b> sekarang.<br>Isi <b>Kata sandi sekarang</b> dengan NIP Anda. Bila dibatalkan, Anda akan dikeluarkan.";
+        for (;;) {
+          const ok = await gantiSandi(pesan);
+          if (ok) return;
+          await new Promise((r) => setTimeout(r, 300));
+          if (!confirm("Kata sandi belum diganti.\n\nOK = coba lagi\nBatal = keluar dari aplikasi")) { gudang.keluar(); return; }
+        }
+      }, 800);
       // kata sandi lama yang belum memenuhi syarat baru: diminta mengganti (boleh ditunda, diingatkan lagi saat masuk berikutnya)
-      if (lemah) setTimeout(() => gantiSandi("🔐 <b>Kata sandi Anda belum memenuhi syarat keamanan baru</b> (minimal 8 karakter dan tidak sama dengan NIP). Silakan ganti sekarang. Bila dibatalkan, Anda akan diingatkan lagi saat masuk berikutnya."), 800);
+      else if (lemah) setTimeout(() => gantiSandi("🔐 <b>Kata sandi Anda belum memenuhi syarat keamanan baru</b> (minimal 8 karakter dan tidak sama dengan NIP). Silakan ganti sekarang. Bila dibatalkan, Anda akan diingatkan lagi saat masuk berikutnya."), 800);
     }
   }
   document.addEventListener("DOMContentLoaded", mulai);

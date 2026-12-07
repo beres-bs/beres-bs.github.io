@@ -95,15 +95,17 @@ App.daftarModul({
         isianSub([]),
         isianAtasan("", null),
         isianPny(""),
-        { id: "sandi", label: "Kata sandi awal (minimal 8 karakter, tidak sama dengan NIP)", tipe: "password", nilai: sandiAcak(), petunjuk: "Usulan sudah diisi (klik 👁 untuk melihat). Beritahukan ke pengguna, lalu minta ia menggantinya setelah masuk." },
+        { id: "sandi", label: "Kata sandi awal — KOSONGKAN agar sama dengan NIP", tipe: "password", nilai: "", petunjuk: "Bila dikosongkan, kata sandi awal = NIP. Pengguna WAJIB menggantinya saat pertama masuk. Boleh juga diisi kata sandi lain (minimal 8 karakter)." },
       ], "Buat akun");
       if (!h) return;
+      h.nip = String(h.nip || "").trim();
+      if (!h.sandi) h.sandi = h.nip;
       if (!App.nipSah(h.nip)) return App.toast("NIP tidak valid (angka/huruf tanpa spasi, 3–30 karakter).", 5000);
       if (!h.nama) return App.toast("Nama wajib diisi.");
       if (!h.peran.length) return App.toast("Centang minimal satu peran.", 5000);
       if (!cekPny(h)) return;
-      const salahSandi = App.cekSandi(h.sandi, h.nip);
-      if (salahSandi) return App.toast(salahSandi, 5000);
+      const salahSandi = sandiAwalBoleh(h.sandi, h.nip);
+      if (salahSandi) return App.toast(salahSandi, 6000);
       if ((el._daftar || []).some((a) => String(a.nip) === h.nip && a.aktif === true)) return App.toast("NIP ini sudah terdaftar dan aktif. Gunakan tombol Ubah.", 5000);
       App.toast("Membuat akun…", 8000);
       try {
@@ -139,12 +141,11 @@ App.daftarModul({
       };
       dlg.showModal();
     }
-    const sandiAcak = () => {
-      const h = "abcdefghjkmnpqrstuvwxyz", a = "23456789";
-      let s = "";
-      for (let i = 0; i < 5; i++) s += h[Math.floor(Math.random() * h.length)];
-      for (let i = 0; i < 3; i++) s += a[Math.floor(Math.random() * a.length)];
-      return s.charAt(0).toUpperCase() + s.slice(1);
+    // Kata sandi awal dari Admin: boleh = NIP (wajib diganti pegawai saat masuk pertama), selain itu ikut syarat biasa.
+    const sandiAwalBoleh = (sandi, nip) => {
+      const n = String(nip || "").trim();
+      if (String(sandi) === n) return n.length >= 6 ? "" : "NIP terlalu pendek untuk dipakai sebagai kata sandi (minimal 6 karakter). Isi kata sandi lain.";
+      return App.cekSandi(sandi, nip);
     };
 
     // Admin mengganti kata sandi pegawai: login pegawai dibuat ulang dengan kata sandi baru,
@@ -153,15 +154,15 @@ App.daftarModul({
       const a = (el._daftar || []).find((x) => x.uid === uid);
       if (!a) return;
       if (uid === saya.uid) return App.toast("Untuk akun Anda sendiri, gunakan menu nama di kanan atas → Ganti kata sandi.", 6000);
-      const usul = sandiAcak();
       const h = await App.formDialog("Ganti kata sandi — " + a.nama, [
-        { id: "info", label: "", tipe: "info", nilai: "NIP <b>" + App.esc(a.nip) + "</b>. Kata sandi lama tidak berlaku lagi setelah diganti. Usulan kata sandi sudah diisi — boleh diubah (klik 👁 untuk melihat)." },
-        { id: "baru", label: "Kata sandi baru (minimal 8 karakter, tidak sama dengan NIP)", tipe: "password", nilai: usul },
-        { id: "ulang", label: "Ulangi kata sandi baru", tipe: "password", nilai: usul },
+        { id: "info", label: "", tipe: "info", nilai: "NIP <b>" + App.esc(a.nip) + "</b>. Kata sandi lama tidak berlaku lagi setelah diganti.<br><b>Kosongkan</b> agar kata sandi kembali = NIP (pegawai wajib menggantinya saat masuk)." },
+        { id: "baru", label: "Kata sandi baru — KOSONGKAN agar sama dengan NIP", tipe: "password", nilai: "" },
+        { id: "ulang", label: "Ulangi kata sandi baru (kosongkan juga bila memakai NIP)", tipe: "password", nilai: "" },
       ], "Ganti kata sandi");
       if (!h) return;
-      const salahSandi = App.cekSandi(h.baru, a.nip);
-      if (salahSandi) return App.toast(salahSandi, 5000);
+      if (!h.baru && !h.ulang) h.baru = h.ulang = String(a.nip).trim();
+      const salahSandi = sandiAwalBoleh(h.baru, a.nip);
+      if (salahSandi) return App.toast(salahSandi, 6000);
       if (h.baru !== h.ulang) return App.toast("Ulangi kata sandi tidak sama.");
       App.toast("Mengganti kata sandi…", 10000);
       try {
@@ -224,7 +225,8 @@ App.daftarModul({
       <div class="kartu"><h2>Peran yang tersedia</h2>${tabelPeran}</div>
       <div class="kartu"><h2>Kata sandi pegawai</h2>
         <ul class="kecil" style="line-height:1.7;margin:0;padding-left:18px">
-          <li><b>Pegawai lupa kata sandi:</b> klik <b>🔑 Kata sandi</b> pada barisnya, isi kata sandi baru (sudah ada usulan otomatis), lalu berikan ke pegawai. NIP, peran, dan datanya tetap.</li>
+          <li><b>Kata sandi awal = NIP:</b> saat menambah pengguna, kosongkan kotak kata sandi. Pegawai masuk dengan NIP sebagai kata sandi, lalu <b>wajib</b> membuat kata sandi sendiri (bila menolak, ia dikeluarkan).</li>
+          <li><b>Pegawai lupa kata sandi:</b> klik <b>🔑 Kata sandi</b> pada barisnya dan biarkan kosong → kata sandi kembali = NIP (atau isi kata sandi lain). NIP, peran, dan datanya tetap.</li>
           <li><b>Melihat kata sandi:</b> kata sandi disimpan terenkripsi oleh Google, jadi tidak bisa dilihat lagi oleh siapa pun. Kata sandi hanya ditampilkan <b>sekali</b> saat dibuat/diganti — catat atau salin saat itu.</li>
           <li><b>Pegawai pindah / berhenti:</b> klik <b>🗑 Hapus</b> (tidak bisa masuk lagi), atau <b>Ubah → Status: Nonaktif</b> bila hanya sementara. Data yang pernah diisinya tetap tersimpan.</li>
           <li>Kata sandi Anda sendiri: menu nama di kanan atas → <b>Ganti kata sandi</b>.</li>
