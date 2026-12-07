@@ -779,7 +779,19 @@
       const user = await new Promise((ok) => { const henti = this.auth.onAuthStateChanged((u) => { henti(); ok(u); }); });
       if (!user) return false;
       this.user = user;
-      const snap = await this.fs.collection("anggota").doc(user.uid).get();
+      // Sesaat setelah login, token kadang belum sampai ke server → "Missing or insufficient permissions".
+      // Coba ulang otomatis (perbarui token dulu) sebelum menampilkan galat.
+      let snap;
+      for (let coba = 1; ; coba++) {
+        try { snap = await this.fs.collection("anggota").doc(user.uid).get(); break; }
+        catch (e) {
+          const izin = e && (e.code === "permission-denied" || /permission|insufficient/i.test(e.message || ""));
+          const putus = e && (e.code === "unavailable" || /offline|network/i.test(e.message || ""));
+          if (!(izin || putus) || coba >= 3) throw e;
+          try { await user.getIdToken(true); } catch (x) {}
+          await new Promise((ok) => setTimeout(ok, 1200 * coba));
+        }
+      }
       if (!snap.exists || snap.data().aktif !== true) {
         await this.auth.signOut();
         throw new Error("Akun ini belum terdaftar atau sedang dinonaktifkan. Hubungi Admin.");
