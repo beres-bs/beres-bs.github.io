@@ -172,7 +172,9 @@ App.daftarModul({
     const esc = App.esc;
     const waktuPanjang = (iso) => new Date(iso).toLocaleString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
     const stabil = (v) => (Array.isArray(v) ? "[" + v.map(stabil).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + stabil(v[k])).join(",") + "}" : JSON.stringify(v === undefined ? null : v));
-    const menuDari = (k) => modul.filter((m) => (m.koleksi || []).includes(k)).map((m) => (m.ikon || "") + " " + m.judul).join(", ") || k;
+    // satu menu bisa punya beberapa jenis data (mis. Persediaan: barang masuk, keluar, nihil) → diberi nama jenisnya
+    const JENIS_DATA = { masuk: "barang masuk", keluar: "barang keluar", nihil: "pernyataan nihil", nihilrek: "nihil per rekening" };
+    const menuDari = (k) => (modul.filter((m) => (m.koleksi || []).includes(k)).map((m) => (m.ikon || "") + " " + m.judul).join(", ") || k) + (JENIS_DATA[k] ? " — " + JENIS_DATA[k] : "");
     // jendela peringatan: ringkasan + ketik kata kunci
     function peringatan(judul, isiHtml, kata) {
       return new Promise((selesai) => {
@@ -303,6 +305,9 @@ App.daftarModul({
         p.innerHTML = `<h2>🗑 Hapus data per menu <span class="lencana">Admin</span></h2>
           <p class="kecil">Untuk mengosongkan menu yang salah isi lalu diisi / diunggah ulang. Penghapusan per DPA / kontrak ada di menu <a href="#/hapus-upload">Hapus Data Upload</a>.
             Akun pengguna, Catatan Aktivitas, dan foto barang tidak termasuk.</p>
+          <p class="kecil">Kolom <b>Data TA ${esc(T)}</b> hanya berisi angka untuk menu yang datanya dipisah per tahun anggaran (Kontrak, DPA, LRA, Persediaan).
+            Menu lain (KIB, Pegawai, Penyedia, Ruangan, Master Barang, dll.) dipakai bersama untuk semua tahun, jadi ditulis <i>tidak per tahun</i>.
+            Bila angka TA ${esc(T)} sama dengan Semua tahun, berarti semua datanya memang tahun ${esc(T)}.</p>
           <div class="baris-alat">
             <label class="centang-ringan"><input type="radio" name="lingkup-hapus" value="ta"${lingkup === "ta" ? " checked" : ""}> Tahun anggaran ${esc(T)} saja (menu yang datanya per tahun)</label>
             <label class="centang-ringan"><input type="radio" name="lingkup-hapus" value="semua"${lingkup === "semua" ? " checked" : ""}> Semua tahun</label>
@@ -310,7 +315,7 @@ App.daftarModul({
           <div class="tabel-bungkus"><table><thead><tr><th></th><th>Menu</th><th class="angka">Data TA ${esc(T)}</th><th class="angka">Semua tahun</th><th class="angka">Akan dihapus</th></tr></thead><tbody>
             ${baris.map((b) => { const n = lingkup === "semua" ? b.semua : b.perTahun ? b.ta : 0;
               return `<tr><td class="tengah">${n ? `<input type="checkbox" class="hapus-pilih" value="${esc(b.k)}">` : ""}</td><td>${esc(menuDari(b.k))}${!b.perTahun && lingkup === "ta" ? '<br><span class="kecil">data tidak per tahun — pilih “Semua tahun” untuk menghapusnya</span>' : ""}</td>
-                <td class="angka">${b.perTahun ? App.rp(b.ta) : "-"}</td><td class="angka">${App.rp(b.semua)}</td><td class="angka">${n ? App.rp(n) : "-"}</td></tr>`; }).join("")}
+                <td class="angka">${b.perTahun ? App.rp(b.ta) : '<span class="kecil" style="color:#888">tidak per tahun</span>'}</td><td class="angka">${App.rp(b.semua)}</td><td class="angka">${n ? App.rp(n) : "-"}</td></tr>`; }).join("")}
           </tbody></table></div>
           <div class="baris-alat" style="margin-top:8px"><button class="tombol bahaya" data-hapus-menu>🗑 Hapus data menu yang dicentang</button></div>`;
         p.querySelectorAll('[name="lingkup-hapus"]').forEach((r) => (r.onchange = () => { lingkup = r.value; gambarH(); }));
