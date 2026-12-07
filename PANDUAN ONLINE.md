@@ -143,6 +143,11 @@ Pengaturan tambahan di Firebase Console (disarankan):
     (di tab Laptop & PC, Kendaraan, BAST, dan SK): *Merk KIB B*, *Merk di SK*, atau *KIB B + SK*.
     Merk yang tidak dipilih tetap terlihat di layar (abu-abu dicoret) tetapi tidak ikut dicetak, PDF, Excel, maupun Word.
     Merk SK satu barang bisa diubah lewat **Riwayat → Ubah**.
+  - **Nama, NIP, pangkat/golongan, dan jabatan pemegang mengikuti Daftar Pegawai** (dicari lewat NIP, lalu nama tanpa gelar).
+    Pemegang yang belum ada di Daftar Pegawai ditandai **⚠** di layar (tanda ini tidak ikut dicetak) dan masih memakai tulisan dari SK.
+  - Urutan kolom identitas barang di daftar, BAST, lampiran SK, dan format isian: **Kode Barang | Noreg | Tahun**.
+  - **Keterangan per pemegang**: klik **✏️ Ubah / Ket.** pada baris barang (tab Laptop & PC atau Kendaraan), atau isi kolom
+    KETERANGAN di Format Excel isian. Kotak **📝 Catatan / keterangan** di bawah daftar adalah catatan umum untuk seluruh lembar.
 - Tab **📄 BAST**: pilih *Laptop / Kendaraan / Semua*, lalu cetak *BAST perorangan*, *BAST kolektif* (berita acara +
   lampiran mendatar dengan tanda tangan penerima), atau *BAST Pengembalian*. **💾 Simpan ke Riwayat** menyimpan BAST kolektif
   agar bisa dicetak ulang kapan saja. Setelah **↩️ Kembalikan**, aplikasi menawarkan langsung mencetak BAST Pengembalian.
