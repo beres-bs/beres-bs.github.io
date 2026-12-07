@@ -76,6 +76,133 @@
     XLSX.writeFile(wb, namaFile);
   };
 
+  /* Format Excel ISIAN yang rapi (ExcelJS) — dipakai semua "⤓ Format Excel" yang diisi lalu diunggah kembali.
+     - Baris judul, kotak isian di atas tabel (mis. NOMOR / TANGGAL SK), keterangan warna.
+     - Baris "sumber" di atas judul kolom: dari mana isi kolom itu dan boleh diubah atau tidak.
+     - Warna kolom: kunci (abu, jangan diubah) · lihat (biru, dari KIB/sumber lain) · isi (kuning) ·
+       pegawai (hijau, pilih dari daftar) · otomatis (hijau muda, rumus mengikuti pegawai yang dipilih).
+     - Pilihan (dropdown) dari lembar tersembunyi "Pilihan"; daftar pegawai di lembar "Daftar Pegawai".
+     o = { namaFile, lembar, judul: [teks], atas: [[label, nilai]], kolom: [{ judul, lebar, jenis, sumber, pilihan, teks, angka, dari }],
+           baris: [[nilai]], kosong: n, pegawai: [{ nama, nip, pangkat, jabatan, bidang }], petunjuk: [teks] }
+     kolom.dari (jenis "otomatis"): "nip" | "pangkat" | "jabatan" | "bidang" — diambil dari pegawai di kolom jenis "pegawai". */
+  App.formatIsianExcel = async (o) => {
+    await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js");
+    const wb = new ExcelJS.Workbook();
+    const WARNA = { kunci: "FFE7E6E6", lihat: "FFDDEBF7", isi: "FFFFF2CC", pegawai: "FFC6E0B4", otomatis: "FFE2EFDA" };
+    const KET = { kunci: "Jangan diubah — kunci pencocokan", lihat: "Hanya dilihat", isi: "Isi / perbaiki di sini", pegawai: "Pilih dari Daftar Pegawai (klik ▼)", otomatis: "Otomatis dari Daftar Pegawai" };
+    const ARTI = { kunci: "abu-abu = jangan diubah (dipakai mencocokkan data)", lihat: "biru = hanya dilihat (diambil dari KIB B / data aplikasi)", isi: "kuning = isi atau perbaiki di sini",
+      pegawai: "hijau = pilih nama dari Daftar Pegawai (klik panah ▼ di sel; boleh juga diketik)", otomatis: "hijau muda = terisi otomatis mengikuti nama yang dipilih (boleh ditimpa bila pegawai tidak ada di daftar)" };
+    const isiWarna = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+    const garis = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
+    const huruf = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+    const kutip = (s) => '"' + String(s == null ? "" : s).replace(/"/g, '""') + '"';
+    const K0 = o.kolom, n = K0.length;
+    const ws = wb.addWorksheet(String(o.lembar || "Isian").slice(0, 31), { pageSetup: { paperSize: 14, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    ws.columns = K0.map((k) => ({ width: k.lebar || 14 }));
+    let r = 1;
+    const barisPenuh = (teks, font, tinggi) => {
+      ws.mergeCells(r, 1, r, n);
+      const c = ws.getCell(r, 1); c.value = teks; c.font = Object.assign({ name: "Arial", size: 10 }, font || {}); c.alignment = { vertical: "middle", wrapText: true };
+      if (tinggi) ws.getRow(r).height = tinggi;
+      r++;
+    };
+    (o.judul || []).forEach((t, i) => barisPenuh(t, i === 0 ? { bold: true, size: 12 } : { bold: true }));
+    // kotak isian di atas tabel: label (kolom A–B) + nilai (kolom C–F, kuning, teks)
+    (o.atas || []).forEach(([label, nilai]) => {
+      const akhirNilai = Math.min(n, 6);
+      ws.mergeCells(r, 1, r, 2); ws.mergeCells(r, 3, r, akhirNilai);
+      const a = ws.getCell(r, 1), b = ws.getCell(r, 3);
+      a.value = label; a.font = { name: "Arial", size: 10, bold: true };
+      b.value = nilai == null ? "" : String(nilai); b.numFmt = "@"; b.font = { name: "Arial", size: 10 }; b.fill = isiWarna(WARNA.isi); b.border = garis;
+      r++;
+    });
+    // keterangan warna (hanya jenis yang dipakai)
+    const dipakai = [...new Set(K0.map((k) => k.jenis || "isi"))];
+    r++;
+    dipakai.forEach((j) => {
+      const c = ws.getCell(r, 1); c.fill = isiWarna(WARNA[j]); c.border = garis;
+      ws.mergeCells(r, 2, r, n);
+      const t = ws.getCell(r, 2); t.value = "Warna " + ARTI[j]; t.font = { name: "Arial", size: 9, italic: true };
+      r++;
+    });
+    r++;
+    // baris sumber + judul kolom
+    const rSumber = r, rJudul = r + 1;
+    K0.forEach((k, i) => {
+      const s = ws.getCell(rSumber, i + 1);
+      s.value = k.sumber || KET[k.jenis || "isi"]; s.font = { name: "Arial", size: 8, italic: true, color: { argb: "FF404040" } };
+      s.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; s.fill = isiWarna(WARNA[k.jenis || "isi"]); s.border = garis;
+      const h = ws.getCell(rJudul, i + 1);
+      h.value = k.judul; h.font = { name: "Arial", size: 10, bold: true }; h.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      h.fill = isiWarna("FFD9D9D9"); h.border = garis;
+    });
+    ws.getRow(rSumber).height = 34; ws.getRow(rJudul).height = 34;
+    // lembar Daftar Pegawai (untuk pilihan nama) & lembar Pilihan (tersembunyi)
+    const peg = (o.pegawai || []).filter((p) => p && p.nama);
+    const iPeg = K0.findIndex((k) => k.jenis === "pegawai");
+    let wsP = null;
+    if (peg.length && iPeg >= 0) {
+      wsP = wb.addWorksheet("Daftar Pegawai");
+      wsP.columns = [{ width: 40 }, { width: 22 }, { width: 28 }, { width: 45 }, { width: 30 }];
+      const hp = wsP.getRow(1);
+      ["NAMA", "NIP", "PANGKAT / GOL.", "JABATAN", "BIDANG"].forEach((t, i) => { const c = hp.getCell(i + 1); c.value = t; c.font = { name: "Arial", size: 10, bold: true }; c.fill = isiWarna(WARNA.pegawai); c.border = garis; });
+      peg.forEach((p, i) => {
+        const row = wsP.getRow(i + 2);
+        [p.nama, p.nip, [p.pangkat, p.golongan].filter(Boolean).join(" / "), p.jabatan, p.bidang].forEach((v, j) => { const c = row.getCell(j + 1); c.value = v == null ? "" : String(v); c.numFmt = "@"; c.font = { name: "Arial", size: 10 }; c.border = garis; });
+      });
+      wsP.views = [{ state: "frozen", ySplit: 1 }];
+    }
+    const KOL_PEG = { nama: "A", nip: "B", pangkat: "C", jabatan: "D", bidang: "E" };
+    const cariPeg = (nama) => peg.find((p) => String(p.nama).trim() === String(nama || "").trim());
+    let wsL = null, nL = 0;
+    const rentangPilihan = (list) => {
+      if (!wsL) { wsL = wb.addWorksheet("Pilihan", { state: "hidden" }); }
+      nL++;
+      list.forEach((v, i) => { wsL.getCell(i + 1, nL).value = String(v); });
+      return "Pilihan!$" + huruf(nL) + "$1:$" + huruf(nL) + "$" + Math.max(1, list.length);
+    };
+    const validasi = K0.map((k) => {
+      if (k.jenis === "pegawai" && wsP) return { type: "list", allowBlank: true, formulae: ["'Daftar Pegawai'!$A$2:$A$" + (peg.length + 1)], showErrorMessage: true, errorStyle: "warning",
+        errorTitle: "Nama tidak ada di Daftar Pegawai", error: "Nama ini tidak ada di Daftar Pegawai aplikasi. Klik Yes untuk tetap memakainya (isi NIP & jabatan sendiri), atau No untuk memilih dari daftar." };
+      if (Array.isArray(k.pilihan) && k.pilihan.length) return { type: "list", allowBlank: true, formulae: [rentangPilihan(k.pilihan)], showErrorMessage: true, errorStyle: "warning",
+        errorTitle: "Di luar pilihan", error: "Isian ini tidak ada di daftar pilihan. Klik Yes untuk tetap memakainya." };
+      return null;
+    });
+    // baris data + baris kosong tambahan
+    const semua = (o.baris || []).concat(Array.from({ length: Math.max(0, o.kosong || 0) }, () => null));
+    semua.forEach((nilai, x) => {
+      const rr = rJudul + 1 + x;
+      const row = ws.getRow(rr);
+      K0.forEach((k, i) => {
+        const c = row.getCell(i + 1);
+        let v = nilai ? nilai[i] : i === 0 ? x + 1 : "";
+        if (k.jenis === "otomatis" && k.dari && wsP) {
+          const namaSel = nilai ? nilai[iPeg] : "";
+          const p = cariPeg(namaSel);
+          const lama = v == null ? "" : v;
+          c.value = { formula: "IF($" + huruf(iPeg + 1) + rr + '="","",IFERROR(INDEX(\'Daftar Pegawai\'!$' + KOL_PEG[k.dari] + ":$" + KOL_PEG[k.dari] + ",MATCH($" + huruf(iPeg + 1) + rr + ",'Daftar Pegawai'!$A:$A,0))," + kutip(lama) + "))",
+            result: p ? String(k.dari === "pangkat" ? [p.pangkat, p.golongan].filter(Boolean).join(" / ") : p[k.dari] || "") : String(lama) };
+        } else c.value = v == null || v === "" ? null : v;
+        c.font = { name: "Arial", size: 10 }; c.border = garis; c.fill = isiWarna(WARNA[k.jenis || "isi"]);
+        c.alignment = { vertical: "top", wrapText: true };
+        if (k.teks) c.numFmt = "@";
+        if (k.angka) c.numFmt = "#,##0";
+        if (validasi[i]) c.dataValidation = validasi[i];
+      });
+    });
+    ws.views = [{ state: "frozen", ySplit: rJudul, xSplit: o.bekuKolom || 0 }];
+    ws.autoFilter = { from: { row: rJudul, column: 1 }, to: { row: rJudul, column: n } };
+    ws.pageSetup.printTitlesRow = rSumber + ":" + rJudul;
+    if (o.petunjuk && o.petunjuk.length) {
+      const wsT = wb.addWorksheet("Petunjuk");
+      wsT.columns = [{ width: 135 }];
+      o.petunjuk.forEach((t, i) => { const c = wsT.getCell(i + 1, 1); c.value = t; c.font = { name: "Arial", size: i ? 10 : 12, bold: !i }; c.alignment = { wrapText: true, vertical: "top" }; });
+    }
+    wb.calcProperties.fullCalcOnLoad = true;
+    const buf = await wb.xlsx.writeBuffer();
+    App.unduh(o.namaFile, new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  };
+
   // Tombol mata di setiap kolom kata sandi: klik untuk menampilkan / menyembunyikan
   App.pasangMata = (wadah) => {
     (wadah || document).querySelectorAll('input[type="password"]').forEach((inp) => {
@@ -407,7 +534,8 @@
         isian.map((f) => {
           let inp;
           // pilihan: ["A","B"] atau [{ nilai, label }]
-          if (f.tipe === "pilih") inp = '<select id="fd_' + f.id + '">' + f.pilihan.map((p) => { const v = typeof p === "object" ? p.nilai : p, l = typeof p === "object" ? p.label : p; return '<option value="' + App.esc(v) + '"' + (v === f.nilai ? " selected" : "") + ">" + App.esc(l) + "</option>"; }).join("") + "</select>";
+          if (f.tipe === "pilih") inp = (f.cari ? '<input type="search" class="cari-pilih" data-untuk="fd_' + f.id + '" placeholder="🔍 Ketik nama / NIP untuk mencari…" autocomplete="off" style="width:100%;margin-bottom:4px">' : "") +
+            '<select id="fd_' + f.id + '">' + f.pilihan.map((p) => { const v = typeof p === "object" ? p.nilai : p, l = typeof p === "object" ? p.label : p; return '<option value="' + App.esc(v) + '"' + (v === f.nilai ? " selected" : "") + ">" + App.esc(l) + "</option>"; }).join("") + "</select>";
           else if (f.tipe === "info") inp = '<div class="kecil">' + f.nilai + "</div>";
           else if (f.tipe === "centang") {
             // pilihan: ["A","B"] atau [{ nilai, ket }]; nilai awal: daftar yang tercentang
@@ -426,6 +554,21 @@
         }).join("") +
         '</div><div class="dialog-kaki"><button class="tombol" value="batal" formnovalidate>Batal</button><button class="tombol utama" value="ok">' + App.esc(tombol || "Simpan") + "</button></div></form>";
       document.body.appendChild(dlg);
+      // pilihan yang bisa dicari: ketik → pilihan yang cocok saja yang tampil, yang pertama langsung terpilih
+      dlg.querySelectorAll(".cari-pilih").forEach((c) => {
+        const sel = dlg.querySelector("#" + c.dataset.untuk);
+        c.addEventListener("input", () => {
+          const kata = c.value.toLowerCase().split(/\s+/).filter(Boolean);
+          let pertama = null;
+          [...sel.options].forEach((op) => {
+            const cocok = !op.value || kata.every((w) => op.textContent.toLowerCase().includes(w));
+            op.hidden = !cocok;
+            if (cocok && op.value && !pertama) pertama = op;
+          });
+          if (kata.length && pertama && sel.value !== pertama.value) { sel.value = pertama.value; sel.dispatchEvent(new Event("change")); }
+        });
+        c.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+      });
       dlg.addEventListener("close", () => {
         const hasil = {};
         isian.forEach((f) => {

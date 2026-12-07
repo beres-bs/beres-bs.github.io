@@ -72,7 +72,7 @@
           const f = bilah.querySelector("[data-file]");
           bilah.querySelector("[data-up]").onclick = () => f.click();
           f.onchange = async () => { const x = f.files[0]; f.value = ""; if (x) await unggah(x).catch((e) => App.toast("Gagal membaca Excel: " + e.message, 7000)); };
-          bilah.querySelector("[data-format]").onclick = () => App.keExcel("Format Daftar Pegawai.xlsx", [{ nama: "Pegawai", baris: [["No", "Nama", "NIP", "Pangkat / Golongan", "Jabatan", "Bidang", "Status", "No. HP"], [1, "Contoh Nama, S.E.", "198001012005011001", "Penata / III/c", "Analis Perencanaan", "Sekretariat", "PNS", ""]], lebar: [5, 35, 22, 22, 40, 40, 12, 16] }]);
+          bilah.querySelector("[data-format]").onclick = () => unduhFormat().catch((e) => App.toast("Gagal membuat format: " + e.message, 6000));
           bilah.querySelector("[data-ttd]").onclick = () => dariPenandatangan().catch((e) => App.toast("Gagal: " + e.message, 6000));
         },
       });
@@ -270,6 +270,44 @@
     App.segarkan();
   }
 
+  /* Format Excel Daftar Pegawai: berisi pegawai yang sudah ada (untuk diperbaiki) + baris kosong untuk pegawai baru.
+     Golongan, bidang, status, keterangan dipilih dari daftar (▼). Unggah ulang memperbarui pegawai yang NIP-nya sama. */
+  async function unduhFormat() {
+    const ada = (await App.db.semua("pegawai").catch(() => [])).filter((p) => p.nama)
+      .sort((a, b) => (a.aktif === "Pindah / pensiun") - (b.aktif === "Pindah / pensiun") || urutGol(a.golongan) - urutGol(b.golongan) || String(a.nama).localeCompare(b.nama, "id"));
+    await App.formatIsianExcel({
+      namaFile: "Format Daftar Pegawai " + (App.K.namaAplikasi || "") + ".xlsx",
+      lembar: "Pegawai",
+      judul: ["FORMAT DAFTAR PEGAWAI — " + ((App.K.kop || {}).opd || App.K.instansi || ""), "Perbaiki baris yang ada, atau isi baris kosong di bawah untuk pegawai baru. Lalu unggah lewat ⤒ Upload Excel."],
+      kolom: [
+        { judul: "NO", lebar: 5, jenis: "lihat", sumber: "Urutan" },
+        { judul: "NAMA", lebar: 36, jenis: "isi", sumber: "Wajib — lengkap dengan gelar" },
+        { judul: "NIP", lebar: 22, jenis: "isi", teks: true, sumber: "18 angka (kosong: Non-ASN)" },
+        { judul: "GOLONGAN", lebar: 12, jenis: "isi", pilihan: GOLONGAN, sumber: "Pilih ▼" },
+        { judul: "PANGKAT", lebar: 24, jenis: "isi", sumber: "Boleh kosong — otomatis dari golongan" },
+        { judul: "JABATAN", lebar: 42, jenis: "isi", sumber: "Seperti tertulis di SK" },
+        { judul: "BIDANG", lebar: 34, jenis: "isi", pilihan: App.K.bidang || [], sumber: "Pilih ▼" },
+        { judul: "STATUS", lebar: 18, jenis: "isi", pilihan: STATUS, sumber: "Pilih ▼" },
+        { judul: "KETERANGAN", lebar: 17, jenis: "isi", pilihan: ["Aktif", "Pindah / pensiun"], sumber: "Pilih ▼" },
+        { judul: "NO. HP", lebar: 16, jenis: "isi", teks: true },
+      ],
+      baris: ada.map((p, i) => [i + 1, p.nama || "", p.nip || "", p.golongan || "", p.pangkat || "", p.jabatan || "", p.bidang || "", p.status || "", p.aktif || "Aktif", p.hp || ""]),
+      kosong: 25, bekuKolom: 2,
+      petunjuk: [
+        "PETUNJUK MENGISI FORMAT DAFTAR PEGAWAI",
+        "",
+        "1. Baris yang sudah terisi = pegawai yang ada di aplikasi sekarang. Perbaiki bila perlu (mis. jabatan, golongan baru).",
+        "2. Pegawai baru: isi baris kosong di bawahnya. NAMA wajib, lengkap dengan gelar.",
+        "3. NIP diketik 18 angka tanpa spasi (kolom sudah berformat teks, jadi tidak berubah menjadi 1,98E+17). Non-ASN: kosongkan.",
+        "4. GOLONGAN, BIDANG, STATUS, KETERANGAN: klik sel lalu pilih dari panah ▼. PANGKAT boleh kosong — diisi otomatis dari golongan (PNS).",
+        "5. Pegawai yang pindah / pensiun: ubah KETERANGAN menjadi “Pindah / pensiun” (jangan dihapus barisnya, agar riwayat SK/BAST tetap terbaca).",
+        "6. Jangan mengubah judul kolom. Simpan, lalu di aplikasi: Daftar Pegawai → ⤒ Upload Excel → pilih file ini.",
+        "   Pegawai dengan NIP yang sama diperbarui; yang belum ada ditambahkan. Nama, NIP, dan jabatan di Pemegang Barang (SK/BAST) ikut menyesuaikan.",
+      ],
+    });
+    App.toast("Format Daftar Pegawai diunduh (" + ada.length + " pegawai + 25 baris kosong).", 6000);
+  }
+
   async function unggah(file) {
     await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
     const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
@@ -280,7 +318,7 @@
       if (h < 0) return;
       const H = rows[h].map((c) => String(c).toLowerCase());
       const col = (re, kecuali) => H.findIndex((c) => re.test(c) && !(kecuali && kecuali.test(c)));
-      const cNama = col(/nama/), cNip = col(/nip/), cGol = col(/gol/), cPkt = col(/pangkat/), cJab = col(/jabatan/), cBid = col(/bidang|unit|bagian|sub ?bag/), cSt = col(/status/), cHp = col(/hp|telp|telepon|wa/);
+      const cNama = col(/nama/), cNip = col(/nip/), cGol = col(/gol/), cPkt = col(/pangkat/), cJab = col(/jabatan/), cBid = col(/bidang|unit|bagian|sub ?bag/), cSt = col(/status/), cHp = col(/hp|telp|telepon|wa/), cAkt = col(/keterangan|aktif/);
       rows.slice(h + 1).forEach((r) => {
         const nama = String(r[cNama] || "").replace(/\s+/g, " ").trim();
         if (!nama || /^\d+$/.test(nama) || /^(jumlah|total|nama)/i.test(nama)) return;
@@ -292,7 +330,8 @@
         calon.push({ nama, nip: cNip >= 0 ? nipBersih(r[cNip]) || String(r[cNip] || "").trim() : "", golongan, pangkat: pangkat || PANGKAT[golongan] || "",
           jabatan: cJab >= 0 ? String(r[cJab] || "").replace(/\s+/g, " ").trim() : "", bidang: cBid >= 0 ? bidangDari(r[cBid]) : "",
           status: /pppk/i.test(st) ? (/paruh/i.test(st) ? "PPPK Paruh Waktu" : "PPPK") : /pns|cpns/i.test(st) ? "PNS" : /honor|non|ptt|kontrak/i.test(st) ? "Non-ASN / Honorer" : "",
-          hp: cHp >= 0 ? String(r[cHp] || "").trim() : "" });
+          hp: cHp >= 0 ? String(r[cHp] || "").trim() : "",
+          aktif: cAkt >= 0 ? (/pindah|pensiun|mutasi|keluar/i.test(String(r[cAkt] || "")) ? "Pindah / pensiun" : /aktif/i.test(String(r[cAkt] || "")) ? "Aktif" : "") : "" });
       });
     });
     if (!calon.length) return App.toast("Baris judul dengan kolom “Nama” dan “NIP”/“Jabatan” tidak ditemukan. Pakai ⤓ Format Excel.", 7000);

@@ -124,6 +124,14 @@ Pengaturan tambahan di Firebase Console (disarankan):
   punya nomor seri → dipasangkan "≈ sejenis" menurut tahun/harga/merk — periksa tanda ≈ sebelum menyimpan).
   Periksa/ubah nomor dan tanggal SK di layar pratinjau, lalu klik Simpan. Pemegang tercatat, dan SK masuk Riwayat.
   Baris yang tidak ketemu tetap dicatat; kaitkan ke barangnya lewat **Riwayat → Ubah**.
+- **Format Excel isian (semua menu)** sekarang berwarna dan berisi keterangan asal kolom (baris kecil di atas judul kolom):
+  - abu-abu = jangan diubah (kunci pencocokan);
+  - biru = hanya dilihat (dari KIB B);
+  - kuning = isi atau perbaiki;
+  - hijau = **pilih dari Daftar Pegawai** (klik panah ▼);
+  - hijau muda = **NIP dan jabatan terisi otomatis** mengikuti nama yang dipilih.
+  Daftar pegawai ada di lembar "Daftar Pegawai". Lembar "Petunjuk" berisi langkah mengisinya.
+  Format Daftar Pegawai berisi pegawai yang sudah ada beserta 25 baris kosong. Golongan, bidang, status, dan keterangan dipilih dari daftar (▼).
 - **⤓ Format Excel isian** (cara paling tepat untuk memperbaiki daftar pemegang):
   1. Di tab Laptop (atau Kendaraan), klik **⤓ Format Excel isian**. Yang terunduh adalah semua laptop/kendaraan dari KIB B
      beserta pemegang sekarang, lengkap dengan KODE BARANG dan REGISTER.
@@ -158,14 +166,37 @@ Pengaturan tambahan di Firebase Console (disarankan):
     dan kualifikasi selalu mengikuti BMD.
   - **Keterangan per pemegang**: klik **✏️ Ubah data** pada baris barang (tab Laptop & PC atau Kendaraan), atau isi kolom
     KETERANGAN di Format Excel isian. Kotak **📝 Catatan / keterangan** di bawah daftar adalah catatan umum untuk seluruh lembar.
-- Tab **📄 BAST**: pilih *Laptop / Kendaraan / Semua*, lalu cetak *BAST perorangan*, *BAST kolektif* (berita acara +
-  lampiran mendatar dengan tanda tangan penerima), atau *BAST Pengembalian*. **💾 Simpan ke Riwayat** menyimpan BAST kolektif
-  agar bisa dicetak ulang kapan saja. Setelah **↩️ Kembalikan**, aplikasi menawarkan langsung mencetak BAST Pengembalian.
-- Tab **SK Pemegang**: SK boleh lebih dari satu dalam setahun. Pilih SK di daftar atau **➕ SK baru**. Pilih cakupan
-  *Laptop / Kendaraan / Semua* — judul "tentang" dan menimbang ikut berubah. Kolom *tentang* dan *pejabat* boleh di-Enter
-  untuk memenggal baris. Lampiran dicetak mendatar (landscape).
-- Tab **🕘 Riwayat SK & BAST**: semua SK dan BAST kolektif yang tersimpan (buka / cetak ulang / hapus), serta riwayat serah
-  terima per barang (BAST, BAST Pengembalian, Kembalikan, Ubah). Bisa disaring Laptop / Kendaraan / Semua.
+- **Asal isi kolom**: di bawah setiap judul kolom ada tulisan kecil (hanya di layar, tidak ikut dicetak/PDF/Excel/Word):
+  **KIB B** = dari KIB (impor BMD), **SK** = dari file SK yang diunggah, **Daftar Pegawai**, atau **Aplikasi** = diisi di aplikasi.
+  Sel bertanda **SK** (mis. nomor seri) berarti isinya diambil dari SK karena di KIB B kosong.
+- **Mencari pegawai**: di jendela 🤝 Tetapkan dan ✏️ Ubah data, ketik sebagian nama atau NIP di kotak 🔍. Pegawai yang cocok langsung
+  terpilih, dan nama, NIP, serta jabatannya ikut terisi.
+- **Status SK & BAST — 📝 Draf → ✅ Berlaku → ⏹ Diganti**:
+  - Dokumen baru selalu **draf**. Cetakannya bertanda **KONSEP**, dan lampiran SK draf selalu mengikuti pemegang yang aktif saat ini.
+  - Setelah diperiksa, klik **📢 Terbitkan & cetak**. Dokumen dikunci: nomor, tanggal, teks, dan lampirannya dibekukan, lalu jendela cetak terbuka.
+  - Saat SK baru terbit, **SK sebelumnya dengan cakupan yang sama otomatis menjadi ⏹ Diganti** dan tetap tersimpan di Riwayat (bisa dicetak ulang).
+    Setiap pemegang mencatat "berdasarkan SK …", dan SK sebelumnya masuk riwayatnya.
+  - Saat BAST baru terbit untuk barang yang sama, **BAST lamanya menjadi riwayat** ("BAST sebelumnya: …").
+  - Bila ada yang salah setelah terbit, klik **↩ Kembalikan ke draf** (khusus SK), perbaiki, lalu terbitkan lagi.
+  - **📄 SK baru dari SK ini** membuat draf baru dengan teks yang sama. Nomor dan tanggalnya dikosongkan.
+  - SK hasil impor file Excel yang sudah bernomor dianggap sudah terbit.
+- Tab **📄 BAST**: pilih *Laptop / Kendaraan / Semua*, lalu pilih jenisnya: *BAST perorangan*, *BAST kolektif* (berita acara +
+  lampiran mendatar dengan tanda tangan penerima), atau *BAST Pengembalian*.
+  - Centang barangnya, klik **🖨 Cetak konsep** untuk memeriksa, lalu klik **📢 Terbitkan & cetak**.
+  - BAST perorangan: nomor dan tanggal diisi per barang di jendela yang muncul.
+  - BAST kolektif: satu nomor (isi Nomor BA di atas) untuk semua barang yang dicentang.
+  - Setelah **↩️ Kembalikan**, aplikasi menawarkan langsung mencetak BAST Pengembalian.
+- Tab **SK Pemegang**:
+  - SK boleh lebih dari satu dalam setahun. Pilih SK di daftar (✅ berlaku, 📝 draf, ⏹ diganti) atau **➕ Buat SK baru**.
+  - Pilih cakupan *Laptop / Kendaraan / Semua*. Judul "tentang" dan menimbang ikut berubah.
+  - Kolom *tentang* dan *pejabat* boleh di-Enter untuk memenggal baris.
+  - Lampiran dicetak mendatar (landscape).
+- Tab **🕘 Riwayat SK & BAST**:
+  - Semua SK dan BAST kolektif beserta **statusnya**, bisa dibuka, dicetak ulang, atau dihapus.
+  - Riwayat serah terima per barang: BAST yang berlaku, BAST/SK sebelumnya, pengembalian.
+  - Bisa disaring Laptop / Kendaraan / Semua.
+  - **🧹 Mulai riwayat dari awal…** (khusus Admin) menghapus SK dan BAST kolektif tersimpan. Nomor BAST/SK pemegang aktif ikut dikosongkan,
+    sehingga semuanya bisa diterbitkan ulang dengan tertib. Pemegang dan data barang tidak dihapus. Untuk melanjutkan, ketik **MULAI**.
 - Tombol **Word** mengunduh file Word asli (.docx): kertas F4, rata kiri-kanan, isi tabel rata atas, lampiran mendatar,
   kop resmi dengan logo, tanda tangan di tengah kolomnya.
 - Setiap tab punya kotak **Catatan / keterangan**. Centang **Cetak keterangan** bila catatan (dan kolom Keterangan) ikut dicetak; hilangkan centangnya bila tidak.
@@ -287,6 +318,22 @@ Satu foto memakai sekitar 300 KB, jadi muat sekitar 2.500–3.000 foto.
 - Di mode coba (index.html dari laptop), ruang browser hanya sekitar 5 MB, jadi hanya muat beberapa foto.
 
 ---
+
+## Data & Cadangan — khusus Admin: kembali ke tanggal tertentu & hapus data
+
+- **⏪ Kembalikan data ke tanggal tertentu**: data dikembalikan **persis seperti saat itu**, dan bisa dipilih per menu.
+  - Data yang diubah sesudahnya dikembalikan, data yang terhapus muncul lagi, dan data yang *ditambahkan sesudahnya dihapus*.
+  - Sumbernya ada dua:
+    - **titik pulih**: dibuat otomatis sekali sehari saat Admin memakai aplikasi, dan disimpan di browser laptop Admin itu (14 hari terakhir).
+      Bisa juga dibuat kapan saja dengan **📸 Buat titik pulih sekarang**.
+    - **file cadangan .json** yang pernah diunduh. Untuk tanggal yang lebih lama, simpan cadangan rutin.
+  - Klik **🔍 Bandingkan**. Tabel menunjukkan, per menu, berapa data yang muncul lagi, dikembalikan isinya, atau dihapus.
+    Centang menu yang dikembalikan, klik **⏪ Kembalikan**, lalu ketik **KEMBALIKAN**.
+- **🗑 Hapus data per menu**: pilih *Tahun anggaran ini saja* atau *Semua tahun*, centang menunya, klik hapus, lalu ketik **HAPUS**.
+- Sebelum mengembalikan atau menghapus, aplikasi **otomatis membuat titik pulih "sebelum …"**. Jadi bila keliru, data masih bisa
+  dikembalikan lewat ⏪ (pilih titik pulih "sebelum pemulihan" atau "sebelum hapus").
+- Foto barang, akun pengguna, dan Catatan Aktivitas tidak termasuk. Perubahan ini berlaku untuk semua pengguna.
+- Titik pulih hanya ada di laptop tempat ia dibuat. Bila memakai laptop lain atau membersihkan data browser, pakai file cadangan .json.
 
 ## Setiap kali ada perubahan aplikasi
 
