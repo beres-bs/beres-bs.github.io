@@ -1068,16 +1068,11 @@
   };
   App.adalahAdmin = (peranList) => hakGabung("tulis", peranList) === "semua";
   App.modulAktif = () => terlihat.slice();
-  // urutan peran (centang & daftar pengguna): hak PALING BANYAK di atas — banyak menu yang boleh diubah, lalu yang boleh dilihat
+  // urutan peran (centang & daftar pengguna): menurut config.urutanPeran; peran yang tidak tercantum di belakang
   App.daftarPeran = () => {
-    const nilai = (p) => {
-      const t = hakPeran(p, "tulis"), l = hakPeran(p, "lihat");
-      if (t === "semua") return [1e6, 1e6];
-      const lihat = l === "semua" ? 1e5 : new Set([...l, ...t]).size;
-      return [t.size, lihat];
-    };
-    const asal = Object.keys(K.peran || {});
-    return asal.slice().sort((a, b) => { const x = nilai(a), y = nilai(b); return y[0] - x[0] || y[1] - x[1] || asal.indexOf(a) - asal.indexOf(b); });
+    const asal = Object.keys(K.peran || {}), u = K.urutanPeran || [];
+    const no = (p) => { const i = u.indexOf(p); return i < 0 ? 999 + asal.indexOf(p) : i; };
+    return asal.slice().sort((a, b) => no(a) - no(b));
   };
 
   // peta peran -> koleksi yang boleh ditulis (dipakai aturan keamanan Firestore)

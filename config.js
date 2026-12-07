@@ -117,6 +117,9 @@ window.KONFIG = {
     // Penyedia (pihak luar): hanya melihat kontrak & data perusahaannya SENDIRI (dipilih Admin di menu Pengguna)
     "Penyedia":                  { lihat: ["spj-kontrak", "spj-penyedia"], tulis: [] },
   },
+  // Urutan peran di centang peran & daftar Pengguna (peran baru yang tidak ditulis di sini tampil paling bawah)
+  urutanPeran: ["Admin", "Pimpinan", "PPTK", "Operator SPJ", "Operator Persediaan", "Operator Barang",
+    "Operator SPJ & Barang", "Operator Aset (KIB & KIR)", "Operator Kepegawaian", "Penyedia"],
   // Menu yang HANYA boleh diubah Admin (peran lain tetap bisa melihat & memilihnya di Barang Masuk/Keluar)
   hanyaAdmin: ["barang", "cek-realisasi"],   // Master Barang Persediaan; unggah SPJ Fungsional / LRA
   // Menu yang HANYA terlihat oleh Admin

@@ -113,16 +113,41 @@ App.daftarModul({
       return true;
     };
 
+    // URUTAN DAFTAR: bisa beberapa tingkat (Urut 1, lalu 2, lalu 3), tersimpan di browser.
+    const urutPeran = (a) => Math.min(...App.daftarPeranDari(a.peran).map((p) => { const i = peranList.indexOf(p); return i < 0 ? 99 : i; }), 99);
+    const teksBid = (a) => { const s = App.daftarPeranDari(a.subKegiatan).filter(Boolean); return s.length ? "~" + s[0] : (teksBidang(a.bidang) || ["~~semua"]).join(", "); };
+    const KUNCI_URUT = {
+      status: { label: "Status (aktif dulu)", f: (a, b) => (b.aktif === true) - (a.aktif === true) },
+      peran: { label: "Peran (urutan peran)", f: (a, b) => urutPeran(a) - urutPeran(b) },
+      nama: { label: "Nama (A–Z)", f: (a, b) => String(a.nama || "").localeCompare(String(b.nama || ""), "id") },
+      nip: { label: "NIP", f: (a, b) => String(a.nip || "").localeCompare(String(b.nip || ""), "id", { numeric: true }) },
+      jabatan: { label: "Jabatan (A–Z)", f: (a, b) => String(a.jabatan || "").localeCompare(String(b.jabatan || ""), "id") },
+      cakupan: { label: "Bidang / sub-kegiatan", f: (a, b) => teksBid(a).localeCompare(teksBid(b), "id", { numeric: true }) },
+    };
+    const URUT_AWAL = ["status", "peran", "nama"];
+    let urutan;
+    try { urutan = JSON.parse(localStorage.getItem("beres_urut_pengguna") || "null"); } catch (e) { urutan = null; }
+    if (!Array.isArray(urutan) || urutan.length !== 3) urutan = URUT_AWAL.slice();
+    const pilihUrut = (i) => `<label class="kecil">${i === 0 ? "Urutkan menurut" : "lalu"} <select data-urut="${i}">` +
+      (i ? '<option value="">—</option>' : "") +
+      Object.entries(KUNCI_URUT).map(([k, v]) => `<option value="${k}"${urutan[i] === k ? " selected" : ""}>${v.label}</option>`).join("") + "</select></label>";
+
     async function gambar() {
       let daftar = [];
       try { daftar = await akun.daftarAnggota(); }
       catch (e) { el.querySelector(".wadah").innerHTML = '<div class="pita">Tidak bisa membaca daftar pengguna: ' + App.esc(App.pesanGalat(e)) + "</div>"; return; }
-      const urutPeran = (a) => Math.min(...App.daftarPeranDari(a.peran).map((p) => { const i = peranList.indexOf(p); return i < 0 ? 99 : i; }), 99);
-      daftar.sort((a, b) => (b.aktif === true) - (a.aktif === true) || urutPeran(a) - urutPeran(b) || String(a.nama).localeCompare(b.nama, "id"));
       el._daftar = daftar;
-      el.querySelector(".wadah").innerHTML = `<div class="tabel-bungkus"><table><thead><tr><th>No</th><th>NIP</th><th>Nama</th><th>Jabatan</th><th>Peran</th><th>Cakupan (bidang / sub-kegiatan)</th><th>Status</th><th class="aksi"></th></tr></thead><tbody>` +
+      tampilkan();
+    }
+    function tampilkan() {
+      const daftar = (el._daftar || []).slice();
+      daftar.sort((a, b) => { for (const k of urutan) { const r = k && KUNCI_URUT[k] ? KUNCI_URUT[k].f(a, b) : 0; if (r) return r; } return 0; });
+      const urutkanPeran = (p) => App.daftarPeranDari(p).slice().sort((x, y) => (peranList.indexOf(x) + 1 || 99) - (peranList.indexOf(y) + 1 || 99));
+      el.querySelector(".wadah").innerHTML = `<div class="baris-alat" style="gap:8px;flex-wrap:wrap;margin-bottom:6px">${[0, 1, 2].map(pilihUrut).join(" ")}
+          <button class="tombol kecil-btn" type="button" data-urut-awal title="Kembali ke urutan bawaan: Status → Peran → Nama">↺ Bawaan</button></div>
+        <div class="tabel-bungkus"><table><thead><tr><th>No</th><th>NIP</th><th>Nama</th><th>Jabatan</th><th>Peran</th><th>Cakupan (bidang / sub-kegiatan)</th><th>Status</th><th class="aksi"></th></tr></thead><tbody>` +
         daftar.map((a, i) => `<tr class="${a.aktif === true ? "" : "redup"}"><td>${i + 1}</td><td>${App.esc(a.nip)}</td><td>${App.esc(a.nama)}${a.uid === saya.uid ? " <span class='kecil'>(Anda)</span>" : ""}</td>
-          <td>${App.esc(a.jabatan || "")}</td><td>${App.daftarPeranDari(a.peran).map((p) => `<span class="lencana">${App.esc(p)}</span>`).join(" ")}</td>
+          <td>${App.esc(a.jabatan || "")}</td><td>${urutkanPeran(a.peran).map((p) => `<span class="lencana">${App.esc(p)}</span>`).join(" ")}</td>
           <td class="kecil">${cakupan(a)}</td><td>${a.aktif === true ? "Aktif" : "Nonaktif"}</td>
           <td class="aksi"><button class="tombol kecil-btn" data-ubah="${App.esc(a.uid)}">Ubah</button>
             ${a.uid === saya.uid ? "" : `<button class="tombol kecil-btn" data-sandi="${App.esc(a.uid)}">🔑 Kata sandi</button> <button class="tombol kecil-btn bahaya" data-hapus="${App.esc(a.uid)}">🗑 Hapus</button>`}</td></tr>`).join("") +
@@ -281,6 +306,15 @@ App.daftarModul({
       if (a("data-ubah")) ubah(a("data-ubah"));
       if (a("data-sandi")) gantiSandiPegawai(a("data-sandi"));
       if (a("data-hapus")) hapusAkun(a("data-hapus"));
+      if (e.target.closest("[data-urut-awal]")) { urutan = URUT_AWAL.slice(); simpanUrut(); tampilkan(); }
+    };
+    const simpanUrut = () => { try { localStorage.setItem("beres_urut_pengguna", JSON.stringify(urutan)); } catch (x) {} };
+    el.querySelector(".wadah").onchange = (e) => {
+      const s = e.target.closest("[data-urut]");
+      if (!s) return;
+      urutan[Number(s.dataset.urut)] = s.value;
+      simpanUrut();
+      tampilkan();
     };
     gambar();
   },
