@@ -241,6 +241,9 @@ App.daftarModul({
 
     const isiCatatan = (tab) => (catatan.isi && catatan.isi[tab] != null ? catatan.isi[tab] : CATATAN_AWAL[tab] || "");
     const cetakKet = (tab) => !!bacaLokal("cetakket_" + tab, true);
+    // kolom Kelengkapan di BAST: boleh tidak dicetak (layar tetap tampil pudar)
+    const cetakLengkap = () => !!bacaLokal("cetaklengkap", true);
+    const kelasLengkap = () => (cetakLengkap() ? "" : "tak-cetak mati");
     const kelasKet = (tab) => "ket-opsional" + (cetakKet(tab) ? "" : " tak-cetak mati");
     const kotakKet = (tab) => {
       const t = isiCatatan(tab).trim();
@@ -249,8 +252,14 @@ App.daftarModul({
 
     // ---------- tanda tangan surat (jabatan panjang dipecah per baris, rata tengah) ----------
     const nipBaris = (nip) => "NIP. " + (nip ? esc(nip) : titik);
-    const kolomTtd = (atas, jabatanHtml, nama, nip, pangkat) => `<td>${atas}<br>${jabatanHtml}<div class="ruang-ttd"></div><b><u>${esc(nama || titik)}</u></b><br>${pangkat ? esc(pangkat) + "<br>" : ""}${nipBaris(nip)}</td>`;
-    const ttd2 = (kiri, kanan) => `<table class="ttd-surat tanpa-garis"><tr>${kiri}${kanan}</tr></table>`;
+    const kolomTtd = (atas, jabatanHtml, nama, nip, pangkat) => `<td>${atas}<br>${jabatanHtml}<!--NAMA--><div class="ruang-ttd"></div><b><u>${esc(nama || titik)}</u></b><br>${pangkat ? esc(pangkat) + "<br>" : ""}${nipBaris(nip)}</td>`;
+    // tanda tangan berdampingan: bagian atas (tempat/tanggal + jabatan) satu baris, nama & NIP di baris berikutnya
+    // → nama kiri dan kanan selalu SEJAJAR walaupun jumlah baris jabatannya berbeda
+    const ttdSejajar = (tds, kelas) => {
+      const bagi = tds.map((s) => { const m = String(s).match(/^<td([^>]*)>([\s\S]*)<\/td>$/); const [a, b] = (m ? m[2] : s).split("<!--NAMA-->"); return { attr: m ? m[1] : "", a: a || "", b: b || "" }; });
+      return `<table class="ttd-surat tanpa-garis ttd-sejajar${kelas ? " " + kelas : ""}"><tr>${bagi.map((x) => `<td${x.attr}>${x.a}</td>`).join("")}</tr><tr class="ttd-bawah">${bagi.map((x) => `<td${x.attr}>${x.b}</td>`).join("")}</tr></table>`;
+    };
+    const ttd2 = (kiri, kanan) => ttdSejajar([kiri, kanan]);
     const ttdTengah = (isi) => `<table class="ttd-surat tanpa-garis"><tr><td class="kosong-ttd sempit"></td>${isi}<td class="kosong-ttd sempit"></td></tr></table>`;
     const ttdKanan = (isi) => `<table class="ttd-surat tanpa-garis"><tr><td class="kosong-ttd lebar"></td>${isi}</tr></table>`;
     const jabKepalaHtml = (kp) => App.jabatanHtml(jabKepala(kp) + " selaku " + selaku(kp), 46);
@@ -382,7 +391,7 @@ App.daftarModul({
           <table class="ctk-tabel"><thead><tr>${kepalaTabel}<th class="aksi"></th></tr></thead>
             <tbody>${baris || `<tr><td colspan="${nKol}" class="kosong">${st.statusPegang === "belum" ? "Semua barang sudah ada pemegangnya." : kend ? "Tidak ada kendaraan (kode 1.3.2.02 atau bernomor polisi) di KIB B." : "Tidak ada laptop/notebook/PC di KIB B. Centang “Tampilkan semua Peralatan & Mesin” untuk memilih barang lain."}</td></tr>`}</tbody></table>
           ${kotakKet(tab)}
-          <table class="ttd-surat tanpa-garis daftar-ttd"><tr>${kolomTtd("Mengetahui,", jabKepalaHtml(pj), pj.nama, pj.nip)}<td class="kosong-ttd"></td>${kolomTtd(esc(kop.kota || "") + ", " + esc(tglPanjang(hariIni())), "Pengurus Barang Pengguna", pb.nama, pb.nip)}</tr></table>
+          ${ttdSejajar([kolomTtd("Mengetahui,", jabKepalaHtml(pj), pj.nama, pj.nip), '<td class="kosong-ttd"></td>', kolomTtd(esc(kop.kota || "") + ", " + esc(tglPanjang(hariIni())), "Pengurus Barang Pengguna", pb.nama, pb.nip)], "daftar-ttd")}
         </section>
         ${editorKet(tab)}`;
     }
@@ -394,6 +403,7 @@ App.daftarModul({
             <b>📝 Catatan / keterangan</b>
             <label class="centang-ringan"><input type="checkbox" class="cetak-ket" data-tab="${tab}"${cetakKet(tab) ? " checked" : ""}> Cetak keterangan</label>
             <span class="kecil">(centang = kotak “Keterangan”${tab === "laptop" || tab === "kendaraan" ? " dan kolom Keterangan" : ""} ikut dicetak/diunduh)</span>
+            ${tab === "dokumen" ? `<label class="centang-ringan" title="Kolom Kelengkapan (charger, tas, STNK, kunci …) ikut dicetak di BAST"><input type="checkbox" class="cetak-lengkap"${cetakLengkap() ? " checked" : ""}> Cetak kolom Kelengkapan</label>` : ""}
             ${tab === "dokumen" || tab === "sk" ? pilihMerk() : ""}
           </div>
           <textarea class="isi-ket" rows="3" style="width:100%"${bisaTulis ? "" : " readonly"}>${esc(isiCatatan(tab))}</textarea>
@@ -404,16 +414,16 @@ App.daftarModul({
     // ---------- dokumen BAST ----------
     function tabelBarangSurat(list, denganPenerima) {
       const kend = list.some(kendaraanR);
-      const kk = kelasKet("dokumen");
-      const kepalaT = `<tr><th>No</th>${denganPenerima ? thS("Nama / NIP Penerima", "Daftar Pegawai") + thS("Jabatan", "Daftar Pegawai") : ""}${thS("Jenis / Nama Barang", "KIB B")}${thS("Kode Barang", "KIB B")}${thS("Noreg", "KIB B")}${thS("Tahun", "KIB B")}${thS("Merk / Type", "KIB B / SK")}${kend ? thS("No. Polisi", "KIB B / SK") + thS("No. Rangka / No. Mesin", "KIB B / SK") : thS("No. Seri Pabrik", "KIB B / SK")}${thS("Kondisi", "Aplikasi")}${thS("Kelengkapan", "Aplikasi")}${thS("Keterangan", "Aplikasi", kk)}${denganPenerima ? "<th>Tanda Tangan</th>" : ""}</tr>`;
+      const kk = kelasKet("dokumen"), kl = kelasLengkap();
+      const kepalaT = `<tr><th>No</th>${denganPenerima ? thS("Nama / NIP Penerima", "Daftar Pegawai") + thS("Jabatan", "Daftar Pegawai") : ""}${thS("Jenis / Nama Barang", "KIB B")}${thS("Kode Barang", "KIB B")}${thS("Noreg", "KIB B")}${thS("Tahun", "KIB B")}${thS("Merk / Type", "KIB B / SK")}${kend ? thS("No. Polisi", "KIB B / SK") + thS("No. Rangka / No. Mesin", "KIB B / SK") : thS("No. Seri Pabrik", "KIB B / SK")}${thS("Kondisi", "Aplikasi")}${thS("Kelengkapan", "Aplikasi", kl)}${thS("Keterangan", "Aplikasi", kk)}${denganPenerima ? '<th class="th-ttd-lampiran">Tanda Tangan</th>' : ""}</tr>`;
       const isi = list.map((r, i) => {
         const b = brg(r);
         const kb = App.adalahKendaraan(b) || kendaraanR(r);
-        return `<tr><td class="tengah">${i + 1}</td>${denganPenerima ? `<td>${esc(r.nama)}${r.nip ? "<br>NIP " + esc(r.nip) : ""}</td><td>${esc(r.jabatan || "")}</td>` : ""}<td>${esc(b.nama || "")}</td>
+        return `<tr><td class="tengah">${i + 1}</td>${denganPenerima ? `<td>${esc(r.nama)}${r.nip ? '<br><span style="white-space:nowrap">NIP ' + esc(r.nip) + "</span>" : ""}</td><td>${esc(r.jabatan || "")}</td>` : ""}<td>${esc(b.nama || "")}</td>
           <td style="white-space:nowrap">${esc(b.kode || "")}</td><td class="tengah">${esc(b.register || "")}</td><td class="tengah">${esc(b.tahun || "")}</td><td>${merkSel(b, r, kb)}</td>
           ${kend ?`<td>${kb ? selDari(b, "noPolisi", App.nopolBersih(b.noPolisi)) : "-"}</td><td>${kb ? [selDari(b, "noRangka"), selDari(b, "noMesin")].filter(Boolean).join(" / ") : selDari(b, "noPabrik") || "-"}</td>` : `<td>${selDari(b, "noPabrik") || "-"}</td>`}
-          <td>${esc(r.kondisi || b.kondisi || "")}</td><td>${esc(r.kelengkapan || "-")}</td><td class="${kk}">${esc(r.ket || "")}</td>
-          ${denganPenerima ? `<td class="ttd-lampiran" style="text-align:${i % 2 ? "center" : "left"}">${i + 1}. ...............</td>` : ""}</tr>`;
+          <td>${esc(r.kondisi || b.kondisi || "")}</td><td class="${kl}">${esc(r.kelengkapan || "-")}</td><td class="${kk}">${esc(r.ket || "")}</td>
+          ${denganPenerima ? `<td class="ttd-lampiran"><div class="ttd-zz ${i % 2 ? "kanan" : "kiri"}">${i + 1}. ....................</div></td>` : ""}</tr>`;
       }).join("");
       return `<table class="tabel-surat"><thead>${kepalaT}</thead><tbody>${isi}</tbody></table>`;
     }
@@ -1647,7 +1657,12 @@ App.daftarModul({
         .tabel-surat th { background: #f1f3f5; text-align: center; vertical-align: middle; white-space: normal; }
         .tabel-surat tr.no-kolom th { font-weight: normal; font-size: 10px; padding: 1px 3px; background: #fafafa; }
         .tabel-surat tr.total td { background: #f7f7f7; }
-        .tabel-surat td.ttd-lampiran { vertical-align: bottom; height: 34px; white-space: nowrap; min-width: 80px; }
+        .tabel-surat th.th-ttd-lampiran { width: 13%; }
+        .tabel-surat td.ttd-lampiran { vertical-align: bottom; height: 40px; white-space: nowrap; padding: 2px 6px 4px; }
+        .ttd-zz { width: 62%; text-align: left; }
+        .ttd-zz.kanan { margin-left: auto; }
+        .ttd-sejajar td { vertical-align: top; }
+        .ttd-sejajar tr.ttd-bawah td { padding-top: 0; }
         .lamp-kendaraan th, .lamp-kendaraan td { font-size: 10.5px; padding: 2px 3px; }
         .surat ol { margin: 4px 0 8px 20px; padding: 0; } .surat ol li { margin: 2px 0; text-align: justify; }
         .surat ol.huruf { list-style: none; margin-left: 0; } .surat ol.huruf li { display: flex; gap: 6px; } .surat ol.huruf li > span { flex: none; width: 14px; }
@@ -1819,6 +1834,7 @@ App.daftarModul({
       else if (t.classList.contains("per-bidang")) { st.perBidang = t.checked; simpanLokal("perbidang", t.checked); gambar(); }
       else if (t.classList.contains("file-sk")) { const f = [...t.files]; t.value = ""; if (f.length) imporSk(f); }
       else if (t.classList.contains("cetak-ket")) { simpanLokal("cetakket_" + t.dataset.tab, t.checked); gambar(); }
+      else if (t.classList.contains("cetak-lengkap")) { simpanLokal("cetaklengkap", t.checked); gambar(); }
       else if (t.classList.contains("merk-cetak")) { simpanLokal("merkCetak", t.value); gambar(); }
       else if (t.classList.contains("jenis-dok")) { st.jenisDok = t.value; st.pilihDok = new Set(); gambar(); }
       else if (t.classList.contains("jenis-barang")) { st.jenisBarang = t.value; simpanLokal("jenisbarang", t.value); st.pilihDok = new Set(); gambar(); }
