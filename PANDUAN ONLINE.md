@@ -237,6 +237,13 @@ nama, gelar, jabatan, dan pejabat tahun 2026, setiap dokumen mengambil data yang
 | **Pejabat diganti orang lain** | Pejabat lama: **Ubah** lalu isi *Menjabat sampai tanggal*. Lalu **tambah** pejabat baru dengan *Menjabat mulai tanggal*. Jangan menimpa data pejabat lama. |
 | **Pegawai pindah / pensiun** | **Ubah** lalu isi *Bertugas sampai tanggal*, atau pilih Keterangan "Pindah / pensiun" (tanggal terisi otomatis kemarin). |
 
+- **⚠ Peringatan tanggal bertabrakan**:
+  - Penandatangan baru/diubah yang masa jabatannya bertabrakan dengan pejabat lain akan memunculkan peringatan dan daftar pejabat yang bertabrakan.
+    Yang diperiksa: peran yang sama (Pengguna Anggaran, Bendahara Pengeluaran, Pengurus Barang), jabatan yang sama persis,
+    atau PPTK dengan sub-kegiatan yang sama.
+  - Pilih **Batal** untuk kembali memperbaiki tanggal, atau **OK** untuk tetap menyimpan.
+  - "Sampai" yang lebih awal dari "mulai" ditolak. Di **🕘 Ganti data**, tanggal yang bertabrakan dengan data lama
+    atau sebelum awal masa jabatan juga ditolak.
 - Kolom **Masa berlaku** menunjukkan masa jabatan dan jumlah data lama (🕘). Tabel selalu menampilkan data terbaru.
 - Data lama yang salah bisa dihapus lewat **🕘 Ganti data** dengan mencentang data lama tersebut.
 - Tanggal yang dipakai untuk memilih data:

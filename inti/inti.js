@@ -296,9 +296,12 @@
     const baru = {}; kolom.forEach((k) => (baru[k.key] = h["k_" + k.key]));
     const berubah = kolom.some((k) => String(r[k.key] == null ? "" : r[k.key]) !== baru[k.key]);
     if (berubah) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(h.mulai || "")) { App.toast("Isi tanggal mulai berlaku.", 5000); return false; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(h.mulai || "")) { alert("Isi tanggal mulai berlaku."); return false; }
       const sampai = App.geserHari(h.mulai, -1);
-      if (riwayat.some((e) => e.sampai >= sampai)) { App.toast("Tanggal mulai harus sesudah data lama terakhir (" + tglPendek(riwayat[riwayat.length - 1].sampai) + ").", 7000); return false; }
+      // ⚠ tanggal bertabrakan dengan data lama / di luar masa jabatan
+      if (riwayat.some((e) => e.sampai >= sampai)) { alert("⚠ Tanggal bertabrakan dengan data lama.\n\nData lama terakhir berlaku s.d. " + tglPendek(riwayat[riwayat.length - 1].sampai) + ", jadi data baru harus mulai sesudah tanggal itu.\nPeriksa lagi tanggalnya (atau centang data lama yang salah untuk dihapus)."); return false; }
+      if (r.berlakuMulai && h.mulai <= r.berlakuMulai) { alert("⚠ Tanggal mulai (" + tglPendek(h.mulai) + ") tidak sesudah awal masa jabatan / tugas (" + tglPendek(r.berlakuMulai) + ").\n\nBila memang salah isi sejak awal, pakai tombol Ubah (koreksi)."); return false; }
+      if (r.berlakuSampai && h.mulai > r.berlakuSampai && !confirm("⚠ Tanggal mulai (" + tglPendek(h.mulai) + ") sesudah akhir masa jabatan / tugas (" + tglPendek(r.berlakuSampai) + ").\nData baru tidak akan terpakai di dokumen mana pun.\n\nOK = tetap simpan · Batal = periksa lagi")) return false;
       const lama = {}; kolom.forEach((k) => (lama[k.key] = r[k.key] == null ? "" : r[k.key]));
       const p = App.pengguna || {};
       riwayat = riwayat.concat([{ sampai, data: lama, oleh: p.nama || "", waktu: new Date().toISOString() }]);
@@ -1380,7 +1383,8 @@
           d[k.key] = v;
         }
         try {
-          if (o.sebelumSimpan) await o.sebelumSimpan(d, baris || null);
+          // sebelumSimpan mengembalikan false → batal simpan, form dibuka lagi untuk diperbaiki
+          if (o.sebelumSimpan && (await o.sebelumSimpan(d, baris || null)) === false) { dlg.showModal(); return; }
           await App.db.simpan(o.koleksi, d);
           dlg.remove();
           App.toast("Tersimpan.");

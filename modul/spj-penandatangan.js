@@ -26,7 +26,16 @@
       petunjuk: "Isi bila diganti pejabat lain. Dokumen sampai tanggal ini tetap memakai pejabat ini. Ganti gelar / jabatan orang yang sama: pakai tombol 🕘 Ganti data." },
     { key: "_masa", label: "Masa berlaku", tipe: "teks", hitung: (r) => App.teksMasaBerlaku(r) },
   ];
-  const KOLOM_GANTI = [{ key: "nama", label: "Nama lengkap & gelar" }, { key: "jabatan", label: "Jabatan" }, { key: "nip", label: "NIP" }, { key: "pangkat", label: "Pangkat / golongan" }];
+  // peran yang pada satu waktu hanya dijabat satu orang → masa jabatannya tidak boleh bertabrakan
+  const PERAN_TUNGGAL = ["Pengguna Anggaran", "Bendahara Pengeluaran", "Pengurus Barang"];
+  const normJab = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const kegDari = (p) => (Array.isArray(p.kegiatan) ? p.kegiatan : p.kegiatan ? [p.kegiatan] : []).map(String);
+  // rentang masa jabatan; yang "Tidak aktif" tanpa tanggal sampai dianggap sudah tidak menjabat (tidak diperiksa)
+  const rentang = (p) => (App.TIDAK_AKTIF.includes(p.aktif) && !p.berlakuSampai ? null : [p.berlakuMulai || "0000-01-01", p.berlakuSampai || "9999-12-31"]);
+  const masaBertabrakan = (a, b) => { const x = rentang(a), y = rentang(b); return !!x && !!y && x[0] <= y[1] && y[0] <= x[1]; };
+  const tglId = (iso) => iso.split("-").reverse().join("-");
+  const teksMasa = (p) => (p.berlakuMulai ? "mulai " + tglId(p.berlakuMulai) : "sejak awal") + " s.d. " + (p.berlakuSampai ? tglId(p.berlakuSampai) : "sekarang");
+  const KOLOM_GANTI =[{ key: "nama", label: "Nama lengkap & gelar" }, { key: "jabatan", label: "Jabatan" }, { key: "nip", label: "NIP" }, { key: "pangkat", label: "Pangkat / golongan" }];
   App.daftarModul({
     id: "spj-penandatangan", judul: "Penandatangan", ikon: "✍️", koleksi: ["penandatangan"], kolom: KOLOM,
     async tampil(el) {
@@ -54,12 +63,20 @@
             d.berlakuSampai = App.geserHari(App.isoLokal(), -1);
             App.toast("“Menjabat sampai” diisi kemarin, supaya dokumen sebelum hari ini tetap memakai pejabat ini. Ubah bila tanggalnya lain.", 9000);
           }
-          if (d.berlakuMulai && d.berlakuSampai && d.berlakuSampai < d.berlakuMulai) { App.toast("Tanggal “sampai” lebih awal dari “mulai” — periksa lagi.", 7000); }
-          if (d.peran !== "PPTK" || !Array.isArray(d.kegiatan) || !d.kegiatan.length) return;
-          // satu sub-kegiatan sebaiknya hanya dipegang satu PPTK aktif
-          const lain = (await App.db.semua("penandatangan")).filter((p) => p.id !== d.id && p.peran === "PPTK" && p.aktif !== "Tidak aktif" && Array.isArray(p.kegiatan));
-          const bentrok = lain.filter((p) => p.kegiatan.some((x) => d.kegiatan.includes(x)));
-          if (bentrok.length) App.toast("Catatan: sebagian sub-kegiatan juga dicentang pada PPTK " + bentrok.map((p) => p.nama).join(", ") + " — yang dipakai PPTK pertama di daftar.", 8000);
+          if (d.berlakuMulai && d.berlakuSampai && d.berlakuSampai < d.berlakuMulai) {
+            alert("Tanggal “Menjabat sampai” lebih awal dari “Menjabat mulai”. Periksa lagi tanggalnya.");
+            return false;
+          }
+          // ⚠ masa jabatan bertabrakan: peran yang hanya dijabat satu orang, jabatan yang sama persis, atau PPTK dengan sub-kegiatan yang sama
+          const bentrok = (await App.db.semua("penandatangan")).filter((p) => p.id !== d.id && masaBertabrakan(d, p) &&
+            ((p.peran === d.peran && PERAN_TUNGGAL.includes(d.peran)) || (normJab(p.jabatan) && normJab(p.jabatan) === normJab(d.jabatan) && d.peran !== "PPTK") ||
+             (d.peran === "PPTK" && p.peran === "PPTK" && kegDari(d).some((x) => kegDari(p).includes(x)))));
+          if (bentrok.length && !confirm("⚠ PERINGATAN — masa jabatan bertabrakan\n\n" +
+              `${d.nama || "(tanpa nama)"} — ${d.peran} (${teksMasa(d)})\nbertabrakan dengan:\n` +
+              bentrok.map((p) => `• ${p.nama} — ${p.peran}${d.peran === "PPTK" ? " (sub-kegiatan sama)" : ""} (${teksMasa(p)})`).join("\n") +
+              "\n\nPada tanggal yang bertabrakan, dokumen bisa memakai pejabat yang salah. " +
+              "Periksa “Menjabat mulai / sampai tanggal” (mis. pejabat lama s.d. 31-12-2026, pejabat baru mulai 01-01-2027).\n\n" +
+              "OK = tetap simpan · Batal = kembali memperbaiki")) return false;
         },
       });
     },
