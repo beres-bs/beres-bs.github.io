@@ -243,6 +243,72 @@
   // barang yang dikelola di tab "Laptop & PC" menu Pemegang Barang
   App.adalahKomputerPegang = (b) => App.adalahLaptop(b) || App.adalahPC(b);
 
+  /* ---------- MASA BERLAKU & RIWAYAT DATA (Penandatangan, Pegawai; nanti juga SPJ) ----------
+     r.berlakuMulai / r.berlakuSampai (YYYY-MM-DD, boleh kosong) = masa jabatan / masa tugas orang itu.
+     r.riwayatData = [{ sampai, data: { nama, jabatan, nip, pangkat, … }, oleh, waktu }] = isian LAMA yang berlaku
+       sampai tanggal "sampai" (ganti gelar, pangkat, jabatan). Dokumen bertanggal ≤ "sampai" memakai isian lama itu.
+     Cetakan memanggil App.versiPada(daftar, tanggalDokumen): isian & status aktif disesuaikan dengan tanggal itu,
+     sehingga cetak ulang dokumen 2026 di tahun 2027 tetap memakai nama / gelar / jabatan / pejabat 2026. */
+  App.TIDAK_AKTIF = ["Tidak aktif", "Pindah / pensiun"];
+  App.isoLokal = (d) => { d = d || new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  App.geserHari = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return App.isoLokal(d); };
+  // tanggal acuan bila dokumen tidak punya tanggal: TA lalu → 31 Desember TA itu; TA berjalan → hari ini; TA depan → 1 Januari
+  App.tglAcuan = (tahun) => { const T = Number(tahun || App.K.tahun), kini = App.isoLokal(), th = Number(kini.slice(0, 4)); return !T || T === th ? kini : T < th ? T + "-12-31" : T + "-01-01"; };
+  App.berlakuPada = (r, tgl) => {
+    if (!r) return false;
+    tgl = tgl || App.tglAcuan();
+    if (r.berlakuMulai && tgl < r.berlakuMulai) return false;
+    if (r.berlakuSampai) return tgl <= r.berlakuSampai;
+    return !App.TIDAK_AKTIF.includes(r.aktif);
+  };
+  App.dataPada = (r, tgl) => {
+    if (!r || !Array.isArray(r.riwayatData) || !r.riwayatData.length) return r;
+    tgl = tgl || App.tglAcuan();
+    const e = r.riwayatData.filter((x) => x && x.sampai && tgl <= x.sampai).sort((a, b) => (a.sampai < b.sampai ? -1 : 1))[0];
+    return e ? Object.assign({}, r, e.data) : r;
+  };
+  // daftar (penandatangan / pegawai) seperti keadaannya pada tanggal tgl; tidak = isian "aktif" untuk yang tidak berlaku
+  App.versiPada = (list, tgl, tidak) => (list || []).map((r) => {
+    const d = App.dataPada(r, tgl), ok = App.berlakuPada(r, tgl);
+    const aktif = ok ? (App.TIDAK_AKTIF.includes(r.aktif) || !r.aktif ? "Aktif" : r.aktif) : App.TIDAK_AKTIF.includes(r.aktif) ? r.aktif : tidak || "Tidak aktif";
+    return d === r && aktif === r.aktif ? r : Object.assign({}, d, { aktif });
+  });
+  const tglPendek = (iso) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "");
+  // teks kolom "Masa berlaku" di tabel
+  App.teksMasaBerlaku = (r) => {
+    const a = r.berlakuMulai ? "mulai " + tglPendek(r.berlakuMulai) : "", b = r.berlakuSampai ? "s.d. " + tglPendek(r.berlakuSampai) : "";
+    const n = Array.isArray(r.riwayatData) ? r.riwayatData.length : 0;
+    return [[a, b].filter(Boolean).join(" "), n ? "🕘 " + n + " data lama" : ""].filter(Boolean).join(" · ");
+  };
+  // "Ganti data mulai tanggal": isian sekarang disimpan sebagai riwayat (berlaku s.d. sehari sebelum tanggal), lalu diganti
+  App.gantiDataMulai = async (koleksi, r, kolom) => {
+    const rw = (Array.isArray(r.riwayatData) ? r.riwayatData : []).slice().sort((a, b) => (a.sampai < b.sampai ? -1 : 1));
+    const isian = [
+      { id: "info", label: "Cara kerja", tipe: "info", nilai: "Isian <b>sekarang</b> disimpan sebagai data lama yang berlaku sampai sehari sebelum tanggal di bawah. " +
+        "Dokumen bertanggal sebelum itu (mis. cetak ulang SPJ / laporan tahun lalu) tetap memakai data lama; dokumen sesudahnya memakai data baru." },
+      { id: "mulai", label: "Data baru berlaku mulai tanggal", tipe: "date", nilai: App.isoLokal() },
+    ].concat(kolom.map((k) => ({ id: "k_" + k.key, label: k.label + " (baru)", nilai: r[k.key] == null ? "" : String(r[k.key]), petunjuk: "Sekarang: " + (r[k.key] || "-") })));
+    if (rw.length) isian.push({ id: "hapusRw", label: "Data lama yang tersimpan (centang untuk MENGHAPUS bila salah isi)", tipe: "centang", nilai: [],
+      pilihan: rw.map((e) => ({ nilai: e.sampai, ket: "berlaku s.d. " + tglPendek(e.sampai) + " — " + kolom.map((k) => e.data[k.key]).filter(Boolean).join(" · ") })) });
+    const h = await App.formDialog("🕘 Ganti data mulai tanggal — " + (r.nama || ""), isian, "Simpan");
+    if (!h) return false;
+    let riwayat = rw.filter((e) => !(h.hapusRw || []).includes(e.sampai));
+    const baru = {}; kolom.forEach((k) => (baru[k.key] = h["k_" + k.key]));
+    const berubah = kolom.some((k) => String(r[k.key] == null ? "" : r[k.key]) !== baru[k.key]);
+    if (berubah) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(h.mulai || "")) { App.toast("Isi tanggal mulai berlaku.", 5000); return false; }
+      const sampai = App.geserHari(h.mulai, -1);
+      if (riwayat.some((e) => e.sampai >= sampai)) { App.toast("Tanggal mulai harus sesudah data lama terakhir (" + tglPendek(riwayat[riwayat.length - 1].sampai) + ").", 7000); return false; }
+      const lama = {}; kolom.forEach((k) => (lama[k.key] = r[k.key] == null ? "" : r[k.key]));
+      const p = App.pengguna || {};
+      riwayat = riwayat.concat([{ sampai, data: lama, oleh: p.nama || "", waktu: new Date().toISOString() }]);
+    } else if (riwayat.length === rw.length) { App.toast("Tidak ada yang berubah.", 4000); return false; }
+    const d = Object.assign({}, r, berubah ? baru : {}, { riwayatData: riwayat });
+    await App.db.simpan(koleksi, d);
+    App.toast(berubah ? "✅ Data baru berlaku mulai " + tglPendek(h.mulai) + ". Data lama tetap dipakai untuk dokumen sebelum tanggal itu." : "✅ Riwayat diperbarui.", 6000);
+    return true;
+  };
+
   // Syarat kata sandi (berlaku saat membuat akun, mengganti, dan reset oleh Admin). "" = sudah memenuhi.
   const SANDI_LEMAH = ["12345678", "123456789", "1234567890", "87654321", "password", "password1", "qwerty123", "qwertyui", "11111111", "00000000", "bappeda1", "bappeda123", "beres123"];
   App.cekSandi = (sandi, nip) => {
@@ -346,8 +412,8 @@
     }
     return p;
   };
-  App.pptkSub = async (subId) => App.pptkDari(subId, {
-    penandatangan: await App.db.semua("penandatangan").catch(() => []),
+  App.pptkSub = async (subId, tgl) => App.pptkDari(subId, {
+    penandatangan: App.versiPada(await App.db.semua("penandatangan").catch(() => []), tgl),
     kegiatan: await App.db.semua("kegiatan").catch(() => []),
     kontrak: await App.db.semua("kontrak").catch(() => []),
   });

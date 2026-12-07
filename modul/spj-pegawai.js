@@ -43,7 +43,14 @@
     { key: "status", label: "Status", tipe: "pilih", pilihan: STATUS, bawaan: "PNS" },
     { key: "hp", label: "No. HP", tipe: "teks", sembunyiDiTabel: true },
     { key: "aktif", label: "Keterangan", tipe: "pilih", pilihan: ["Aktif", "Pindah / pensiun"], bawaan: "Aktif" },
+    // masa tugas di OPD ini: dokumen bertanggal di luar masa ini tidak memakai pegawai ini
+    { key: "berlakuMulai", label: "Bertugas mulai tanggal", tipe: "tanggal", sembunyiDiTabel: true, petunjuk: "Boleh kosong. Isi untuk pegawai pindahan / baru." },
+    { key: "berlakuSampai", label: "Bertugas sampai tanggal", tipe: "tanggal", sembunyiDiTabel: true,
+      petunjuk: "Isi bila pindah / pensiun. Ganti gelar / pangkat / jabatan orang yang sama: pakai tombol 🕘 Ganti data." },
+    { key: "_masa", label: "Masa berlaku", tipe: "teks", hitung: (r) => App.teksMasaBerlaku(r) },
   ];
+  const KOLOM_GANTI = [{ key: "nama", label: "Nama lengkap & gelar" }, { key: "nip", label: "NIP" }, { key: "golongan", label: "Golongan (mis. III/b, PPPK IX)" },
+    { key: "pangkat", label: "Pangkat" }, { key: "jabatan", label: "Jabatan" }, { key: "bidang", label: "Bidang / unit kerja" }];
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const nipBersih = (s) => String(s || "").replace(/\D/g, "");
   const idDari = (p) => (nipBersih(p.nip).length >= 8 ? "pg_" + nipBersih(p.nip) : "pgn_" + norm(p.nama).slice(0, 60));
@@ -51,14 +58,29 @@
   App.daftarModul({
     id: "spj-pegawai", judul: "Daftar Pegawai", ikon: "🧑‍💼", koleksi: ["pegawai"], kolom: KOLOM,
     async tampil(el) {
-      await App.crud(el, {
+      const bisa = App.bolehTulis("spj-pegawai");
+      let hasil = null;
+      hasil = await App.crud(el, {
+        aksiBaris: (r) => (bisa ? `<button type="button" class="tombol kecil-btn" data-ganti="${App.esc(r.id)}" title="Ganti nama / gelar / pangkat / jabatan mulai tanggal tertentu (data lama tetap dipakai untuk dokumen sebelumnya)">🕘 Ganti data</button> ` : ""),
+        klikAksi: async (e) => {
+          const t = e.target.closest("[data-ganti]");
+          if (!t) return false;
+          const r = (await App.db.semua("pegawai")).find((x) => x.id === t.dataset.ganti);
+          if (r && (await App.gantiDataMulai("pegawai", r, KOLOM_GANTI).catch((x) => { App.toast("Gagal: " + x.message, 6000); return false; }))) hasil && hasil.gambar();
+          return true;
+        },
         judul: "Daftar Pegawai", judulSatuan: "Pegawai", koleksi: "pegawai", kolom: KOLOM,
-        keterangan: "Data pegawai untuk SPT / SPPD dan dokumen lain. Isi satu per satu, <b>unggah Excel</b> daftar pegawai (kolom Nama, NIP, Pangkat/Golongan, Jabatan, Bidang), atau ambil dari menu Penandatangan. Unggah ulang memperbarui data yang NIP-nya sama.",
+        keterangan: "Data pegawai untuk SPT / SPPD dan dokumen lain. Isi satu per satu, <b>unggah Excel</b> daftar pegawai (kolom Nama, NIP, Pangkat/Golongan, Jabatan, Bidang), atau ambil dari menu Penandatangan. Unggah ulang memperbarui data yang NIP-nya sama.<br>" +
+          "<b>Ubah</b> = membetulkan salah ketik (berlaku untuk semua dokumen, juga dokumen lama). <b>🕘 Ganti data</b> = perubahan resmi mulai tanggal tertentu (gelar baru, naik pangkat, jabatan baru): dokumen sebelum tanggal itu tetap memakai data lama.",
         saring: { key: "bidang", label: "bidang", pilihan: App.K.bidang || [] },
         urut: (a, b) => (a.aktif === "Pindah / pensiun") - (b.aktif === "Pindah / pensiun") || urutGol(a.golongan) - urutGol(b.golongan) || String(a.nama).localeCompare(b.nama, "id"),
         // klik judul kolom / pilih "Urut: …" → golongan diurutkan dari yang tertinggi (IV/e … I/a, lalu PPPK)
         kunciUrut: { golongan: (r) => (r.golongan ? urutGol(r.golongan) : ""), pangkat: (r) => (r.golongan ? urutGol(r.golongan) : r.pangkat || "") },
         async sebelumSimpan(d) {
+          if (d.aktif === "Pindah / pensiun" && !d.berlakuSampai) {
+            d.berlakuSampai = App.geserHari(App.isoLokal(), -1);
+            App.toast("“Bertugas sampai” diisi kemarin, supaya dokumen sebelum hari ini tetap memakai data pegawai ini. Ubah bila tanggalnya lain.", 9000);
+          }
           if (d.golongan && PANGKAT[d.golongan] && !d.pangkat) d.pangkat = PANGKAT[d.golongan];
           if (d.nip) d.nip = nipBersih(d.nip) || d.nip;
         },
@@ -98,7 +120,7 @@
     const B = (App.K.bidang || []).slice();
     const TANPA = "(Tanpa bidang)";
     const esc = App.esc;
-    const pejabat = pjb.filter((p) => p.nama && p.aktif !== "Tidak aktif");
+    const pejabat = App.versiPada(pjb).filter((p) => p.nama && p.aktif !== "Tidak aktif");
     const kepala = pejabat.find((p) => /Pengguna Anggaran/.test(p.peran || "")) || pejabat[0];
     const simpanOpsi = () => { try { localStorage.setItem(KUNCI_ABSEN, JSON.stringify(o)); } catch (e) {} };
     const bidangOf = (p) => (p.bidang && String(p.bidang).trim()) || TANPA;
@@ -112,7 +134,7 @@
     const semuaBidang = () => { const ada = new Set(peg.map(bidangOf)); return B.filter((b) => ada.has(b)).concat([...ada].filter((b) => !B.includes(b)).sort()); };
 
     function lembar() {
-      const terpilih = peg.filter((p) => p.nama && p.aktif !== "Pindah / pensiun" && o.status.includes(p.status || ""));
+      const terpilih = App.versiPada(peg, undefined, "Pindah / pensiun").filter((p) => p.nama && !App.TIDAK_AKTIF.includes(p.aktif) && o.status.includes(p.status || ""));
       let kelompok;
       if (o.cakupan === "semua") kelompok = [{ judul: "", isi: terpilih }];
       else {

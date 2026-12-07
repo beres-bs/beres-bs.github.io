@@ -253,10 +253,12 @@
   P.n = (v) => (Number(v) ? App.rp(v) : "-");
 
   // Penandatangan laporan persediaan
-  P.pejabat = async () => {
-    const semua = await App.db.semua("penandatangan").catch(() => []);
+  // tgl = tanggal dokumen (mis. akhir periode laporan); kosong = tanggal acuan TA (TA lalu → 31 Desember)
+  P.pejabatDari = (list, tgl) => {
+    const semua = App.versiPada(list, tgl);
     const cari = (peran) => semua.find((p) => p.aktif !== "Tidak aktif" && peran.includes(p.peran)) || { nama: "", nip: "", jabatan: "" };
     return { pengguna: cari(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"]), pengurus: cari(["Pengurus Barang"]) };
   };
+  P.pejabat = async (tgl) => P.pejabatDari(await App.db.semua("penandatangan").catch(() => []), tgl);
   P.nipCetak = (nip) => (nip ? "NIP. " + nip : "NIP. ..................................");
 })();

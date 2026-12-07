@@ -102,7 +102,7 @@ App.daftarModul({
         App.db.semua(KOL).catch(() => []),
       ]);
       barang = b;
-      pegawai = pg.filter((p) => p.nama && p.aktif !== "Pindah / pensiun").sort((x, y) => String(x.nama).localeCompare(String(y.nama), "id"));
+      pegawai = pg.filter((p) => p.nama && App.berlakuPada(p, App.isoLokal())).sort((x, y) => String(x.nama).localeCompare(String(y.nama), "id"));
       pejabat = pj;
       rekam = sm.filter((r) => r.tipe === "serah");
       catatan = sm.find((r) => r.id === "catatan") || {};
@@ -137,9 +137,10 @@ App.daftarModul({
       return "Pada hari ini " + d.toLocaleDateString("id-ID", { weekday: "long" }) + " tanggal " + besarAwal(terbilang(d.getDate())) +
         " bulan " + d.toLocaleDateString("id-ID", { month: "long" }) + " tahun " + besarAwal(terbilang(d.getFullYear())) + " (" + d.toLocaleDateString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric" }).replace(/\//g, "-") + ")";
     }
-    const cariPejabat = (peran) => pejabat.find((x) => x.aktif !== "Tidak aktif" && peran.includes(x.peran)) || { jabatan: "", nama: "", nip: "", peran: "" };
-    const kepala = () => cariPejabat(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"]);
-    const pengurus = () => cariPejabat(["Pengurus Barang"]);
+    // pejabat yang berlaku pada tanggal dokumen (tanggal BAST / SK); kosong = tanggal acuan TA
+    const cariPejabat = (peran, tgl) => App.versiPada(pejabat, tgl || undefined).find((x) => x.aktif !== "Tidak aktif" && peran.includes(x.peran)) || { jabatan: "", nama: "", nip: "", peran: "" };
+    const kepala = (tgl) => cariPejabat(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"], tgl);
+    const pengurus = (tgl) => cariPejabat(["Pengurus Barang"], tgl);
     const selaku = (kp) => (kp.peran === "Kuasa Pengguna Anggaran" ? "Kuasa Pengguna Barang" : "Pengguna Barang");
     const jabKepala = (kp) => kp.jabatan || "Kepala " + OPD + " Kabupaten " + (kop.kabupaten || "");
     const titik = "..................................";
@@ -404,7 +405,7 @@ App.daftarModul({
     const lampiranKepala = (baris) => `<div class="lampiran-kepala">${baris.map((b) => `<div>${b}</div>`).join("")}</div>`;
 
     function suratPerorangan(r) {
-      const kp = kepala(), pb = pengurus();
+      const kp = kepala(r.tglBast), pb = pengurus(r.tglBast);
       return `<section class="lembar-cetak surat" data-nama="BAST ${esc(r.nama)}">
           ${bastTerbit(r) ? "" : tandaKonsep}
           ${App.kopSurat()}
@@ -425,8 +426,9 @@ App.daftarModul({
     }
 
     function suratKolektif(list, no, tgl, konsep) {
-      const kp = kepala(), pb = pengurus();
-      no = no || titik; tgl = tgl || hariIni();
+      tgl = tgl || hariIni();
+      const kp = kepala(tgl), pb = pengurus(tgl);
+      no = no || titik;
       return `<section class="lembar-cetak surat" data-nama="BAST kolektif">
           ${konsep ? tandaKonsep : ""}
           ${App.kopSurat()}
@@ -453,7 +455,7 @@ App.daftarModul({
     }
 
     function suratKembali(r) {
-      const kp = kepala(), pb = pengurus();
+      const kp = kepala(r.tglKembali), pb = pengurus(r.tglKembali);
       return `<section class="lembar-cetak surat" data-nama="BAST Pengembalian ${esc(r.nama)}">
           ${App.kopSurat()}
           <div class="judul-surat">BERITA ACARA SERAH TERIMA PENGEMBALIAN<br>BARANG MILIK DAERAH</div>
@@ -600,7 +602,7 @@ App.daftarModul({
     }
 
     function dokumenSk() {
-      const s = nilaiSk(), kp = kepala(), sk = skTerpilih();
+      const s = nilaiSk(), kp = kepala(s.tglSk), sk = skTerpilih();
       const list = daftarLampiran(s, sk);
       const kend = list.filter(kendaraanR), lain = list.filter((r) => !kendaraanR(r));
       const pejabatBaris = App.pecahJabatan(s.pejabatSk, 46);

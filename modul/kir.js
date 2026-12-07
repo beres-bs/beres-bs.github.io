@@ -77,7 +77,8 @@ App.daftarModul({
     const saring = { cari: "", kondisi: "", ruang: "", sumber: "" };
     // tanggal hari ini menurut jam laptop/HP (bukan UTC, supaya pagi hari tidak mundur sehari)
     const kini = new Date();
-    let tanggal = kini.getFullYear() + "-" + String(kini.getMonth() + 1).padStart(2, "0") + "-" + String(kini.getDate()).padStart(2, "0");
+    // TA lalu (mis. cetak ulang KIR 2026 di tahun 2027) → bawaan 31 Desember TA itu, supaya penandatangannya pejabat saat itu
+    let tanggal = App.tglAcuan ? App.tglAcuan() : kini.getFullYear() + "-" + String(kini.getMonth() + 1).padStart(2, "0") + "-" + String(kini.getDate()).padStart(2, "0");
 
     function barisKIR(b) {
       const e = b._s.koleksi === "kib_e";
@@ -192,7 +193,8 @@ App.daftarModul({
 
     // ---------- KIR satu ruangan ----------
     function cariPejabat(peranList) {
-      const p = pejabat.find((x) => x.aktif !== "Tidak aktif" && peranList.includes(x.peran));
+      // pejabat & isiannya (nama, gelar, jabatan) yang berlaku pada Tanggal TTD
+      const p = App.versiPada(pejabat, tanggal).find((x) => x.aktif !== "Tidak aktif" && peranList.includes(x.peran));
       return p || { jabatan: "", nama: "", nip: "" };
     }
     const tglPanjang = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });

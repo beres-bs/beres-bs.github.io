@@ -6,7 +6,7 @@
     (await App.db.semua("penyedia")).sort((a, b) => String(a.nama).localeCompare(b.nama, "id")).map((p) => ({ nilai: p.id, label: p.nama }));
   const pilihPejabat = (peran) => async () =>
     (await App.db.semua("penandatangan"))
-      .filter((p) => p.aktif !== "Tidak aktif" && (!peran || peran.includes(p.peran)))
+      .filter((p) => App.berlakuPada(p) && (!peran || peran.includes(p.peran)))   // pejabat yang menjabat pada TA ini
       .map((p) => ({ nilai: p.id, label: p.nama + " — " + p.peran }));
 
   const KOLOM = [

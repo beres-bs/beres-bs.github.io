@@ -225,6 +225,32 @@ Pengaturan tambahan di Firebase Console (disarankan):
   masing-masing satu lembar, atau bidang pilihan), kolom yang ditampilkan, urutan, baris kosong tambahan, dan penandatangan.
   Bisa dicetak atau diunduh Word.
 
+## Penandatangan & Pegawai — masa berlaku (cetak ulang tahun lalu tetap benar)
+
+Data Pegawai dan Penandatangan dipakai untuk semua tahun. Supaya cetak ulang dokumen 2026 di tahun 2027 tetap memakai
+nama, gelar, jabatan, dan pejabat tahun 2026, setiap dokumen mengambil data yang **berlaku pada tanggal dokumen** itu.
+
+| Yang terjadi | Caranya |
+|---|---|
+| **Salah ketik** | **Ubah** biasa. Perbaikan ini berlaku untuk semua dokumen, termasuk dokumen lama. |
+| **Gelar baru / naik pangkat / jabatan baru** (orangnya sama) | **🕘 Ganti data**: isi tanggal mulai berlaku dan data barunya. Data lama disimpan dan berlaku sampai sehari sebelum tanggal itu. |
+| **Pejabat diganti orang lain** | Pejabat lama: **Ubah** lalu isi *Menjabat sampai tanggal*. Lalu **tambah** pejabat baru dengan *Menjabat mulai tanggal*. Jangan menimpa data pejabat lama. |
+| **Pegawai pindah / pensiun** | **Ubah** lalu isi *Bertugas sampai tanggal*, atau pilih Keterangan "Pindah / pensiun" (tanggal terisi otomatis kemarin). |
+
+- Kolom **Masa berlaku** menunjukkan masa jabatan dan jumlah data lama (🕘). Tabel selalu menampilkan data terbaru.
+- Data lama yang salah bisa dihapus lewat **🕘 Ganti data** dengan mencentang data lama tersebut.
+- Tanggal yang dipakai untuk memilih data:
+
+  | Dokumen | Tanggal |
+  |---|---|
+  | KIR | Tanggal TTD. Untuk TA yang sudah lewat, bawaannya 31 Desember TA itu. |
+  | Laporan Persediaan | Akhir periode laporan |
+  | BAST | Tanggal BAST |
+  | SK | Tanggal SK |
+  | Pilihan pejabat di Kontrak | Pejabat yang menjabat pada TA yang dipilih |
+
+- SPJ yang dibuat nanti memakai cara yang sama.
+
 ## Kolom isian
 
 Kotak isian teks otomatis melebar/meninggi mengikuti isi tulisan, jadi teks panjang terlihat utuh saat diketik.

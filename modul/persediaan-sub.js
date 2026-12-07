@@ -22,7 +22,7 @@ App.daftarModul({
       await App.muatSkrip("inti/kontrol.js");
       const P = App.Persediaan;
       const [D, realisasi, penyedia, pj, ttd] = await Promise.all([P.muat(), App.db.semua("realisasi").catch(() => []), App.db.semua("penyedia").catch(() => []), P.pejabat(), App.db.semua("penandatangan").catch(() => [])]);
-      const pptk = App.pptkDari(st.sub, { penandatangan: ttd, kegiatan: D.kegiatan, kontrak: D.kontrak }) || {};
+      const pptk = App.pptkDari(st.sub, { penandatangan: App.versiPada(ttd), kegiatan: D.kegiatan, kontrak: D.kontrak }) || {};
       const NR = await App.db.semua("nihilrek").catch(() => []);
       const H = App.htmlKontrolPersediaan(D, { sub: st.sub, bulan: st.bulan, realisasi: realisasi.filter((r) => r.tahun == T), penyedia, pejabat: pj, pptk, nihilRek: P.rekeningNihil(NR, st.sub, T, Number(st.bulan), Number(st.bulan)) });
       wadah.innerHTML = `<style>@page { size: 330mm 215mm; margin: 8mm 8mm; }</style>

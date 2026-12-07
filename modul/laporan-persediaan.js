@@ -13,8 +13,9 @@ App.daftarModul({
     await App.muatSkrip("inti/persediaan.js");
     const P = App.Persediaan, K = App.K, kop = K.kop || {};
     const D = await P.muat();
-    const pj = await P.pejabat();
-    const ttdSemua = await App.db.semua("penandatangan").catch(() => []);
+    // penandatangan disesuaikan dengan tanggal akhir periode laporan (lihat gambar()): nama/gelar/pejabat saat itu
+    const ttdAsli = await App.db.semua("penandatangan").catch(() => []);
+    let pj = P.pejabatDari(ttdAsli), ttdSemua = App.versiPada(ttdAsli);
     const NIHIL = await App.db.semua("nihil").catch(() => []);   // bulan yang dinyatakan nihil per sub-kegiatan (menu Input per Sub-Kegiatan)
     const NR = await App.db.semua("nihilrek").catch(() => []);   // rekening belanja yang dinihilkan Admin per sub-kegiatan
     let NIHIL_REK = new Set();                                   // kelompok nihil untuk lembar sub-kegiatan yang sedang disusun
@@ -282,6 +283,7 @@ App.daftarModul({
       try { sessionStorage.setItem("laporan_persediaan", JSON.stringify(st)); } catch (e) {}
       const p = periode();
       BATAS = p.iso;
+      pj = P.pejabatDari(ttdAsli, p.iso); ttdSemua = App.versiPada(ttdAsli, p.iso);
       const lots = P.hitungPeriode(D, p.dari, p.sampai, { habisPakai: st.habisPakai })
         .filter((l) => P.dalamBidang(D, l.sub, st.bidang));
       let html = "";
