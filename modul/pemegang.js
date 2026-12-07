@@ -600,15 +600,21 @@ App.daftarModul({
         mengingat: "Peraturan Pemerintah Nomor 27 Tahun 2014 tentang Pengelolaan Barang Milik Negara/Daerah sebagaimana telah diubah dengan Peraturan Pemerintah Nomor 28 Tahun 2020;\n" +
           "Peraturan Menteri Dalam Negeri Nomor 19 Tahun 2016 tentang Pedoman Pengelolaan Barang Milik Daerah sebagaimana telah diubah dengan Peraturan Menteri Dalam Negeri Nomor 7 Tahun 2024;\n" +
           "Peraturan Menteri Dalam Negeri Nomor 47 Tahun 2021 tentang Tata Cara Pelaksanaan Pembukuan, Inventarisasi, dan Pelaporan Barang Milik Daerah;",
-        tembusan: "Bupati Bengkulu Selatan (sebagai laporan);\nSekretaris Daerah Kabupaten Bengkulu Selatan selaku Pengelola Barang;\nKepala Badan Pengelola Keuangan dan Aset Daerah Kabupaten Bengkulu Selatan;\nYang bersangkutan;\nArsip.",
+        tembusan: "Bupati Bengkulu Selatan (sebagai laporan);\nSekretaris Daerah Kabupaten Bengkulu Selatan selaku Pengelola Barang;\n" + INSTANSI_ASET + ";\nYang bersangkutan;\nArsip.",
       };
     };
+    // Bidang Aset ada di Badan Keuangan Daerah (bukan BPKAD). Draf SK lama yang masih memuat nama lama ikut dibetulkan;
+    // SK yang sudah TERBIT tidak diubah (dokumen resmi).
+    const INSTANSI_ASET = "Kepala Badan Keuangan Daerah Kabupaten Bengkulu Selatan";
+    const betulkanInstansi = (t) => String(t || "").replace(/Kepala Badan Pengelola Keuangan dan Aset Daerah Kabupaten Bengkulu Selatan/gi, INSTANSI_ASET);
     const skTerpilih = () => (st.skId && st.skId !== "baru" ? daftarSk.find((s) => s.id === st.skId) : null);
     const nilaiSk = () => {
       const s = skTerpilih();
       const dasar = SK_AWAL((st.skForm && st.skForm.cakupan) || (s && s.cakupan) || "Semua");
       const tersimpan = s ? Object.fromEntries(Object.entries(s).filter(([k, v]) => !k.startsWith("_") && v != null && v !== "")) : {};
-      return Object.assign(dasar, tersimpan, st.skForm || {});
+      const hasil = Object.assign(dasar, tersimpan, st.skForm || {});
+      if (!s || !skTerbit(s)) hasil.tembusan = betulkanInstansi(hasil.tembusan);
+      return hasil;
     };
     const HURUF = "abcdefghijklmnopqrstuvwxyz";
     const DIKTUM = ["KESATU", "KEDUA", "KETIGA", "KEEMPAT", "KELIMA", "KEENAM", "KETUJUH"];
@@ -1432,7 +1438,7 @@ App.daftarModul({
         "3. Barang yang tidak dipegang siapa pun: kosongkan NAMA PEMEGANG (baris itu dilewati).",
         "4. Pindah pemegang: cukup pilih nama pemegang baru pada baris barangnya.",
         "5. Baris dengan KODE BARANG & NOREG kosong = barang dari SK lama yang TIDAK ditemukan di KIB B" + (nTanpa ? " (ada " + nTanpa + " baris)" : "") + ".",
-        "   Cari barangnya di KIB B (menu KIB B, saring kategori Komputer), lalu isi KODE BARANG, NOREG, dan TAHUN-nya. Bila memang belum tercatat di BMD, laporkan ke BPKAD.",
+        "   Cari barangnya di KIB B (menu KIB B, saring kategori Komputer), lalu isi KODE BARANG, NOREG, dan TAHUN-nya. Bila memang belum tercatat di BMD, laporkan ke Bidang Aset Badan Keuangan Daerah.",
         "6. Jangan menambah/menghapus kolom dan jangan mengubah judul kolom. Baris boleh ditambah di bawah (NO diisi angka).",
         "7. Simpan file, lalu di aplikasi: Pemegang Barang → tab " + cak + " → ⤒ Impor lampiran SK (Excel) → pilih file ini.",
         "   Centang “🔄 Ganti hasil impor sebelumnya” agar daftar lama hasil impor SK diganti seluruhnya oleh file ini.",
