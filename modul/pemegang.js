@@ -118,7 +118,18 @@ App.daftarModul({
     const aktifUntuk = (id) => rekam.find((r) => r.status === "Aktif" && (r.barangId === id || "rekam:" + r.id === id));
     // data barang: salinan arsip (SK/BAST tersimpan) apa adanya; selain itu data KIB B terbaru (bila ada), lalu salinan saat serah terima
     const isiSaja = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v != null && v !== ""));
-    const brg = (r) => (r._snap ? Object.assign({}, r.barang || {}) : Object.assign({}, r.barang || {}, isiSaja(petaBarang()[r.barangId])));
+    // KIB B dari aplikasi BMD tidak memuat nomor seri laptop & merk/type sering ringkas. Untuk pemegang hasil impor
+    // lampiran SK / format isian, merk/type dan nomor seri dari file itulah yang dipakai; nomor lain mengisi yang kosong di KIB.
+    const dariSk = (r) => /^Lampiran SK/.test((r && r._sumber) || "");
+    const UTAMA_SK = ["merk", "noPabrik"], ISI_KOSONG = ["noRangka", "noMesin", "noPolisi", "noBpkb", "ukuran"];
+    const lengkapiDari = (b, r) => {
+      if (!r || !r.barang) return b;
+      const c = Object.assign({}, b);
+      if (dariSk(r)) UTAMA_SK.forEach((k) => { if (r.barang[k]) c[k] = r.barang[k]; });
+      UTAMA_SK.concat(ISI_KOSONG).forEach((k) => { if ((c[k] == null || c[k] === "") && r.barang[k]) c[k] = r.barang[k]; });
+      return c;
+    };
+    const brg = (r) => (r._snap ? Object.assign({}, r.barang || {}) : lengkapiDari(Object.assign({}, r.barang || {}, isiSaja(petaBarang()[r.barangId])), r));
     const merkType = (b) => [b.merk, b.ukuran && !App.adalahKendaraan(b) ? b.ukuran : ""].filter(Boolean).join(" / ");
     const identitas = (b) => (App.adalahKendaraan(b) ? App.nopolBersih(b.noPolisi) : b.noPabrik || "");
     const pangkatGol = (r) => [r.pangkat, r.golongan].filter(Boolean).join(" / ");
@@ -150,7 +161,7 @@ App.daftarModul({
         const k = App.adalahKendaraan(b);
         if (kend) return k;
         return !k && (App.adalahLaptop(b) || st.semuaAlat || !!aktifUntuk(b.id));
-      });
+      }).map((b) => lengkapiDari(b, aktifUntuk(b.id)));   // nomor seri / merk dari lampiran SK bila KIB kosong
       // pemegang aktif yang barangnya tidak (lagi) ada di KIB B — mis. hasil impor SK sebelum KIB diunggah
       const ids = new Set(barang.map((b) => b.id));
       const yatim = rekam.filter((r) => r.status === "Aktif" && kendaraanR(r) === kend && !ids.has(r.barangId))
@@ -209,7 +220,8 @@ App.daftarModul({
           </select>
           ${kend ? "" : `<label class="centang-ringan"><input type="checkbox" class="semua-alat"${st.semuaAlat ? " checked" : ""}> Tampilkan semua Peralatan &amp; Mesin</label>`}
           <span class="dorong"></span>
-          ${bisaTulis ? '<button class="tombol" data-impor-sk title="Baca lampiran SK lama (Excel) → pemegang langsung tercatat">⤒ Impor lampiran SK (Excel)</button><input type="file" accept=".xlsx,.xls" hidden class="file-sk" multiple>' : ""}
+          ${bisaTulis ? `<button class="tombol" data-format-sk title="Unduh daftar ${kend ? "kendaraan" : "laptop"} + pemegang sekarang sebagai Excel untuk diperiksa / diperbaiki, lalu diunggah ulang">⤓ Format Excel isian</button>` : ""}
+          ${bisaTulis ? '<button class="tombol" data-impor-sk title="Baca lampiran SK (Excel) atau Format Excel isian → pemegang langsung tercatat">⤒ Impor lampiran SK (Excel)</button><input type="file" accept=".xlsx,.xls" hidden class="file-sk" multiple>' : ""}
           <button class="tombol" data-cetak>🖨 Cetak</button>
           <button class="tombol" data-pdf>⤓ PDF</button>
           <button class="tombol" data-excel>⤓ Excel</button>
@@ -830,7 +842,9 @@ App.daftarModul({
           no: col(/^no\.?$/), jenis: col(/jenis|nama barang/), reg: col(/register/), merk: col(/merk/), seri: col(/seri/), tahun: col(/tahun/), asal: col(/asal/),
           rangka: col(/rangka/), mesin: col(/mesin/), nopol: col(/no\.?\s*pol/), bpkb: col(/^no\.?\s*bpkb/), keberadaan: col(/keberadaan/), pajak: col(/pajak/),
           harga: col(/harga/), kondisi: col(/kondisi/), nama: col(/pemegang|pengguna/), jabatan: col(/jabatan/), ket: col(/keterangan/),
+          kode: col(/^kode/), nip: col(/^nip/),
         };
+        const adaJabatan = c.jabatan >= 0;   // lampiran lama tanpa kolom jabatan: jabatan ditulis di kolom keterangan
         // judul di atas tabel: nomor, tentang, pejabat
         const atas = rows.slice(0, h).map((r) => r.filter(Boolean).join(" ")).filter(Boolean);
         const mNo = atas.join(" | ").match(/NOMOR\s*:?\s*([^|]+?)(?=\s*\||$)/i);
@@ -839,6 +853,10 @@ App.daftarModul({
         const mBln = (sn + " " + file.name).toLowerCase().match(new RegExp("(" + BULAN.join("|") + ")\\D*(\\d{2,4})?"));
         let tebakTgl = "";
         if (mBln) { let y = mBln[2] || String(K.tahun); if (y.length === 2) y = "20" + y; tebakTgl = y + "-" + String(BULAN.indexOf(mBln[1]) + 1).padStart(2, "0") + "-01"; }
+        // format isian dari aplikasi: baris "TANGGAL SK : 01-06-2026"
+        const mTgl = atas.join(" | ").match(/TANGGAL(?:\s+SK)?\s*:?\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{4})/i);
+        if (mTgl) tebakTgl = tglDari(mTgl[1]);
+        const format = atas.some((t) => /FORMAT ISIAN PEMEGANG/i.test(t));
         const data = [];
         for (let i = h + 1; i < rows.length; i++) {
           const r = rows[i];
@@ -848,10 +866,12 @@ App.daftarModul({
           data.push({
             baris: i + 1, kend, jenisNama: v("jenis"), register: v("reg"), merk: v("merk"), seri: v("seri"), tahun: v("tahun"), asal: v("asal"),
             noRangka: v("rangka"), noMesin: v("mesin"), noPolisi: v("nopol"), noBpkb: v("bpkb"), keberadaanBpkb: v("keberadaan"), jatuhTempoPajak: tglDari(v("pajak")),
-            harga: angkaDari(v("harga")), kondisi: besarAwal(v("kondisi").toLowerCase()), nama: v("nama"), jabatan: v("jabatan") || (kend ? "" : v("ket")), ket: kend ? v("ket") : "",
+            harga: angkaDari(v("harga")), kondisi: besarAwal(v("kondisi").toLowerCase()), nama: v("nama"),
+            jabatan: v("jabatan") || (kend || adaJabatan ? "" : v("ket")), ket: kend || adaJabatan ? v("ket") : "",
+            kode: v("kode"), nip: v("nip").replace(/[^\d]/g, ""),
           });
         }
-        if (data.length) hasil.push({ file: file.name, sheet: sn, kend, noSk: mNo ? mNo[1].trim() : "", tentang, pejabatSk, tglSk: tebakTgl, data });
+        if (data.length) hasil.push({ file: file.name, sheet: sn, kend, format, noSk: mNo ? mNo[1].trim() : "", tentang, pejabatSk, tglSk: tebakTgl, data });
       });
       return hasil;
     }
@@ -870,7 +890,15 @@ App.daftarModul({
       const pasang = (x, b, cara) => { x.barangId = b.id; x.cara = cara; terpakai.add(b.id); };
       semua.forEach((x) => { x.barangId = ""; x.cara = ""; });
       // putaran 1
+      const kodeN = (s) => String(s || "").replace(/[^\d.]/g, "").replace(/^\.+|\.+$/g, "");
+      // putaran 0 (format isian): kode barang + register = pasti; bila dobel (intra/ekstra) dibedakan tahun
       semua.forEach((x) => {
+        if (!kodeN(x.kode) || !regN(x.register)) return;
+        const c = pool(x, true).filter((k) => kodeN(k.kode) === kodeN(x.kode) && regN(k.register) === regN(x.register));
+        const t = c.length > 1 ? c.filter((k) => String(k.tahun) === String(x.tahun)) : c;
+        if (t.length === 1) pasang(x, t[0], "Kode barang + register");
+      });
+      semua.filter((x) => !x.barangId).forEach((x) => {
         const P = pool(x, true);
         let b = null, cara = "";
         if (x.kend) {
@@ -904,9 +932,60 @@ App.daftarModul({
         const ada = b && aktifUntuk(b.id);
         x.sudah = ada && normNama(ada.nama) === normNama(x.nama) ? "sama" : ada ? "beda" : "";
         x.pemegangLama = ada ? ada.nama : "";
-        const pg = pegawai.find((q) => normNama(q.nama) === normNama(x.nama)) || pegawai.find((q) => { const a = normNama(q.nama).split(" "), z = normNama(x.nama).split(" "); return a.length > 1 && z.length > 1 && a[0] === z[0] && a[1] === z[1]; });
+        const pg = (x.nip && x.nip.length >= 8 && pegawai.find((q) => String(q.nip || "").replace(/\D/g, "") === x.nip)) ||
+          pegawai.find((q) => normNama(q.nama) === normNama(x.nama)) || pegawai.find((q) => { const a = normNama(q.nama).split(" "), z = normNama(x.nama).split(" "); return a.length > 1 && z.length > 1 && a[0] === z[0] && a[1] === z[1]; });
         x.pegawai = pg || null;
       });
+    }
+
+    /* FORMAT EXCEL ISIAN — daftar laptop / kendaraan + pemegang sekarang, untuk diperiksa & diperbaiki di Excel lalu diunggah
+       ulang lewat "⤒ Impor lampiran SK (Excel)". Barang dicocokkan PASTI lewat KODE BARANG + REGISTER (jangan diubah). */
+    async function unduhFormat(tab) {
+      const kend = tab === "kendaraan";
+      const s0 = st.statusPegang, c0 = st.cari, a0 = st.semuaAlat;
+      st.statusPegang = "semua"; st.cari = ""; st.semuaAlat = false;
+      const isi = daftarTab(tab);
+      st.statusPegang = s0; st.cari = c0; st.semuaAlat = a0;
+      const cak = kend ? "Kendaraan" : "Laptop";
+      const skAkhir = daftarSk.find((x) => x.cakupan === cak) || daftarSk.find((x) => x.cakupan === "Semua") || {};
+      const tglId = (iso) => (iso ? iso.slice(8, 10) + "-" + iso.slice(5, 7) + "-" + iso.slice(0, 4) : "");
+      const kepala = kend
+        ? ["NO", "KODE BARANG", "REGISTER", "NAMA BARANG", "MERK / TYPE", "NO. POLISI", "NO. RANGKA", "NO. MESIN", "NO. BPKB", "TAHUN", "HARGA PEROLEHAN (Rp)", "KONDISI", "NAMA PEMEGANG", "NIP", "JABATAN", "KETERANGAN"]
+        : ["NO", "KODE BARANG", "REGISTER", "NAMA BARANG", "MERK / TYPE", "NO. SERI PABRIK", "TAHUN", "HARGA PEROLEHAN (Rp)", "KONDISI", "NAMA PEMEGANG", "NIP", "JABATAN", "KETERANGAN"];
+      const baris = isi.map((b, i) => {
+        const p = aktifUntuk(b.id) || {};
+        const awal = [i + 1, b._yatim ? "" : b.kode || "", b._yatim ? "" : b.register || "", b.nama || "", b.merk || ""];
+        const nomor = kend ? [App.nopolBersih(b.noPolisi || ""), b.noRangka || "", b.noMesin || "", b.noBpkb || ""] : [b.noPabrik || ""];
+        return awal.concat(nomor, [String(b.tahun || ""), Number(b.harga) || 0, b.kondisi || "", p.nama || "", p.nip || "", p.jabatan || "", p.ket || ""]);
+      });
+      const nTanpa = isi.filter((b) => b._yatim).length;
+      const lembar = [
+        ["FORMAT ISIAN PEMEGANG " + (kend ? "KENDARAAN DINAS" : "LAPTOP / NOTEBOOK") + " — " + OPD],
+        ["NOMOR : " + (skAkhir.noSk || "")],
+        ["TANGGAL SK : " + tglId(skAkhir.tglSk)],
+        [],
+        kepala,
+      ].concat(baris);
+      const petunjuk = [
+        ["PETUNJUK MENGISI FORMAT PEMEGANG " + cak.toUpperCase()],
+        [],
+        ["1. Isi / perbaiki kolom: MERK / TYPE, " + (kend ? "NO. POLISI, NO. RANGKA, NO. MESIN, NO. BPKB" : "NO. SERI PABRIK") + ", NAMA PEMEGANG, NIP, JABATAN, KETERANGAN."],
+        ["2. JANGAN mengubah kolom KODE BARANG dan REGISTER — dipakai untuk mencocokkan barang dengan KIB B secara pasti."],
+        ["   NIP diketik lengkap 18 angka. Bila Excel mengubahnya menjadi 1,98E+17, ketik ulang dengan tanda petik di depan, mis. '198501012010011001."],
+        ["3. Barang yang tidak dipegang siapa pun: kosongkan NAMA PEMEGANG (baris itu dilewati)."],
+        ["4. Pindah pemegang: cukup ganti NAMA PEMEGANG, NIP, dan JABATAN pada baris barangnya."],
+        ["5. Baris dengan KODE BARANG & REGISTER kosong = barang dari SK lama yang TIDAK ditemukan di KIB B" + (nTanpa ? " (ada " + nTanpa + " baris)" : "") + "."],
+        ["   Cari barangnya di KIB B (menu KIB B, saring kategori Komputer), lalu isi KODE BARANG dan REGISTER-nya. Bila memang belum tercatat di BMD, laporkan ke pengurus barang/BPKAD."],
+        ["6. Isi NOMOR dan TANGGAL SK di baris atas lembar " + cak + " (tanggal: hari-bulan-tahun, mis. 01-06-2026)."],
+        ["7. Jangan menambah/menghapus kolom dan jangan mengubah judul kolom. Baris boleh ditambah di bawah (isi NO dengan angka)."],
+        ["8. Simpan file, lalu di aplikasi: Pemegang Barang → tab " + cak + " → ⤒ Impor lampiran SK (Excel) → pilih file ini."],
+        ["   Centang “🔄 Ganti hasil impor sebelumnya” agar daftar lama hasil impor SK diganti seluruhnya oleh file ini."],
+      ];
+      await App.keExcel("Format Pemegang " + cak + " " + K.namaAplikasi + ".xlsx", [
+        { nama: cak, baris: lembar, lebar: kend ? [5, 20, 10, 24, 30, 13, 22, 18, 14, 7, 16, 12, 30, 21, 30, 25] : [5, 20, 10, 18, 32, 28, 7, 16, 12, 30, 21, 30, 25] },
+        { nama: "Petunjuk", baris: petunjuk, lebar: [130] },
+      ]);
+      App.toast("Format Excel diunduh (" + isi.length + " baris). Perbaiki di Excel, simpan, lalu unggah lewat ⤒ Impor lampiran SK (Excel).", 9000);
     }
 
     async function imporSk(files) {
@@ -917,6 +996,10 @@ App.daftarModul({
       cocokkanBarang(paket);
       const semua = paket.flatMap((p) => p.data);
       const nKetemu = semua.filter((x) => x.barangId).length;
+      // pemegang hasil impor lampiran SK sebelumnya (belum ber-BAST) untuk jenis yang sama → bisa diganti seluruhnya oleh file ini
+      const jenisFile = new Set(paket.map((p) => (p.kend ? "Kendaraan" : "Laptop")));
+      const lamaImpor = rekam.filter((r) => r.status === "Aktif" && dariSk(r) && !r.noBast && jenisFile.has(r.jenis));
+      const pakaiFormat = paket.some((p) => p.format);
       const dlg = document.createElement("dialog");
       dlg.className = "dialog-lebar";
       dlg.innerHTML = `<form method="dialog"><div class="dialog-kepala">Impor lampiran SK pemegang barang</div><div class="dialog-isi">
@@ -934,6 +1017,9 @@ App.daftarModul({
             <td>${esc(x.nama)}${x.pegawai ? '<br><span class="kecil">✓ Daftar Pegawai' + (x.pegawai.nip ? " · " + esc(x.pegawai.nip) : "") + "</span>" : ""}<br><span class="kecil">${esc(x.jabatan)}</span></td>
             <td>${x.sudah === "sama" ? "sudah tercatat" : x.sudah === "beda" ? "⚠ pemegang sekarang: " + esc(x.pemegangLama) : "baru"}</td></tr>`; }).join("")}
           </tbody></table></div></div>`).join("")}
+        ${lamaImpor.length ? `<label class="centang-ringan" style="background:#fff8e1;padding:6px 8px;border-radius:6px"><input type="checkbox" class="imp-ulang"${pakaiFormat ? " checked" : ""}> 🔄 <b>Ganti hasil impor sebelumnya</b>:
+          ${App.rp(lamaImpor.length)} pemegang ${[...jenisFile].join(" &amp; ")} yang dulu dicatat dari impor lampiran SK (belum punya nomor BAST) <b>dihapus dulu</b>, beserta SK hasil impor lamanya, lalu diganti isi file ini.
+          Pemegang yang ditetapkan manual atau sudah punya nomor BAST tidak disentuh. <span class="kecil">(Pakai ini bila file adalah daftar lengkap yang sudah diperbaiki; status “sudah tercatat” di atas akan menjadi “baru”.)</span></label>` : ""}
         <label class="centang-ringan"><input type="checkbox" class="imp-ganti"> Barang yang sekarang dipegang orang lain: <b>ganti</b> (pemegang lama otomatis “Dikembalikan”). Bila tidak dicentang, baris tersebut dilewati.</label>
         <label class="centang-ringan"><input type="checkbox" class="imp-yatim" checked> Baris yang barangnya tidak ditemukan di KIB B tetap dicatat (bisa dihubungkan nanti lewat Riwayat → Ubah)</label>
         <label class="centang-ringan"><input type="checkbox" class="imp-sk" checked> Simpan setiap lembar sebagai SK di Riwayat SK &amp; BAST</label>
@@ -942,31 +1028,64 @@ App.daftarModul({
       dlg.showModal();
       const ok = await new Promise((res) => dlg.addEventListener("close", () => res(dlg.returnValue === "ok")));
       const ganti = dlg.querySelector(".imp-ganti").checked, yatim = dlg.querySelector(".imp-yatim").checked, denganSk = dlg.querySelector(".imp-sk").checked;
+      const ulang = !!(dlg.querySelector(".imp-ulang") && dlg.querySelector(".imp-ulang").checked);
       paket.forEach((p, i) => { p.noSk = dlg.querySelector(`.sk-no[data-i="${i}"]`).value.trim(); p.tglSk = dlg.querySelector(`.sk-tgl[data-i="${i}"]`).value; });
       dlg.remove();
       if (!ok) return;
 
+      // 🔄 ganti hasil impor lama: hapus pemegang + SK hasil impor lama, lalu cocokkan ulang
+      let dihapusLama = 0;
+      const lepasLama = [];   // barang yang dulu dipegang menurut impor lama (pemakai di KIB dikosongkan bila tidak dipegang lagi)
+      if (ulang && lamaImpor.length) {
+        const idHapus = new Set(lamaImpor.map((r) => r.id));
+        const sisa = rekam.filter((r) => !idHapus.has(r.id));
+        const skHapus = [...new Set(lamaImpor.map((r) => r.skSumber).filter(Boolean))]
+          .filter((id) => { const s = daftarSk.find((x) => x.id === id); return s && /^Impor /.test(s._sumber || "") && !sisa.some((r) => r.skSumber === id); });
+        try { await App.db.hapusBanyak(KOL, [...idHapus].concat(skHapus)); }
+        catch (e) { return pesanGagal(e); }
+        lamaImpor.forEach((r) => lepasLama.push(r));
+        rekam = sisa;
+        daftarSk = daftarSk.filter((s) => !skHapus.includes(s.id));
+        dihapusLama = idHapus.size;
+        cocokkanBarang(paket);   // status "sudah tercatat" dihitung ulang tanpa data lama
+      }
+
       const kini = new Date().toISOString(), o = oleh();
-      const baru = [], dikembalikan = [], skBaru = [], kibUbah = [];
+      const baru = [], dikembalikan = [], skBaru = [], kibUbah = [], perbarui = [];
       let lewat = 0;
       paket.forEach((p) => {
-        const skId = denganSk ? idBaru("sk") : "";
+        // SK dengan nomor, tanggal & cakupan yang sama sudah ada (mis. file diunggah ulang) → diperbarui, tidak dibuat dobel
+        const cakP = p.kend ? "Kendaraan" : "Laptop";
+        const skSama = denganSk && p.noSk ? daftarSk.find((s) => s.tipe === "sk" && String(s.noSk || "").trim() === p.noSk && (s.tglSk || "") === (p.tglSk || "") && s.cakupan === cakP) : null;
+        const skId = denganSk ? (skSama ? skSama.id : idBaru("sk")) : "";
         const masuk = [];
         p.data.forEach((x) => {
           const b = x.barangId ? petaBarang()[x.barangId] : null;
           if (!b && !yatim) { lewat++; return; }
           const ada = b && aktifUntuk(b.id);
-          if (x.sudah === "sama") { masuk.push(Object.assign({}, ada, { jabatan: x.jabatan || ada.jabatan })); return; }
-          if (ada && !ganti) { lewat++; return; }
-          if (ada) dikembalikan.push(Object.assign({}, ada, { status: "Dikembalikan", tglKembali: p.tglSk || hariIni(), alasanKembali: "Ditarik untuk pemegang lain (SK " + (p.noSk || "") + ")", _oleh: o, _waktu: kini }));
-          const dariFile = { nama: x.jenisNama || (x.kend ? "Kendaraan" : "Laptop"), merk: x.merk, register: x.register, tahun: x.tahun, harga: x.harga, asal: x.asal };
+          const dariFile = { nama: x.jenisNama || (x.kend ? "Kendaraan" : "Laptop"), merk: x.merk, register: x.register, tahun: x.tahun, harga: x.harga, asal: x.asal, kode: x.kode };
           if (x.kend) Object.assign(dariFile, { noPolisi: x.noPolisi, noRangka: x.noRangka, noMesin: x.noMesin, noBpkb: x.noBpkb, kondisi: x.kondisi });
           else dariFile.noPabrik = x.seri;
+          if (x.sudah === "sama") {
+            // sudah tercatat atas nama yang sama: perbarui nomor seri / merk / jabatan / NIP dari file
+            const pgS = x.pegawai;
+            const u = Object.assign({}, ada, {
+              barang: Object.assign({}, ada.barang || {}, salinBarang(dariFile), salinBarang(b), salinBarang({ merk: dariFile.merk, noPabrik: dariFile.noPabrik })),
+              jabatan: x.jabatan || ada.jabatan || "", nip: ada.nip || (pgS && pgS.nip) || x.nip || "", ket: x.ket || ada.ket || "",
+            });
+            const kunciB = (r) => JSON.stringify([r.barang, r.jabatan, r.nip, r.ket]);
+            if (kunciB(u) !== kunciB(ada)) { if (dariSk(ada) || !ada._sumber) u._sumber = ada._sumber || "Lampiran SK " + p.file; u._oleh = o; u._waktu = kini; perbarui.push(u); }
+            masuk.push(u);
+            return;
+          }
+          if (ada && !ganti) { lewat++; return; }
+          if (ada) dikembalikan.push(Object.assign({}, ada, { status: "Dikembalikan", tglKembali: p.tglSk || hariIni(), alasanKembali: "Ditarik untuk pemegang lain (SK " + (p.noSk || "") + ")", _oleh: o, _waktu: kini }));
           const pg = x.pegawai;
           const d = {
             id: idBaru("serah"), tipe: "serah", status: "Aktif", jenis: x.kend ? "Kendaraan" : "Laptop",
-            barangId: b ? b.id : "", barang: Object.assign(salinBarang(dariFile), b ? salinBarang(b) : {}),
-            pegawaiId: pg ? pg.id : "", nama: pg ? pg.nama : x.nama, nip: pg ? pg.nip || "" : "", jabatan: x.jabatan || (pg ? pg.jabatan || "" : ""),
+            // data KIB B diutamakan, kecuali merk/type & nomor seri yang ditulis di file (KIB dari BMD tidak memuat nomor seri)
+            barangId: b ? b.id : "", barang: Object.assign(salinBarang(dariFile), b ? salinBarang(b) : {}, salinBarang({ merk: dariFile.merk, noPabrik: dariFile.noPabrik })),
+            pegawaiId: pg ? pg.id : "", nama: pg ? pg.nama : x.nama, nip: (pg && pg.nip) || x.nip || "", jabatan: x.jabatan || (pg ? pg.jabatan || "" : ""),
             pangkat: pg ? pg.pangkat || "" : "", golongan: pg ? pg.golongan || "" : "", bidang: pg ? pg.bidang || "" : "",
             noBast: "", tglBast: p.tglSk || "", kondisi: x.kondisi || (b && b.kondisi) || "Baik", kelengkapan: "", ket: x.ket || "",
             asal: x.asal || "", keberadaanBpkb: x.keberadaanBpkb || "", jatuhTempoPajak: x.jatuhTempoPajak || "",
@@ -978,8 +1097,12 @@ App.daftarModul({
           if (b && bisaKib && (b.pemakai || "") !== d.nama) kibUbah.push(Object.assign({}, b, { pemakai: d.nama, _oleh: o, _waktu: kini }));
         });
         if (denganSk && masuk.length) {
-          const cak = p.kend ? "Kendaraan" : "Laptop";
+          const cak = cakP;
           const dasar = SK_AWAL(cak);
+          if (skSama) {   // SK yang sudah ada: isi lampirannya saja yang diganti (teks SK yang sudah diedit tetap)
+            skBaru.push(Object.assign({}, skSama, { daftar: salinanArsip(masuk), _oleh: o, _waktu: kini }));
+            return;
+          }
           skBaru.push(Object.assign(dasar, {
             id: skId, tipe: "sk", noSk: p.noSk, tglSk: p.tglSk, cakupan: cak, tahun: String(p.tglSk || "").slice(0, 4) || String(K.tahun),
             tentang: p.tentang ? App.pecahJabatan(p.tentang.toUpperCase(), 60).join("\n") : dasar.tentang,
@@ -988,13 +1111,23 @@ App.daftarModul({
           }));
         }
       });
+      // barang yang dulu dipegang menurut impor lama tetapi tidak ada pemegangnya lagi → kolom "pemakai" di KIB B dikosongkan
+      if (bisaKib && lepasLama.length) {
+        const dipegang = new Set(rekam.filter((r) => r.status === "Aktif").map((r) => r.barangId).concat(baru.map((d) => d.barangId)));
+        const sudahUbah = new Set(kibUbah.map((b) => b.id));
+        lepasLama.forEach((r) => {
+          const b = petaBarang()[r.barangId];
+          if (b && !dipegang.has(b.id) && !sudahUbah.has(b.id) && b.pemakai && normNama(b.pemakai) === normNama(r.nama)) { kibUbah.push(Object.assign({}, b, { pemakai: "", _oleh: o, _waktu: kini })); sudahUbah.add(b.id); }
+        });
+      }
       try {
         if (dikembalikan.length) await App.db.simpanBanyak(KOL, dikembalikan, { aksi: "Pengembalian", ket: "Impor lampiran SK (diganti pemegang baru)" });
+        if (perbarui.length) await App.db.simpanBanyak(KOL, perbarui, { aksi: "Ubah pemegang", ket: "Impor lampiran SK: nomor seri / merk / jabatan diperbarui" });
         if (baru.length) await App.db.simpanBanyak(KOL, baru, { aksi: "Tetapkan pemegang", ket: "Impor lampiran SK: " + baru.length + " pemegang" });
         if (skBaru.length) await App.db.simpanBanyak(KOL, skBaru, { aksi: "Simpan SK pemegang", ket: skBaru.map((s) => s.judul).join("; ") });
         if (kibUbah.length) { try { await App.db.simpanBanyak("kib_b", kibUbah, { aksi: "Ubah", ket: "Pemakai dari lampiran SK" }); } catch (e) { console.warn(e); } }
         App.db.lupakan("kib_b");
-        App.toast(`✅ ${baru.length} pemegang dicatat${skBaru.length ? ", " + skBaru.length + " SK tersimpan" : ""}${lewat ? ", " + lewat + " baris dilewati" : ""}.`, 7000);
+        App.toast(`✅ ${dihapusLama ? dihapusLama + " data impor lama diganti; " : ""}${baru.length} pemegang dicatat${perbarui.length ? ", " + perbarui.length + " diperbarui" : ""}${skBaru.length ? ", " + skBaru.length + " SK tersimpan" : ""}${lewat ? ", " + lewat + " baris dilewati" : ""}.`, 8000);
         if (skBaru.length) { st.skId = skBaru[0].id; simpanLokal("sk", st.skId); }
         await muat();
         gambar();
@@ -1113,6 +1246,7 @@ App.daftarModul({
       else if (ds.hapusRekam) hapusRekam(ds.hapusRekam);
       else if (ds.statusPegang) { st.statusPegang = ds.statusPegang; simpanLokal("status", st.statusPegang); gambar(); }
       else if (t.hasAttribute("data-impor-sk")) w.querySelector(".file-sk").click();
+      else if (t.hasAttribute("data-format-sk")) unduhFormat(st.tab === "kendaraan" ? "kendaraan" : "laptop").catch((x) => App.toast("Gagal membuat Excel: " + x.message, 6000));
       else if (t.hasAttribute("data-cetak")) window.print();
       else if (t.hasAttribute("data-word")) App.keWord(namaDokumen(), [...w.querySelectorAll(".lembar-cetak")]);
       else if (t.hasAttribute("data-pdf")) App.unduh("pdf", w, (st.tab === "kendaraan" ? "Daftar Kendaraan Dinas" : "Daftar Laptop dan Pemegang") + " TA " + K.tahun);
