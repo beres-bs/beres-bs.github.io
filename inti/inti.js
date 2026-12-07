@@ -1887,7 +1887,18 @@
     document.getElementById("login-sub").textContent = K.kepanjangan || "";
     document.getElementById("login-slogan").textContent = K.slogan || "";
     document.title = nama;
-    document.getElementById("tombol-menu").onclick = () => document.getElementById("samping").classList.toggle("buka");
+    // ☰ : layar lebar → sembunyikan / tampilkan menu samping (diingat browser); layar sempit (HP) → buka/tutup menu melayang
+    const sempit = () => window.matchMedia("(max-width: 800px)").matches;
+    try { if (localStorage.getItem("beres_menu_sembunyi") === "1") document.body.classList.add("menu-sembunyi"); } catch (x) {}
+    const tm = document.getElementById("tombol-menu");
+    const judulTm = () => (tm.title = sempit() ? "Buka / tutup menu" : document.body.classList.contains("menu-sembunyi") ? "Tampilkan menu samping" : "Sembunyikan menu samping (layar kerja lebih lebar)");
+    judulTm();
+    tm.onclick = () => {
+      if (sempit()) { document.getElementById("samping").classList.toggle("buka"); return; }
+      const sem = document.body.classList.toggle("menu-sembunyi");
+      try { localStorage.setItem("beres_menu_sembunyi", sem ? "1" : "0"); } catch (x) {}
+      judulTm();
+    };
 
     let sudahMasuk = false;
     try { sudahMasuk = await gudang.mulai(); }

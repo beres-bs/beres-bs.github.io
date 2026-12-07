@@ -84,7 +84,12 @@ body {
   padding: 8px 28px; min-height: 58px;
   position: sticky; top: 0; z-index: 20;
 }
-.tombol-menu, .atas-nama { display: none; }
+.atas-nama { display: none; }
+/* ☰ di layar lebar: sembunyikan / tampilkan menu samping */
+.tombol-menu { display: block; background: none; border: 1px solid var(--garis); border-radius: 6px; color: var(--utama); font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 9px; }
+.tombol-menu:hover { background: var(--latar); }
+body.menu-sembunyi .samping { display: none; }
+body.menu-sembunyi .atas-nama { display: block; font-weight: bold; font-size: 18px; letter-spacing: 1px; color: var(--utama); }
 .tahun-aktif {
   margin-left: auto; display: flex; align-items: center; gap: 6px;
   font-size: 12px; font-weight: bold; color: var(--redup); letter-spacing: .5px;
@@ -122,7 +127,9 @@ body {
   #aplikasi { display: block; }
   .atas { background: var(--samping); color: #fff; padding: 8px 12px 8px 16px; border-bottom: 0; }
   .tombol-menu { display: block; background: none; border: 0; color: #fff; font-size: 22px; cursor: pointer; padding: 0 4px; }
-  .atas-nama { display: block; font-weight: bold; font-size: 18px; letter-spacing: 1px; }
+  .tombol-menu:hover { background: none; }
+  .atas-nama, body.menu-sembunyi .atas-nama { display: block; font-weight: bold; font-size: 18px; letter-spacing: 1px; color: #fff; }
+  body.menu-sembunyi .samping { display: flex; }
   .akun-teks, .akun-panah { display: none; }
   .tahun-aktif { color: #cfe7e3; }
   .tahun-aktif select { background: #fff; padding: 3px 6px; font-size: 13px; }
