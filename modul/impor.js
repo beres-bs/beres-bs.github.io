@@ -1765,6 +1765,10 @@
         return sNilai(fileV) === sNilai(asli) ? "perbaikan" : "keduanya";
       };
       const BAWAAN_PILIH = { kosong: "app", perbaikan: "app", keduanya: "bmd" };
+      // Ruangan KIR: kode ruang dari BMD sering kurang tepat → barang baru ditampung dulu di ruangan khusus ini, lalu ditata di menu KIR
+      const ID_DARI_KIB = "ruang_dari_kib";
+      const RUANG_DARI_KIB = { id: ID_DARI_KIB, kode: "KIB", nama: "Dari KIB (belum ditata)", jenis: "Lainnya",
+        ket: "Tempat sementara barang dari impor KIB BMD. Pindahkan ke ruangan sebenarnya lewat menu KIR (centang barang → pilih ruangan → Pindahkan)." };
 
       async function periksa() {
         const wadah = el.querySelector(".hasil-periksa");
@@ -1918,7 +1922,30 @@
           x._ubah = ubah.map((u) => Object.assign(u, { label: labelKol(pk.def.modul, u.key) }));
           x._banding = ubah.length ? "Berubah" : "Sama";
         });
-        const dihapusList = Object.values(perKoleksi).flatMap((pk) => pk.hapus.map((r) => Object.assign({}, r, { _huruf: pk.huruf, _banding: "Dihapus", _ubah: [], ruang: r.ruangBmd || "" })));
+        // ---- Ruangan KIR: barang baru / belum ditempatkan / ruangannya masih hasil kode BMD (belum pernah dipindah di KIR) ----
+        const ruangDariBmd = (l) => { if (!l.ruangBmd) return ""; const r = ruangan.find((x) => samaKode(x.kode, l.ruangBmd || "")); return r ? r.id : ""; };
+        const belumDitata = (l) => !!l && !!l.ruangan && l.ruangan !== ID_DARI_KIB && l.ruangan === ruangDariBmd(l) && !(Array.isArray(l.riwayatRuang) && l.riwayatRuang.length);
+        const lamaDari = (x) => perKoleksi[x._koleksi].lama[x._id] || x._pindahDari;
+        const kirBarang = semua.filter((x) => JENIS[x._huruf].ruang && !(x._huruf === "B" && App.adalahKendaraan(x)));   // kendaraan dinas tidak masuk KIR
+        const nKirBaru = kirBarang.filter((x) => !lamaDari(x)).length;
+        const nKirKosong = kirBarang.filter((x) => { const l = lamaDari(x); return l && !l.ruangan; }).length;
+        const nKirBelumTata = kirBarang.filter((x) => belumDitata(lamaDari(x))).length;
+        const nKirBedaBmd = kirBarang.filter((x) => { const l = lamaDari(x); return l && l.ruangan && !samaKode(x.ruang || "", l.ruangBmd || ""); }).length;
+        Object.assign(rencana, { belumDitata, nKirBaru, nKirKosong });
+        const modeRuangAwal = "kib";
+        const kartuRuang = !kirBarang.length ? "" : `
+            <div style="border:1px solid var(--garis);border-radius:8px;padding:10px 12px;margin:0 0 12px;max-width:760px">
+              <b>🏠 Ruangan di KIR</b> <span class="kecil">— kode ruang dari BMD sering kurang tepat; pilih cara menempatkan barang:</span>
+              <label class="centang" style="margin-top:6px"><input type="radio" name="mode-ruang" value="kib"${modeRuangAwal === "kib" ? " checked" : ""}><span><b>Masukkan dulu ke ruangan khusus “${RUANG_DARI_KIB.nama}”</b> (disarankan)
+                <span class="kecil">${App.rp(nKirBaru + nKirKosong)} barang baru / belum ditempatkan masuk ke ruangan ini. Ruangan barang yang sudah ada di aplikasi <b>tidak diubah</b>.
+                Setelah impor, buka menu KIR → “${RUANG_DARI_KIB.nama}”, centang barangnya, pilih ruangan sebenarnya, lalu Pindahkan.</span></span></label>
+              ${nKirBelumTata ? `<label class="centang" style="margin-left:26px"><input type="checkbox" class="pindah-belum-tata"><span>Pindahkan juga <b>${App.rp(nKirBelumTata)} barang lama</b> yang ruangannya masih mengikuti kode BMD (belum pernah dipindah di KIR) ke “${RUANG_DARI_KIB.nama}”
+                <span class="kecil">Centang bila ingin menata ulang KIR dari awal.</span></span></label>` : ""}
+              <label class="centang" style="margin-top:6px"><input type="radio" name="mode-ruang" value="bmd"${modeRuangAwal === "bmd" ? " checked" : ""}><span><b>Ikuti kode ruang BMD</b>
+                <span class="kecil">Ruangan dibuat otomatis (“Ruang 013”, …) dan ruangan barang diperbarui sesuai BMD${nKirBedaBmd ? ` (${App.rp(nKirBedaBmd)} barang kode ruangnya berbeda dari BMD sebelumnya)` : ""}.
+                Barang yang sudah dipindah di aplikasi tetap di ruangannya bila “Pertahankan …” di bawah dicentang.</span></span></label>
+            </div>`;
+        const dihapusList =Object.values(perKoleksi).flatMap((pk) => pk.hapus.map((r) => Object.assign({}, r, { _huruf: pk.huruf, _banding: "Dihapus", _ubah: [], ruang: r.ruangBmd || "" })));
         const daftarBanding = semua.concat(dihapusList);
         const nB = (s) => daftarBanding.filter((x) => x._banding === s).length;
         const teksUbah = (x) => x._ubah.map((u) => u.label + ": " + teksNilai(u.key, u.lama) + " → " + teksNilai(u.key, u.baru) + (u.tanya ? " (dipilih sebelum impor)" : "")).join("; ");
@@ -1986,7 +2013,7 @@
           </div>
           <div class="kartu"><h2>Ikut terisi</h2>
             <div class="tabel-bungkus"><table><thead><tr><th>Menu</th><th>Isi dari file</th><th>Keterangan</th></tr></thead><tbody>
-              ${ruangInfo.map((r) => `<tr><td>Daftar Ruangan (KIR)</td><td>Kode ruang <b>${App.esc(r.kode)}</b> · ${r.jumlah} barang</td><td>${r.ruangan ? "✅ sudah ada: " + App.esc(r.ruangan.nama) : "➕ akan dibuat “Ruang " + App.esc(r.kode) + "” — ganti namanya nanti"}</td></tr>`).join("")}
+              ${ruangInfo.map((r) => `<tr><td>Daftar Ruangan (KIR)</td><td>Kode ruang <b>${App.esc(r.kode)}</b> · ${r.jumlah} barang</td><td>${r.ruangan ? "✅ sudah ada: " + App.esc(r.ruangan.nama) : "➕ akan dibuat “Ruang " + App.esc(r.kode) + "” — hanya bila memilih “Ikuti kode ruang BMD”"}</td></tr>`).join("")}
               ${semua.some((b) => JENIS[b._huruf].ruang && !b.ruang) ? `<tr><td>KIR</td><td>${semua.filter((b) => JENIS[b._huruf].ruang && !b.ruang).length} barang tanpa kode ruang</td><td>Tampil di “Belum ditempatkan”</td></tr>` : ""}
               ${ttd.map((t) => `<tr><td>Penandatangan</td><td><b>${App.esc(t.nama)}</b> · NIP ${App.esc(t.nip)}<br><span class="kecil">${App.esc(t.jabatan)}</span></td><td>${t.sudahAda ? "✅ sudah ada" : "➕ akan ditambahkan sebagai <b>" + App.esc(t.peran) + "</b>"}</td></tr>`).join("")}
             </tbody></table></div>
@@ -1994,6 +2021,7 @@
           ${kartuTanya}
           <div class="kartu"><h2>3. Impor</h2>
             ${daftarTanya.length ? `<p class="kecil">❓ ${App.rp(daftarTanya.length)} isian yang berbeda antara aplikasi dan BMD mengikuti pilihan Anda di atas.</p>` : ""}
+            ${kartuRuang}
             <label class="centang" style="max-width:640px"><input type="checkbox" class="pertahankan" checked><span><b>Pertahankan ruangan, kondisi, dan keterangan yang sudah diubah di aplikasi</b>
               <span class="kecil">Berlaku untuk barang yang sudah pernah diimpor lalu diubah lewat KIB/KIR. Isian yang ditanyakan di bagian ❓ tetap mengikuti pilihan Anda di sana.</span></span></label>
             ${rencana.totalHapus ? `<label class="centang" style="max-width:640px;margin-top:8px"><input type="checkbox" class="hapus-hilang" checked><span><b>Hapus ${App.rp(rencana.totalHapus)} barang yang tidak ada lagi di file</b>
@@ -2062,17 +2090,23 @@
         const status = (t) => (el.querySelector(".status-impor").textContent = t);
         const hasilMenu = [];
         try {
-          // 1) ruangan yang belum ada (untuk KIR)
+          // 1) ruangan untuk KIR: ruangan khusus "Dari KIB" (disarankan) atau ruangan menurut kode BMD
+          const modeRuang = (el.querySelector('input[name="mode-ruang"]:checked') || {}).value || "kib";
+          const pindahBelumTata = modeRuang === "kib" && !!(el.querySelector(".pindah-belum-tata") || {}).checked;
           let baruRuang = [];
           if (App.bolehTulis("ruangan")) {
             status("Menyiapkan ruangan…");
-            baruRuang = rencana.ruangInfo.filter((r) => !r.ruangan).map((r) => ({
+            const adaRuang = await App.db.semua("ruangan").catch(() => []);
+            if (modeRuang === "bmd") baruRuang = rencana.ruangInfo.filter((r) => !r.ruangan).map((r) => ({
               id: "ruang_" + idAman(r.kode), kode: r.kode, nama: "Ruang " + r.kode, jenis: "Lainnya",
               ket: "Dibuat otomatis dari impor BMD — silakan ganti nama ruangannya",
             }));
+            else if ((rencana.nKirBaru || rencana.nKirKosong || pindahBelumTata) && !adaRuang.some((r) => r.id === ID_DARI_KIB)) baruRuang = [Object.assign({}, RUANG_DARI_KIB)];
             if (baruRuang.length) await App.db.simpanBanyak("ruangan", baruRuang, { aksi: "Impor KIB", ket: "ruangan baru dari " + hasilBaca.namaFile });
           }
           const ruangan = await App.db.semua("ruangan").catch(() => []);
+          const keDariKib = ruangan.some((r) => r.id === ID_DARI_KIB) ? ID_DARI_KIB : "";
+          let nMasukKib = 0;
           const idRuang = (kode) => { if (!kode) return ""; const r = ruangan.find((x) => String(x.kode).trim() === kode) || ruangan.find((x) => /^\d+$/.test(x.kode) && /^\d+$/.test(kode) && Number(x.kode) === Number(kode)); return r ? r.id : ""; };
 
           // 2) barang ke masing-masing menu KIB
@@ -2102,6 +2136,21 @@
               rc.def.kolom.forEach(([key]) => { if (key !== "ruang" && b[key] !== undefined) d[key] = b[key]; });
               if (rc.huruf === "B") d.kualifikasi = b.kualifikasi;
               if (rc.def.ruang) { d.ruangan = idRuang(b.ruang); d.ruangBmd = b.ruang || ""; }
+              const kendaraanB = rc.huruf === "B" && App.adalahKendaraan(d);   // kendaraan dinas tidak masuk KIR
+              if (rc.def.ruang && modeRuang === "bmd" && lama && lama.ruangan) {
+                // ikut BMD, tetapi barang yang sudah dipindah di KIR (ada riwayat pindah) atau tanpa kode ruang BMD tetap di ruangannya
+                if ((pertahankan && Array.isArray(lama.riwayatRuang) && lama.riwayatRuang.length) || !b.ruang) d.ruangan = lama.ruangan;
+              }
+              if (rc.def.ruang && modeRuang === "kib" && kendaraanB) d.ruangan = lama ? lama.ruangan || "" : "";
+              else if (rc.def.ruang && modeRuang === "kib") {
+                // barang baru / belum ditempatkan → "Dari KIB"; barang lama tetap di ruangannya (kecuali dipilih ditata ulang)
+                if (!lama || !lama.ruangan) { d.ruangan = keDariKib; if (keDariKib) nMasukKib++; }
+                else if (pindahBelumTata && keDariKib && rencana.belumDitata(lama)) {
+                  d.ruangan = keDariKib; nMasukKib++;
+                  const nmR = (id) => (ruangan.find((r) => r.id === id) || {}).nama || "Belum ditempatkan";
+                  d.riwayatRuang = (Array.isArray(lama.riwayatRuang) ? lama.riwayatRuang : []).concat([{ dari: nmR(lama.ruangan), ke: RUANG_DARI_KIB.nama, tgl: kini, oleh: oleh }]).slice(-20);
+                } else d.ruangan = lama.ruangan;
+              }
               // beda spasi saja (PDF sering menghapus spasi, mis. "L-10519935F"): pakai versi yang spasinya lebih lengkap
               if (lama) Object.keys(d).forEach((k) => {
                 const a = d[k], c = lama[k];
@@ -2132,7 +2181,7 @@
                 ["pemakai", "ket"].forEach((k) => { if (lama[k] && !d[k]) d[k] = lama[k]; });
                 const diubahSetelahImpor = lama._impor && lama._waktu && lama._waktu > lama._impor;
                 if (pertahankan && diubahSetelahImpor) {
-                  ["ruangan", "kondisi", "ket"].forEach((k) => { if (lama[k] != null) d[k] = lama[k]; });
+                  ["ruangan", "kondisi", "ket"].forEach((k) => { if (k === "ruangan" && modeRuang === "kib") return; if (lama[k] != null) d[k] = lama[k]; });
                   dipertahankan++;
                 }
                 // ❓ isian yang berbeda antara aplikasi dan BMD: ikuti pilihan pengguna di bagian ❓
@@ -2187,7 +2236,8 @@
           const tautan = (id, teks) => `<a href="#/${id}">${App.esc(teks)}</a>`;
           const baris = hasilMenu.map((h) => `<li><b>${App.rp(h.jumlah)} barang</b> → ${tautan(h.modul, judulMenu(h.modul))}${h.dihapus ? ` (${App.rp(h.dihapus)} data impor lama yang tidak ada di file dihapus)` : ""}${h.disimpan ? ` (${App.rp(h.disimpan)} barang yang tidak ada di file tetap disimpan)` : ""}</li>`)
             .concat(gantiKode ? [`<li>${gantiKode} barang berganti kode/register — ruangan, riwayat, dan pemegangnya ikut dipindah</li>`] : [])
-            .concat(baruRuang.length ? [`<li><b>${baruRuang.length} ruangan baru</b> → ${tautan("ruangan", "Daftar Ruangan")} (ganti namanya, mis. 013 → Gudang) · lihat ${tautan("kir", "KIR")}</li>`] : [])
+            .concat(nMasukKib ? [`<li>🏠 <b>${nMasukKib} barang</b> masuk ruangan “${RUANG_DARI_KIB.nama}” → buka ${tautan("kir", "KIR")}, centang barangnya, pilih ruangan sebenarnya, lalu Pindahkan</li>`] : [])
+            .concat(modeRuang === "bmd" && baruRuang.length ? [`<li><b>${baruRuang.length} ruangan baru</b> → ${tautan("ruangan", "Daftar Ruangan")} (ganti namanya, mis. 013 → Gudang) · lihat ${tautan("kir", "KIR")}</li>`] : [])
             .concat(baruTtd.length ? [`<li><b>${baruTtd.length} penandatangan</b> → ${tautan("spj-penandatangan", "Penandatangan")} (${baruTtd.map((t) => App.esc(t.nama)).join(", ")})</li>`] : [])
             .concat(dipertahankan ? [`<li>${dipertahankan} barang mempertahankan perubahan yang dibuat di aplikasi</li>`] : [])
             .concat(nPakaiApp + nPakaiBmd ? [`<li>❓ Isian yang berbeda aplikasi–BMD: ${nPakaiApp} memakai isi aplikasi, ${nPakaiBmd} memakai isi BMD</li>`] : [])

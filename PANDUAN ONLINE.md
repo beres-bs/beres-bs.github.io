@@ -229,6 +229,12 @@ Saat file KIB diunggah lagi, tabel **Perbandingan** menunjukkan setiap barang: *
   - Bila barang yang dihapus masih **dipegang pegawai**, namanya ditampilkan. Catat pengembaliannya di menu Pemegang Barang (↩️ Kembalikan).
 - **🆕 Baru** yang tersisa = barang baru di BMD (mis. pembelian tahun ini). Aman, langsung diimpor.
 - Riwayat pindah ruangan dari KIR tidak hilang saat KIB diimpor ulang.
+- **🏠 Ruangan di KIR saat impor KIB** (di bagian 3. Impor). Kode ruang dari BMD sering kurang tepat, jadi ada pilihan:
+  - **Masukkan dulu ke ruangan khusus “Dari KIB (belum ditata)”** (bawaan): barang baru / belum ditempatkan masuk ke ruangan ini,
+    ruangan barang yang sudah ada di aplikasi tidak diubah. Centang *Pindahkan juga … barang lama* bila ingin menata ulang KIR dari awal
+    (barang yang ruangannya masih mengikuti kode BMD dan belum pernah dipindah di KIR ikut masuk “Dari KIB”).
+  - **Ikuti kode ruang BMD**: cara lama, ruangan “Ruang 013” dst. dibuat otomatis.
+  Setelah impor, buka **KIR → Dari KIB (belum ditata)**, centang barangnya, pilih ruangan sebenarnya, lalu **Pindahkan**.
 
 ## KIR — pindah banyak barang sekaligus
 
