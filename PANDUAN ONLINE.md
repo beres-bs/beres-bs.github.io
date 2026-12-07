@@ -310,6 +310,15 @@ Di Ringkasan KIR ada kotak **🧮 Asal jumlah barang di KIR**. Klik kotak itu un
 - **Penanda di KIR → 📋 Semua barang**: saringan **Sumber** (KIB B / KIB E). Penghitungnya menampilkan jumlah baris dan jumlah barang,
   karena satu baris KIB E bisa berisi beberapa barang.
 
+## KIR — kolom Ket (keterangan khusus KIR)
+
+- **Keterangan (dari KIB)**: kolom abu-abu miring. Hanya tampil di layar, **tidak ikut** dicetak, PDF, maupun Excel KIR.
+  Isinya tetap mengikuti KIB dan tidak dihapus.
+- **Ket**: keterangan baru khusus KIR yang **ikut dicetak** (kolom 13). Contoh isinya: "Dipakai Sekretariat", "Menunggu perbaikan".
+  - Satu barang: klik **Ubah**, lalu isi *Ket di KIR (ikut dicetak)*.
+  - Banyak barang: centang barangnya, klik **✏️ Isi Ket yang dicentang**, lalu ketik keterangannya. Kosongkan isian untuk menghapus.
+- Isi Ket tidak hilang saat KIB diimpor ulang. Kolom Ket juga bisa diurutkan dan dicari di 📋 Semua barang.
+
 ## KIR — format cetak F4
 
 - Keadaan barang ditulis dalam **satu kolom Kondisi**: Baik, Kurang Baik, atau Rusak Berat, sama seperti di KIB.

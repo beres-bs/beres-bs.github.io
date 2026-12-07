@@ -328,6 +328,8 @@ td.tengah, th.tengah { text-align: center; }
 .kir-tabel th { text-transform: none; letter-spacing: 0; font-size: 11px; white-space: normal; vertical-align: middle; text-align: center; border: 1px solid var(--garis); }
 .kir-tabel td { border: 1px solid var(--garis); font-size: 12px; }
 .kir-tabel td.nowrap { white-space: nowrap; }
+/* kolom "Keterangan (dari KIB)": hanya di layar (abu-abu), tidak ikut cetak / PDF / Excel */
+.kir-tabel th.tak-cetak, .kir-tabel td.tak-cetak { background: #f4f5f7; color: #666; font-style: italic; min-width: 120px; }
 /* klik judul kolom untuk mengurutkan; tanda ▲▼ hanya di layar */
 .kir-tabel th.bisa-urut { cursor: pointer; user-select: none; }
 .kir-tabel th.bisa-urut:hover { text-decoration: underline; }
