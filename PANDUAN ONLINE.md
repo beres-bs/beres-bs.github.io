@@ -127,7 +127,8 @@ Pengaturan tambahan di Firebase Console (disarankan):
 - **⤓ Format Excel isian** (cara paling tepat untuk memperbaiki daftar pemegang):
   1. Di tab Laptop (atau Kendaraan), klik **⤓ Format Excel isian**. Yang terunduh adalah semua laptop/kendaraan dari KIB B
      beserta pemegang sekarang, lengkap dengan KODE BARANG dan REGISTER.
-  2. Buka di Excel. Perbaiki merk/type, nomor seri (kendaraan: no. polisi/rangka/mesin/BPKB), nama pemegang, NIP, dan jabatan.
+  2. Buka di Excel. Perbaiki nomor seri (kendaraan: no. polisi/rangka/mesin/BPKB), nama pemegang, NIP, dan jabatan.
+     Kolom NAMA BARANG dan MERK / TYPE mengikuti KIB B dan hanya untuk dilihat. Kalau salah, perbaiki di KIB B.
      Isi juga NOMOR dan TANGGAL SK di baris atas. **Jangan ubah KODE BARANG dan REGISTER.**
      Baris yang KODE BARANG-nya kosong adalah barang dari SK lama yang tidak ditemukan di KIB B. Isi kode dan register yang benar dari menu KIB B.
   3. Simpan file, lalu klik **⤒ Impor lampiran SK (Excel)** dan pilih file itu.
@@ -135,7 +136,8 @@ Pengaturan tambahan di Firebase Console (disarankan):
   4. Biarkan centang **🔄 Ganti hasil impor sebelumnya** aktif. Pemegang dari impor SK lama yang belum punya nomor BAST diganti
      seluruhnya oleh isi file. Pemegang yang ditetapkan manual atau sudah punya nomor BAST tidak disentuh.
   - Mengunggah file yang sama dua kali tidak membuat data dobel. SK dengan nomor dan tanggal yang sama cukup diperbarui lampirannya.
-  - KIB B dari aplikasi BMD tidak memuat nomor seri laptop. Karena itu daftar pemegang memakai nomor seri dan merk/type dari SK atau format isian.
+  - Nama barang dan merk/type di daftar pemegang, BAST, dan SK mengikuti **KIB B**. KIB B dari aplikasi BMD tidak memuat nomor seri laptop,
+    jadi **nomor seri** diambil dari SK atau format isian.
 - Tab **📄 BAST**: pilih *Laptop / Kendaraan / Semua*, lalu cetak *BAST perorangan*, *BAST kolektif* (berita acara +
   lampiran mendatar dengan tanda tangan penerima), atau *BAST Pengembalian*. **💾 Simpan ke Riwayat** menyimpan BAST kolektif
   agar bisa dicetak ulang kapan saja. Setelah **↩️ Kembalikan**, aplikasi menawarkan langsung mencetak BAST Pengembalian.

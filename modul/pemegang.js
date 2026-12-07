@@ -118,10 +118,10 @@ App.daftarModul({
     const aktifUntuk = (id) => rekam.find((r) => r.status === "Aktif" && (r.barangId === id || "rekam:" + r.id === id));
     // data barang: salinan arsip (SK/BAST tersimpan) apa adanya; selain itu data KIB B terbaru (bila ada), lalu salinan saat serah terima
     const isiSaja = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v != null && v !== ""));
-    // KIB B dari aplikasi BMD tidak memuat nomor seri laptop & merk/type sering ringkas. Untuk pemegang hasil impor
-    // lampiran SK / format isian, merk/type dan nomor seri dari file itulah yang dipakai; nomor lain mengisi yang kosong di KIB.
+    // Nama barang & merk/type mengikuti KIB B. KIB B dari aplikasi BMD tidak memuat nomor seri laptop, jadi untuk pemegang
+    // hasil impor lampiran SK / format isian, NOMOR SERI dari file itulah yang dipakai; isian lain hanya mengisi yang kosong di KIB.
     const dariSk = (r) => /^Lampiran SK/.test((r && r._sumber) || "");
-    const UTAMA_SK = ["merk", "noPabrik"], ISI_KOSONG = ["noRangka", "noMesin", "noPolisi", "noBpkb", "ukuran"];
+    const UTAMA_SK = ["noPabrik"], ISI_KOSONG = ["merk", "noRangka", "noMesin", "noPolisi", "noBpkb", "ukuran"];
     const lengkapiDari = (b, r) => {
       if (!r || !r.barang) return b;
       const c = Object.assign({}, b);
@@ -196,18 +196,20 @@ App.daftarModul({
       const tandaYatim = (b) => (b._yatim ? '<br><span class="kecil" style="color:var(--bahaya)">tidak ditemukan di KIB B</span>' : "");
       let kepalaTabel, baris;
       if (kend) {
-        kepalaTabel = `<th>No</th><th>Jenis / Nama Barang</th><th>Merk / Type</th><th>No. Polisi</th><th>CC</th><th>Tahun</th><th>No. Rangka</th><th>No. Mesin</th><th>No. BPKB</th><th>Kondisi</th><th>Nilai Perolehan (Rp)</th><th>Pemegang</th><th>No. / Tgl BAST</th><th class="${kk}">Keterangan</th>`;
-        baris = isi.map((b, i) => `<tr><td class="tengah">${i + 1}</td><td>${esc(b.nama || "")}<br><span class="kecil">${esc(b.kode || "")}${b.register ? " · Reg. " + esc(b.register) : ""}</span>${tandaYatim(b)}</td>
+        kepalaTabel = `<th>No</th><th>Jenis / Nama Barang</th><th>Kode Barang</th><th>Register</th><th>Merk / Type</th><th>No. Polisi</th><th>CC</th><th>Tahun</th><th>No. Rangka</th><th>No. Mesin</th><th>No. BPKB</th><th>Kondisi</th><th>Nilai Perolehan (Rp)</th><th>Pemegang</th><th>No. / Tgl BAST</th><th class="${kk}">Keterangan</th>`;
+        baris = isi.map((b, i) => `<tr><td class="tengah">${i + 1}</td><td>${esc(b.nama || "")}${tandaYatim(b)}</td>
+          <td style="white-space:nowrap">${b._yatim ? "" : esc(b.kode || "")}</td><td class="tengah">${b._yatim ? "" : esc(b.register || "")}</td>
           <td>${esc(b.merk || "")}</td><td style="white-space:nowrap"><b>${esc(App.nopolBersih(b.noPolisi))}</b></td><td>${esc(b.ukuran || "")}</td><td class="tengah">${esc(b.tahun || "")}</td>
           <td>${esc(b.noRangka || "")}</td><td>${esc(b.noMesin || "")}</td><td>${esc(b.noBpkb || "")}</td><td>${esc(b.kondisi || "")}</td><td class="angka">${App.rp(b.harga)}</td>
           ${kolPemegang(b)}<td class="${kk}">${esc([b.ket, (aktifUntuk(b.id) || {}).ket].filter(Boolean).join("; "))}</td><td class="aksi">${tombol(b)}</td></tr>`).join("");
       } else {
-        kepalaTabel = `<th>No</th><th>Nama Barang</th><th>Merk / Type</th><th>No. Seri Pabrik</th><th>Tahun</th><th>Kode Barang / Reg.</th><th>Kondisi</th><th>Nilai Perolehan (Rp)</th><th>Pemegang</th><th>No. / Tgl BAST</th><th class="${kk}">Keterangan</th>`;
-        baris = isi.map((b, i) => `<tr><td class="tengah">${i + 1}</td><td>${esc(b.nama || "")}${tandaYatim(b)}</td><td>${esc(merkType(b))}</td><td>${esc(b.noPabrik || "")}</td><td class="tengah">${esc(b.tahun || "")}</td>
-          <td>${esc(b.kode || "")}${b.register ? "<br>Reg. " + esc(b.register) : ""}</td><td>${esc(b.kondisi || "")}</td><td class="angka">${App.rp(b.harga)}</td>
+        kepalaTabel = `<th>No</th><th>Nama Barang</th><th>Kode Barang</th><th>Register</th><th>Merk / Type</th><th>No. Seri Pabrik</th><th>Tahun</th><th>Kondisi</th><th>Nilai Perolehan (Rp)</th><th>Pemegang</th><th>No. / Tgl BAST</th><th class="${kk}">Keterangan</th>`;
+        baris = isi.map((b, i) => `<tr><td class="tengah">${i + 1}</td><td>${esc(b.nama || "")}${tandaYatim(b)}</td>
+          <td style="white-space:nowrap">${b._yatim ? "" : esc(b.kode || "")}</td><td class="tengah">${b._yatim ? "" : esc(b.register || "")}</td>
+          <td>${esc(merkType(b))}</td><td>${esc(b.noPabrik || "")}</td><td class="tengah">${esc(b.tahun || "")}</td><td>${esc(b.kondisi || "")}</td><td class="angka">${App.rp(b.harga)}</td>
           ${kolPemegang(b)}<td class="${kk}">${esc([b.ket, (aktifUntuk(b.id) || {}).ket].filter(Boolean).join("; "))}</td><td class="aksi">${tombol(b)}</td></tr>`).join("");
       }
-      const nKol = (kend ? 14 : 11) + 1;
+      const nKol = (kend ? 16 : 12) + 1;
       const objek = kend ? "KENDARAAN DINAS" : st.semuaAlat ? "PERALATAN" : "LAPTOP / NOTEBOOK";
       const judul = st.statusPegang === "belum" ? `DAFTAR ${objek} YANG BELUM ADA PEMEGANG` : st.statusPegang === "sudah" ? `DAFTAR ${objek} DAN PEMEGANGNYA (SUDAH DITETAPKAN)` : `DAFTAR ${objek} DAN PEMEGANGNYA`;
       const pj = kepala(), pb = pengurus();
@@ -260,13 +262,13 @@ App.daftarModul({
     function tabelBarangSurat(list, denganPenerima) {
       const kend = list.some(kendaraanR);
       const kk = kelasKet("dokumen");
-      const kepalaT = `<tr><th>No</th>${denganPenerima ? "<th>Nama / NIP Penerima</th><th>Jabatan</th>" : ""}<th>Nama Barang</th><th>Merk / Type</th>${kend ? "<th>No. Polisi</th><th>No. Rangka / No. Mesin</th>" : "<th>No. Seri Pabrik</th>"}<th>Tahun</th><th>Kode Barang / Reg.</th><th>Kondisi</th><th>Kelengkapan</th><th class="${kk}">Keterangan</th>${denganPenerima ? "<th>Tanda Tangan</th>" : ""}</tr>`;
+      const kepalaT = `<tr><th>No</th>${denganPenerima ? "<th>Nama / NIP Penerima</th><th>Jabatan</th>" : ""}<th>Nama Barang</th><th>Merk / Type</th>${kend ? "<th>No. Polisi</th><th>No. Rangka / No. Mesin</th>" : "<th>No. Seri Pabrik</th>"}<th>Tahun</th><th>Kode Barang</th><th>Register</th><th>Kondisi</th><th>Kelengkapan</th><th class="${kk}">Keterangan</th>${denganPenerima ? "<th>Tanda Tangan</th>" : ""}</tr>`;
       const isi = list.map((r, i) => {
         const b = brg(r);
         const kb = App.adalahKendaraan(b) || kendaraanR(r);
         return `<tr><td class="tengah">${i + 1}</td>${denganPenerima ? `<td>${esc(r.nama)}${r.nip ? "<br>NIP " + esc(r.nip) : ""}</td><td>${esc(r.jabatan || "")}</td>` : ""}<td>${esc(b.nama || "")}</td><td>${esc(merkType(b))}</td>
           ${kend ? `<td>${kb ? esc(App.nopolBersih(b.noPolisi)) : "-"}</td><td>${kb ? esc([b.noRangka, b.noMesin].filter(Boolean).join(" / ")) : esc(b.noPabrik || "-")}</td>` : `<td>${esc(b.noPabrik || "-")}</td>`}
-          <td class="tengah">${esc(b.tahun || "")}</td><td>${esc(b.kode || "")}${b.register ? " / " + esc(b.register) : ""}</td><td>${esc(r.kondisi || b.kondisi || "")}</td><td>${esc(r.kelengkapan || "-")}</td><td class="${kk}">${esc(r.ket || "")}</td>
+          <td class="tengah">${esc(b.tahun || "")}</td><td style="white-space:nowrap">${esc(b.kode || "")}</td><td class="tengah">${esc(b.register || "")}</td><td>${esc(r.kondisi || b.kondisi || "")}</td><td>${esc(r.kelengkapan || "-")}</td><td class="${kk}">${esc(r.ket || "")}</td>
           ${denganPenerima ? `<td class="ttd-lampiran" style="text-align:${i % 2 ? "center" : "left"}">${i + 1}. ...............</td>` : ""}</tr>`;
       }).join("");
       return `<table class="tabel-surat"><thead>${kepalaT}</thead><tbody>${isi}</tbody></table>`;
@@ -969,7 +971,8 @@ App.daftarModul({
       const petunjuk = [
         ["PETUNJUK MENGISI FORMAT PEMEGANG " + cak.toUpperCase()],
         [],
-        ["1. Isi / perbaiki kolom: MERK / TYPE, " + (kend ? "NO. POLISI, NO. RANGKA, NO. MESIN, NO. BPKB" : "NO. SERI PABRIK") + ", NAMA PEMEGANG, NIP, JABATAN, KETERANGAN."],
+        ["1. Isi / perbaiki kolom: " + (kend ? "NO. POLISI, NO. RANGKA, NO. MESIN, NO. BPKB" : "NO. SERI PABRIK") + ", NAMA PEMEGANG, NIP, JABATAN, KETERANGAN."],
+        ["   NAMA BARANG dan MERK / TYPE mengikuti KIB B (hanya untuk dilihat). Bila salah, perbaiki di menu KIB B / aplikasi BMD."],
         ["2. JANGAN mengubah kolom KODE BARANG dan REGISTER — dipakai untuk mencocokkan barang dengan KIB B secara pasti."],
         ["   NIP diketik lengkap 18 angka. Bila Excel mengubahnya menjadi 1,98E+17, ketik ulang dengan tanda petik di depan, mis. '198501012010011001."],
         ["3. Barang yang tidak dipegang siapa pun: kosongkan NAMA PEMEGANG (baris itu dilewati)."],
@@ -1070,7 +1073,7 @@ App.daftarModul({
             // sudah tercatat atas nama yang sama: perbarui nomor seri / merk / jabatan / NIP dari file
             const pgS = x.pegawai;
             const u = Object.assign({}, ada, {
-              barang: Object.assign({}, ada.barang || {}, salinBarang(dariFile), salinBarang(b), salinBarang({ merk: dariFile.merk, noPabrik: dariFile.noPabrik })),
+              barang: Object.assign({}, ada.barang || {}, salinBarang(dariFile), salinBarang(b), salinBarang({ noPabrik: dariFile.noPabrik })),
               jabatan: x.jabatan || ada.jabatan || "", nip: ada.nip || (pgS && pgS.nip) || x.nip || "", ket: x.ket || ada.ket || "",
             });
             const kunciB = (r) => JSON.stringify([r.barang, r.jabatan, r.nip, r.ket]);
@@ -1083,8 +1086,8 @@ App.daftarModul({
           const pg = x.pegawai;
           const d = {
             id: idBaru("serah"), tipe: "serah", status: "Aktif", jenis: x.kend ? "Kendaraan" : "Laptop",
-            // data KIB B diutamakan, kecuali merk/type & nomor seri yang ditulis di file (KIB dari BMD tidak memuat nomor seri)
-            barangId: b ? b.id : "", barang: Object.assign(salinBarang(dariFile), b ? salinBarang(b) : {}, salinBarang({ merk: dariFile.merk, noPabrik: dariFile.noPabrik })),
+            // data KIB B diutamakan (nama barang, merk/type), kecuali nomor seri yang ditulis di file (KIB dari BMD tidak memuat nomor seri)
+            barangId: b ? b.id : "", barang: Object.assign(salinBarang(dariFile), b ? salinBarang(b) : {}, salinBarang({ noPabrik: dariFile.noPabrik })),
             pegawaiId: pg ? pg.id : "", nama: pg ? pg.nama : x.nama, nip: (pg && pg.nip) || x.nip || "", jabatan: x.jabatan || (pg ? pg.jabatan || "" : ""),
             pangkat: pg ? pg.pangkat || "" : "", golongan: pg ? pg.golongan || "" : "", bidang: pg ? pg.bidang || "" : "",
             noBast: "", tglBast: p.tglSk || "", kondisi: x.kondisi || (b && b.kondisi) || "Baik", kelengkapan: "", ket: x.ket || "",
