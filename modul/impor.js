@@ -1747,6 +1747,20 @@
         }
       }
 
+      // Perbaikan yang dibuat di aplikasi (isi berbeda dari "KIB Awal" upload sebelumnya, mis. lewat Pemegang Barang → Ubah data)
+      // dipertahankan selama isian itu di BMD belum berubah; isian kosong di file (mis. nomor seri) tidak menghapus isian aplikasi.
+      // Bila BMD sudah mengubah isian tersebut, isi BMD yang dipakai.
+      const KUNCI_BMD = new Set(["id", "ruang", "ruangan", "ruangBmd", "kualifikasi", "kode", "register", "harga"]);
+      const pakaiIsianAplikasi = (key, fileV, lama) => {
+        if (!lama || KUNCI_BMD.has(key)) return false;
+        const app = lama[key];
+        if (app == null || app === "") return false;
+        if (fileV == null || fileV === "") return true;
+        if (!lama._asli) return false;
+        const s = (v) => String(v == null ? "" : v).replace(/\s+/g, "").toLowerCase();
+        return s(app) !== s(lama._asli[key]) && s(fileV) === s(lama._asli[key]);
+      };
+
       async function periksa() {
         const wadah = el.querySelector(".hasil-periksa");
         if (!hasilBaca.lembar.length) {
@@ -1890,6 +1904,7 @@
             if (key === "ruang") { if (lama.ruangBmd !== undefined && !samaNilai(x.ruang, lama.ruangBmd)) ubah.push({ key, lama: lama.ruangBmd, baru: x.ruang }); return; }
             if (x[key] === undefined) return;
             if ((key === "ket" || key === "pemakai") && (x[key] == null || x[key] === "")) return;   // isian kosong di file tidak menghapus isian aplikasi
+            if (pakaiIsianAplikasi(key, x[key], lama)) return;   // perbaikan di aplikasi dipertahankan
             if (!samaNilai(x[key], lama[key])) ubah.push({ key, lama: lama[key], baru: x[key] });
           });
           if (x._huruf === "B" && lama.kualifikasi && !samaNilai(x.kualifikasi, lama.kualifikasi)) ubah.push({ key: "kualifikasi", lama: lama.kualifikasi, baru: x.kualifikasi });
@@ -2064,6 +2079,7 @@
               // Keterangan hanya ada di PDF KIB (Excel BMD tidak memuatnya): jangan hilang dari KIB Awal saat Excel diunggah sesudahnya
               if (lama && lama._asli) ["ket", "pemakai"].forEach((k) => { if (!asli[k] && lama._asli[k]) asli[k] = lama._asli[k]; });
               d._asli = asli;
+              if (lama) Object.keys(d).forEach((k) => { if (pakaiIsianAplikasi(k, d[k], lama)) d[k] = lama[k]; });
               Object.assign(d, {
                 _sumber: "BMD: " + hasilBaca.namaFile + " · " + b._sheet + " baris " + b._baris,
                 _impor: kini, _oleh: oleh, _waktu: kini,

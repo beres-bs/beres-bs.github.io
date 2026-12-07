@@ -146,7 +146,13 @@ Pengaturan tambahan di Firebase Console (disarankan):
   - **Nama, NIP, pangkat/golongan, dan jabatan pemegang mengikuti Daftar Pegawai** (dicari lewat NIP, lalu nama tanpa gelar).
     Pemegang yang belum ada di Daftar Pegawai ditandai **⚠** di layar (tanda ini tidak ikut dicetak) dan masih memakai tulisan dari SK.
   - Urutan kolom identitas barang di daftar, BAST, lampiran SK, dan format isian: **Kode Barang | Noreg | Tahun**.
-  - **Keterangan per pemegang**: klik **✏️ Ubah / Ket.** pada baris barang (tab Laptop & PC atau Kendaraan), atau isi kolom
+  - **✏️ Ubah data** (setiap baris di tab Laptop & PC dan Kendaraan) memperbaiki data langsung di sumbernya:
+    - jenis/nama barang, merk KIB, tahun, nomor seri / nopol / rangka / mesin / BPKB, dan kondisi → disimpan ke **KIB B**
+      (Kode Barang dan Noreg tidak bisa diubah karena dipakai untuk mencocokkan dengan BMD);
+    - pemegang: pilih dari Daftar Pegawai (nama, NIP, dan jabatan langsung terisi), merk menurut SK, nomor/tanggal BAST, kelengkapan, keterangan;
+    - NIP dan jabatan pegawai terdaftar yang diperbaiki **ikut disimpan di Daftar Pegawai**.
+    Data yang diperbaiki di aplikasi sebaiknya juga dibetulkan di aplikasi BMD, supaya tidak berbeda saat KIB diunggah ulang.
+  - **Keterangan per pemegang**: klik **✏️ Ubah data** pada baris barang (tab Laptop & PC atau Kendaraan), atau isi kolom
     KETERANGAN di Format Excel isian. Kotak **📝 Catatan / keterangan** di bawah daftar adalah catatan umum untuk seluruh lembar.
 - Tab **📄 BAST**: pilih *Laptop / Kendaraan / Semua*, lalu cetak *BAST perorangan*, *BAST kolektif* (berita acara +
   lampiran mendatar dengan tanda tangan penerima), atau *BAST Pengembalian*. **💾 Simpan ke Riwayat** menyimpan BAST kolektif

@@ -238,11 +238,12 @@ App.daftarModul({
           <td>${esc(p.noBast || "-")}<br><span class="kecil">${p.tglBast ? esc(tglPanjang(p.tglBast)) : ""}</span>${p.noSkSumber ? `<br><span class="kecil">SK ${esc(p.noSkSumber)}</span>` : ""}</td>`;
       };
       const tombol = (b) => {
-        if (!bisaTulis) return "";
+        const ubah = bisaTulis || bisaKib ? `<button class="tombol kecil-btn" data-ubah-data="${esc(b.id)}" title="Perbaiki data barang (disimpan ke KIB B) dan pemegang: nama, NIP, jabatan, merk SK, BAST, keterangan">✏️ Ubah data</button> ` : "";
+        if (!bisaTulis) return ubah;
         const p = aktifUntuk(b.id);
-        return p
-          ? `<button class="tombol kecil-btn" data-ubah-rekam="${esc(p.id)}" title="Ubah keterangan, merk menurut SK, nomor/tanggal BAST, kondisi, kelengkapan">✏️ Ubah / Ket.</button> <button class="tombol kecil-btn" data-bast="${esc(p.id)}">📄 BAST</button> <button class="tombol kecil-btn" data-kembali="${esc(p.id)}">↩️ Kembalikan</button>`
-          : `<button class="tombol kecil-btn utama" data-tetapkan="${esc(b.id)}">🤝 Tetapkan</button>`;
+        return ubah + (p
+          ? `<button class="tombol kecil-btn" data-bast="${esc(p.id)}">📄 BAST</button> <button class="tombol kecil-btn" data-kembali="${esc(p.id)}">↩️ Kembalikan</button>`
+          : b._yatim ? "" : `<button class="tombol kecil-btn utama" data-tetapkan="${esc(b.id)}">🤝 Tetapkan</button>`);
       };
       const tandaYatim = (b) => (b._yatim ? '<br><span class="kecil" style="color:var(--bahaya)">tidak ditemukan di KIB B</span>' : "");
       let kepalaTabel, baris;
@@ -743,6 +744,86 @@ App.daftarModul({
       } catch (e) { pesanGagal(e); }
     }
 
+    // ✏️ Ubah data satu baris di tab Laptop & PC / Kendaraan: data barang disimpan ke KIB B, data pemegang ke catatan pemegang,
+    // dan NIP / jabatan pegawai terdaftar ke Daftar Pegawai — jadi perbaikan tidak tertimpa lagi oleh sumbernya.
+    async function ubahData(idBaris) {
+      const kib = petaBarang()[idBaris] || null;
+      const r = aktifUntuk(idBaris) || null;
+      if (!kib && !r) return;
+      const b = kib ? lengkapiDari(Object.assign({}, kib), r) : brg(r);
+      const kend = kib ? App.adalahKendaraan(kib) : kendaraanR(r);
+      const bisaPg = App.bolehTulis("spj-pegawai");
+      const FB = kend
+        ? [["nama", "Jenis / nama barang"], ["merk", "Merk / type (KIB B)"], ["tahun", "Tahun perolehan"], ["noPolisi", "Nomor polisi"], ["ukuran", "CC"], ["noRangka", "Nomor rangka"], ["noMesin", "Nomor mesin"], ["noBpkb", "Nomor BPKB"]]
+        : [["nama", "Jenis / nama barang"], ["merk", "Merk / type (KIB B)"], ["tahun", "Tahun perolehan"], ["noPabrik", "Nomor seri pabrik"]];
+      const isian = [{ id: "info", label: "Barang", tipe: "info", nilai: kib
+        ? "Kode barang <b>" + esc(kib.kode || "-") + "</b> · Noreg <b>" + esc(kib.register || "-") + "</b> (tidak diubah: kunci pencocokan dengan BMD).<br>Data barang di bawah disimpan ke <b>KIB B</b>" + (bisaKib ? "" : " — <span style='color:var(--bahaya)'>akun Anda tidak punya hak ubah KIB B</span>") + "."
+        : "Barang ini tidak ada di KIB B; perubahan hanya disimpan di catatan pemegang." }];
+      FB.forEach(([k, l]) => isian.push({ id: "b_" + k, label: l, nilai: b[k] || "" }));
+      // kondisi KIB yang tidak ada di daftar pilihan tetap ditawarkan apa adanya (tidak berubah diam-diam saat disimpan)
+      const pilKondisi = !b.kondisi ? [{ nilai: "", label: "— (kosong di KIB) —" }].concat(KONDISI) : KONDISI.includes(b.kondisi) ? KONDISI : [b.kondisi].concat(KONDISI);
+      isian.push({ id: "b_kondisi", label: "Kondisi", tipe: "pilih", pilihan: pilKondisi, nilai: b.kondisi || "" });
+      if (r) {
+        const pgNow = pegawai.find((p) => p.id === r.pegawaiId);
+        isian.push(
+          { id: "merkSk", label: "Merk / type menurut SK (ditandai “SK”)", nilai: r.merkSk || "" },
+          { id: "pegawaiId", label: "Pemegang (dari Daftar Pegawai)", tipe: "pilih", nilai: pgNow ? pgNow.id : "",
+            pilihan: [{ nilai: "", label: "— tidak terdaftar: pakai nama / NIP / jabatan di bawah —" }].concat(pegawai.map((p) => ({ nilai: p.id, label: p.nama + (p.nip ? " — " + p.nip : "") }))) },
+          { id: "nama", label: "Nama pemegang", nilai: r.nama || "" },
+          { id: "nip", label: "NIP" + (bisaPg ? " (pegawai terdaftar: ikut diperbarui di Daftar Pegawai)" : ""), nilai: r.nip || "" },
+          { id: "jabatan", label: "Jabatan" + (bisaPg ? " (pegawai terdaftar: ikut diperbarui di Daftar Pegawai)" : ""), nilai: r.jabatan || "" },
+          { id: "noBast", label: "Nomor BAST", nilai: r.noBast || "" },
+          { id: "tglBast", label: "Tanggal BAST", tipe: "date", nilai: r.tglBast || "" },
+          { id: "kelengkapan", label: "Kelengkapan", nilai: r.kelengkapan || "" },
+          { id: "ket", label: "Keterangan", nilai: r.ket || "" });
+      }
+      const janji = App.formDialog("Ubah data: " + [b.nama, kib && kib.register && "Noreg " + kib.register].filter(Boolean).join(" · "), isian);
+      // memilih pegawai → nama / NIP / jabatan langsung terisi dari Daftar Pegawai
+      const dlg = document.body.lastElementChild;
+      const sPg = dlg && dlg.querySelector("#fd_pegawaiId");
+      if (sPg) sPg.addEventListener("change", () => {
+        const p = pegawai.find((x) => x.id === sPg.value);
+        if (!p) return;
+        [["nama", p.nama], ["nip", p.nip], ["jabatan", p.jabatan]].forEach(([k, v]) => { const e = dlg.querySelector("#fd_" + k); if (e) e.value = v || ""; });
+      });
+      const h = await janji;
+      if (!h) return;
+      const kini = new Date().toISOString(), o = oleh();
+      const ubahB = {};
+      FB.map(([k]) => k).concat(["kondisi"]).forEach((k) => { const v = String(h["b_" + k] == null ? "" : h["b_" + k]).trim(); if (v !== String(b[k] == null ? "" : b[k])) ubahB[k] = v; });
+      try {
+        // 1) KIB B
+        if (kib && Object.keys(ubahB).length) {
+          if (!bisaKib) return App.toast("Akun Anda tidak punya hak mengubah KIB B. Data barang tidak disimpan.", 6000);
+          await App.db.simpanBanyak("kib_b", [Object.assign({}, kib, ubahB, { _oleh: o, _waktu: kini })], { aksi: "Ubah", ket: "Dari Pemegang Barang: " + Object.keys(ubahB).join(", ") });
+        }
+        // 2) pemegang
+        if (r) {
+          const pg = pegawai.find((p) => p.id === h.pegawaiId) || null;
+          const d = Object.assign({}, r, {
+            merkSk: (h.merkSk || "").trim(), noBast: h.noBast, tglBast: h.tglBast, kelengkapan: h.kelengkapan, ket: h.ket,
+            barang: Object.assign({}, r.barang || {}, ubahB),
+            pegawaiId: pg ? pg.id : "", nama: (pg ? pg.nama : h.nama || "").trim(), nip: (h.nip || "").trim(), jabatan: (h.jabatan || "").trim(),
+            _oleh: o, _waktu: kini,
+          });
+          if (pg) Object.assign(d, { pangkat: pg.pangkat || d.pangkat || "", golongan: pg.golongan || d.golongan || "", bidang: pg.bidang || d.bidang || "" });
+          delete d._pgCocok;
+          if (!d.nama) return App.toast("Nama pemegang tidak boleh kosong.", 5000);
+          await App.db.simpan(KOL, d);
+          // 3) Daftar Pegawai: NIP / jabatan yang dibenarkan ikut disimpan di sana
+          if (pg && bisaPg && (d.nip !== String(pg.nip || "") || d.jabatan !== String(pg.jabatan || ""))) {
+            await App.db.simpanBanyak("pegawai", [Object.assign({}, pg, { nip: d.nip, jabatan: d.jabatan, _oleh: o, _waktu: kini })], { aksi: "Ubah", ket: "Dari Pemegang Barang: NIP / jabatan " + pg.nama });
+            App.db.lupakan("pegawai");
+          }
+          if (kib && d.nama !== r.nama) await sinkronPemakai(Object.assign({}, kib, ubahB), d.nama);
+        }
+        App.db.lupakan("kib_b");
+        App.toast("✅ Tersimpan" + (Object.keys(ubahB).length && kib ? " (KIB B ikut diperbarui)" : "") + ".", 4000);
+        await muat();
+        gambar();
+      } catch (e) { pesanGagal(e); }
+    }
+
     function bukaDokumen(jenis, id) {
       st.tab = "dokumen"; st.jenisDok = jenis; st.cari = ""; st.arsipId = ""; st.jenisBarang = "Semua";
       st.pilihDok = new Set([id]);
@@ -780,7 +861,7 @@ App.daftarModul({
       if (!r) return;
       const kend = kendaraanR(r);
       const isian = [
-        { id: "nama", label: "Nama pemegang" + (r._pgCocok ? " (nama, NIP, pangkat & jabatan mengikuti Daftar Pegawai — ubah di sana)" : " (belum ada di Daftar Pegawai)"), nilai: r.nama },
+        { id: "nama", label: "Nama pemegang" + (r._pgCocok ? " (terdaftar di Daftar Pegawai — perubahan NIP, pangkat, golongan & jabatan ikut disimpan di sana)" : " (belum ada di Daftar Pegawai)"), nilai: r.nama },
         { id: "nip", label: "NIP", nilai: r.nip },
         { id: "pangkat", label: "Pangkat", nilai: r.pangkat },
         { id: "golongan", label: "Golongan", nilai: r.golongan },
@@ -819,6 +900,16 @@ App.daftarModul({
       if (h.barangId) { const b = petaBarang()[h.barangId]; d.barang = Object.assign({}, r.barang || {}, salinBarang(b)); }
       try {
         await App.db.simpan(KOL, d);
+        // pegawai terdaftar (orang sama): NIP / jabatan / pangkat / golongan yang dibenarkan ikut disimpan di Daftar Pegawai
+        const pg = d.pegawaiId && pegawai.find((p) => p.id === d.pegawaiId);
+        if (pg && App.bolehTulis("spj-pegawai")) {
+          const ubahPg = {};
+          ["nip", "jabatan", "pangkat", "golongan"].forEach((k) => { if (h[k] != null && String(h[k]).trim() !== String(pg[k] || "")) ubahPg[k] = String(h[k]).trim(); });
+          if (Object.keys(ubahPg).length) {
+            await App.db.simpanBanyak("pegawai", [Object.assign({}, pg, ubahPg, { _oleh: oleh(), _waktu: new Date().toISOString() })], { aksi: "Ubah", ket: "Dari Pemegang Barang: " + Object.keys(ubahPg).join(", ") + " " + pg.nama });
+            App.db.lupakan("pegawai");
+          }
+        }
         if (r.status === "Aktif" && (h.nama !== r.nama || h.barangId)) await sinkronPemakai(petaBarang()[d.barangId], d.nama);
         App.toast("Tersimpan.");
         await muat();
@@ -1331,6 +1422,7 @@ App.daftarModul({
       else if (ds.bast) bukaDokumen("perorangan", ds.bast);
       else if (ds.bastKembali) bukaDokumen("kembali", ds.bastKembali);
       else if (ds.ubahRekam) ubahRekam(ds.ubahRekam);
+      else if (ds.ubahData) ubahData(ds.ubahData);
       else if (ds.hapusRekam) hapusRekam(ds.hapusRekam);
       else if (ds.statusPegang) { st.statusPegang = ds.statusPegang; simpanLokal("status", st.statusPegang); gambar(); }
       else if (t.hasAttribute("data-impor-sk")) w.querySelector(".file-sk").click();
