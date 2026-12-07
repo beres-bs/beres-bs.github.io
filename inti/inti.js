@@ -1323,8 +1323,14 @@
       } else if (k.tipe === "multi") {
         // pilih banyak: centang beberapa pilihan, dengan kotak saring
         const pilih = new Set((Array.isArray(v) ? v : v ? [v] : []).map(String));
+        // isian tersimpan yang tidak ada di daftar pilihan (mis. sub-kegiatan TA lain / kode berubah setelah DPA diunggah ulang)
+        // tetap ditampilkan & tercentang, supaya tidak terhapus diam-diam saat disimpan; hilangkan centangnya bila memang tidak dipakai lagi
+        const adaDiDaftar = new Set(daftarPilihan[k.key].map((x) => String(x.nilai)));
+        const yatim = [...pilih].filter((x) => !adaDiDaftar.has(x));
         input = '<div class="pilih-multi" id="' + id + '"><input type="search" class="multi-cari" placeholder="🔍 Saring pilihan…">' +
-          '<div class="multi-daftar">' + daftarPilihan[k.key].map((x) => '<label class="centang-ringan multi-item"><input type="checkbox" value="' + App.esc(x.nilai) + '"' + (pilih.has(String(x.nilai)) ? " checked" : "") + '> ' + App.esc(x.label) + "</label>").join("") +
+          '<div class="multi-daftar">' +
+          yatim.map((x) => '<label class="centang-ringan multi-item" title="Tersimpan sebelumnya, tetapi tidak ada di daftar pilihan saat ini" style="color:#b26a00"><input type="checkbox" value="' + App.esc(x) + '" checked> ⚠ ' + App.esc(x) + ' <span class="kecil">(tersimpan sebelumnya — tidak ada di daftar TA ini)</span></label>').join("") +
+          daftarPilihan[k.key].map((x) => '<label class="centang-ringan multi-item"><input type="checkbox" value="' + App.esc(x.nilai) + '"' + (pilih.has(String(x.nilai)) ? " checked" : "") + '> ' + App.esc(x.label) + "</label>").join("") +
           "</div></div>";
       } else if (k.tipe === "catatan") {
         input = '<textarea id="' + id + '" rows="2">' + App.esc(v) + "</textarea>";
