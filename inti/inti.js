@@ -110,6 +110,11 @@
   // Laptop / notebook: kode BMD 1.3.2.10.01.02.002 (Lap Top) / .003 (Note Book), atau namanya
   App.adalahLaptop = (b) => !!b && !App.adalahKendaraan(b) &&
     (/^1\.3\.2\.10\.01\.02\.00[23]\b/.test(String(b.kode || "").trim()) || /lap\s*top|note\s*book|net\s*book|ultrabook|macbook|chromebook/i.test(String(b.nama || "") + " " + String(b.merk || "")));
+  // Komputer meja (PC): kode BMD 1.3.2.10.01.02.001 (P.C Unit / Komputer PC), atau nama "Personal Computer" (di KIB ada yang berkode lain)
+  App.adalahPC = (b) => !!b && !App.adalahKendaraan(b) && !App.adalahLaptop(b) &&
+    (/^1\.3\.2\.10\.01\.02\.001\b/.test(String(b.kode || "").trim()) || /personal\s*computer|p\.?\s*c\.?\s*unit|komputer\s*p\.?\s*c\b/i.test(String(b.nama || "")));
+  // barang yang dikelola di tab "Laptop & PC" menu Pemegang Barang
+  App.adalahKomputerPegang = (b) => App.adalahLaptop(b) || App.adalahPC(b);
 
   // Syarat kata sandi (berlaku saat membuat akun, mengganti, dan reset oleh Admin). "" = sudah memenuhi.
   const SANDI_LEMAH = ["12345678", "123456789", "1234567890", "87654321", "password", "password1", "qwerty123", "qwertyui", "11111111", "00000000", "bappeda1", "bappeda123", "beres123"];

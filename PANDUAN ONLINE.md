@@ -114,7 +114,7 @@ Pengaturan tambahan di Firebase Console (disarankan):
 
 ## Pemegang Barang (Barang → Pemegang Barang)
 
-- **Laptop** dan **Kendaraan Dinas** diambil dari KIB B. Kendaraan dinas (kode 1.3.2.02 atau bernomor polisi) **tidak masuk KIR**.
+- **Laptop & PC** dan **Kendaraan Dinas** diambil dari KIB B. Tab Laptop & PC berisi Lap Top, Note Book, P.C Unit / Komputer PC, dan Personal Computer. Jenis / nama barang dan merk selalu mengikuti KIB B. Kendaraan dinas (kode 1.3.2.02 atau bernomor polisi) **tidak masuk KIR**.
 - Klik **🤝 Tetapkan** → pilih pegawai (dari Daftar Pegawai) atau isi manual, nomor/tanggal BAST, dan kelengkapan.
   Isian *Pemakai* di KIB B ikut diperbarui. Bila pegawai mutasi/pensiun, klik **↩️ Kembalikan**.
 - Tab Laptop/Kendaraan punya pilihan **Semua / Sudah ada pemegang / Belum ada pemegang**. Klik kotak ringkasan
