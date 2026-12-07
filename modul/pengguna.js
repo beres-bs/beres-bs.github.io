@@ -50,9 +50,53 @@ App.daftarModul({
       .sort((a, b) => String(a.kode).localeCompare(String(b.kode), "id", { numeric: true }));
     const pilihanSub = daftarSub.map((k) => ({ nilai: k.kode, ket: k.nama }));
     const isianSub = (nilai) => ({ id: "subKegiatan", label: "Sub-kegiatan yang dikerjakan — kosongkan bila akun mengerjakan seluruh bidangnya (akun bidang / PPTK)", tipe: "centang", pilihan: pilihanSub, nilai: nilai || [] });
-    // PPTK atasan (untuk monitoring per akun)
-    const isianAtasan = (nilai, uidSendiri) => ({ id: "atasan", label: "PPTK atasan (opsional — untuk akun staf per sub-kegiatan)", tipe: "pilih", nilai: nilai || "",
-      pilihan: [{ nilai: "", label: "— tidak ada —" }].concat((el._daftar || []).filter((a) => a.uid !== uidSendiri && a.aktif === true && App.daftarPeranDari(a.peran).includes("PPTK")).map((a) => ({ nilai: a.uid, label: a.nama + " (NIP " + a.nip + ")" }))) });
+    // PPTK atasan (untuk monitoring per akun). Pilihan: akun login berperan PPTK, ATAU akun yang NIP-nya
+    // terdaftar sebagai PPTK di menu Penandatangan. Saat sub-kegiatan dicentang, PPTK-nya dicari otomatis dari Penandatangan.
+    const semuaTtd = await App.db.semua("penandatangan").catch(() => []);
+    const ttdPptk = App.versiPada(semuaTtd).filter((p) => p.peran === "PPTK" && p.aktif !== "Tidak aktif");
+    const nipBersih = (n) => String(n || "").replace(/\D/g, "");
+    const nipPptk = new Set(ttdPptk.map((p) => nipBersih(p.nip)).filter(Boolean));
+    const akunPptk = (uidSendiri) => (el._daftar || []).filter((a) => a.uid !== uidSendiri && a.aktif === true &&
+      (App.daftarPeranDari(a.peran).includes("PPTK") || nipPptk.has(nipBersih(a.nip))));
+    const isianAtasan = (nilai, uidSendiri) => ({ id: "atasan", label: "PPTK atasan (opsional — untuk monitoring akun staf per sub-kegiatan)", tipe: "pilih", nilai: nilai || "",
+      pilihan: [{ nilai: "", label: "— tidak ada —" }].concat(akunPptk(uidSendiri).map((a) => ({ nilai: a.uid, label: a.nama + " (NIP " + a.nip + ")" }))) });
+    // PPTK (dari Penandatangan) untuk sub-kegiatan yang dicentang
+    const pptkUntukKode = (kode) => {
+      const k = daftarSub.find((x) => String(x.kode) === String(kode));
+      return ttdPptk.find((p) => App.daftarPeranDari(p.kegiatan).map(String).includes(String(kode))) ||
+        (k ? App.pptkDari(k.id, { penandatangan: ttdPptk, kegiatan: daftarSub, kontrak: [] }) : null);
+    };
+    // dipasang pada form Tambah/Ubah: centang sub-kegiatan → PPTK atasan terisi otomatis bila PPTK itu punya akun
+    const pasangPptkOtomatis = (uidSendiri) => (dlg) => {
+      const grup = dlg.querySelector("#fd_subKegiatan"), sel = dlg.querySelector("#fd_atasan");
+      if (!grup || !sel) return;
+      const info = document.createElement("div");
+      info.className = "kecil pita";
+      info.style.marginTop = "4px";
+      sel.insertAdjacentElement("afterend", info);
+      let otomatis = !sel.value;
+      sel.addEventListener("change", () => (otomatis = false));
+      const perbarui = () => {
+        const kode = [...grup.querySelectorAll("input:checked")].map((x) => x.value);
+        if (!kode.length) { info.hidden = true; return; }
+        const temu = {};
+        kode.forEach((kd) => { const p = pptkUntukKode(kd); const kunci = p ? p.id : "_"; (temu[kunci] = temu[kunci] || { p, kode: [] }).kode.push(kd); });
+        const baris = Object.values(temu).map(({ p, kode: ks }) => {
+          if (!p) return "⚠ " + ks.map(App.esc).join(", ") + ": PPTK belum diatur di menu <b>Penandatangan</b>.";
+          const ak = akunPptk(uidSendiri).find((a) => nipBersih(a.nip) && nipBersih(a.nip) === nipBersih(p.nip));
+          return "👤 <b>" + App.esc(p.nama) + "</b> — PPTK " + ks.map(App.esc).join(", ") + (ak ? "" : ' <span class="kecil">(belum punya akun login — tidak masalah, dokumen tetap memakai PPTK dari Penandatangan)</span>');
+        });
+        info.hidden = false;
+        info.innerHTML = "<b>PPTK dari menu Penandatangan (otomatis):</b><br>" + baris.join("<br>");
+        const daftarP = Object.values(temu).filter((t) => t.p);
+        if (otomatis && daftarP.length === 1) {
+          const ak = akunPptk(uidSendiri).find((a) => nipBersih(a.nip) && nipBersih(a.nip) === nipBersih(daftarP[0].p.nip));
+          sel.value = ak ? ak.uid : "";
+        }
+      };
+      grup.addEventListener("change", perbarui);
+      perbarui();
+    };
     const namaAkun = (uid) => ((el._daftar || []).find((a) => a.uid === uid) || {}).nama || "";
     const cakupan = (a) => {
       const pr = App.daftarPeranDari(a.peran);
@@ -96,7 +140,7 @@ App.daftarModul({
         isianAtasan("", null),
         isianPny(""),
         { id: "sandi", label: "Kata sandi awal — KOSONGKAN agar sama dengan NIP", tipe: "password", nilai: "", petunjuk: "Bila dikosongkan, kata sandi awal = NIP. Pengguna WAJIB menggantinya saat pertama masuk. Boleh juga diisi kata sandi lain (minimal 8 karakter)." },
-      ], "Buat akun");
+      ], "Buat akun", { saatBuka: pasangPptkOtomatis(null) });
       if (!h) return;
       h.nip = String(h.nip || "").trim();
       if (!h.sandi) h.sandi = h.nip;
@@ -206,7 +250,7 @@ App.daftarModul({
         isianAtasan(a.atasan, a.uid),
         isianPny(a.penyedia),
         { id: "aktif", label: "Status", tipe: "pilih", pilihan: ["Aktif", "Nonaktif"], nilai: a.aktif === true ? "Aktif" : "Nonaktif" },
-      ]);
+      ], "Simpan", { saatBuka: pasangPptkOtomatis(a.uid) });
       if (!h) return;
       if (!h.peran.length) return App.toast("Centang minimal satu peran.", 5000);
       if (!cekPny(h)) return;

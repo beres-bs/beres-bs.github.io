@@ -597,7 +597,8 @@
 
   // Dialog form sederhana. isian = [{ id, label, tipe, nilai, pilihan, petunjuk }]
   // hasilkan Promise berisi objek nilai, atau null bila dibatalkan.
-  App.formDialog = (judul, isian, tombol) =>
+  // opsi.saatBuka(dlg): dipanggil setelah form tampil (untuk isian yang saling terkait)
+  App.formDialog = (judul, isian, tombol, opsi) =>
     new Promise((selesai) => {
       const dlg = document.createElement("dialog");
       dlg.innerHTML = '<form method="dialog"><div class="dialog-kepala">' + App.esc(judul) + '</div><div class="dialog-isi">' +
@@ -610,7 +611,11 @@
           else if (f.tipe === "centang") {
             // pilihan: ["A","B"] atau [{ nilai, ket }]; nilai awal: daftar yang tercentang
             const awal = App.daftarPeranDari(f.nilai);
-            inp = '<div class="centang-grup" id="fd_' + f.id + '">' + f.pilihan.map((p) => {
+            // pilihan banyak (mis. sub-kegiatan) → ada kotak cari + jumlah yang dicentang
+            const banyak = f.pilihan.length > 8;
+            inp = (banyak ? '<input type="search" class="cari-centang" data-untuk="fd_' + f.id + '" placeholder="🔍 Ketik kode atau nama untuk mencari…" autocomplete="off" style="width:100%;margin-bottom:4px">' +
+                '<div class="kecil jumlah-centang" data-untuk="fd_' + f.id + '"></div>' : "") +
+              '<div class="centang-grup" id="fd_' + f.id + '">' + f.pilihan.map((p) => {
               const v = typeof p === "object" ? p.nilai : p;
               const ket = typeof p === "object" && p.ket ? '<span class="kecil">' + App.esc(p.ket) + "</span>" : "";
               return '<label class="centang"><input type="checkbox" value="' + App.esc(v) + '"' + (awal.includes(v) ? " checked" : "") + "><span><b>" + App.esc(v) + "</b>" + ket + "</span></label>";
@@ -639,6 +644,21 @@
         });
         c.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
       });
+      // daftar centang yang bisa dicari: yang tidak cocok disembunyikan (centangnya tetap tersimpan)
+      dlg.querySelectorAll(".cari-centang").forEach((c) => {
+        const grup = dlg.querySelector("#" + c.dataset.untuk), jml = dlg.querySelector('.jumlah-centang[data-untuk="' + c.dataset.untuk + '"]');
+        const hitung = () => {
+          const t = [...grup.querySelectorAll("input:checked")].map((x) => x.value);
+          jml.innerHTML = t.length ? "✔ <b>" + t.length + "</b> dicentang: " + t.map(App.esc).join(", ") : "Belum ada yang dicentang.";
+        };
+        c.addEventListener("input", () => {
+          const kata = c.value.toLowerCase().split(/\s+/).filter(Boolean);
+          grup.querySelectorAll("label.centang").forEach((l) => { l.hidden = !kata.every((w) => l.textContent.toLowerCase().includes(w)); });
+        });
+        c.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+        grup.addEventListener("change", hitung);
+        hitung();
+      });
       dlg.addEventListener("close", () => {
         const hasil = {};
         isian.forEach((f) => {
@@ -652,6 +672,7 @@
       App.pasangMata(dlg);
       dlg.showModal();
       App.pasTinggi(dlg);
+      if (opsi && opsi.saatBuka) try { opsi.saatBuka(dlg); } catch (e) { console.error(e); }
     });
 
   // Isian teks melebar otomatis: kotak teks ikut memanjang sesuai isinya saat dibuka, diklik, dan diketik.

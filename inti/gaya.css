@@ -352,6 +352,8 @@ td.tengah, th.tengah { text-align: center; }
 .pilih-multi .multi-daftar { max-height: 220px; overflow-y: auto; display: grid; gap: 4px; }
 .pilih-multi .multi-item { display: flex; align-items: flex-start; font-size: 12px; }
 .pilih-multi .multi-item[hidden] { display: none; }
+.centang[hidden] { display: none !important; }
+.jumlah-centang { margin: 0 0 6px; color: var(--utama, #0f766e); }
 .lembar-cetak { background: #fff; border: 1px solid var(--garis); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 18px; overflow-x: auto; color: #000; }
 .ctk-judul { text-align: center; font-weight: bold; font-size: 14px; line-height: 1.45; margin-bottom: 10px; }
 .ctk-dasar { font-weight: normal; font-size: 12px; }
