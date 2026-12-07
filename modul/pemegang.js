@@ -134,6 +134,23 @@ App.daftarModul({
     const brg = (r) => (r._snap ? Object.assign({}, r.barang || {}, isiSaja(Object.fromEntries(IKUT_KIB.map((k) => [k, (petaBarang()[r.barangId] || {})[k]])))) :lengkapiDari(Object.assign({}, r.barang || {}, isiSaja(petaBarang()[r.barangId])), r));
     const merkType = (b) => [b.merk, b.ukuran && !App.adalahKendaraan(b) ? b.ukuran : ""].filter(Boolean).join(" / ");
     const identitas = (b) => (App.adalahKendaraan(b) ? App.nopolBersih(b.noPolisi) : b.noPabrik || "");
+    // Merk / type: KIB B (bawaan) dan tulisan di SK (r.merkSk) disimpan terpisah; yang dicetak dipilih (kib / sk / keduanya).
+    // Merk yang TIDAK dicetak tampil di layar lewat ::after (tidak ikut cetak, PDF, Excel, Word).
+    const MERK_CETAK = [["kib", "Merk KIB B"], ["sk", "Merk di SK"], ["keduanya", "KIB B + SK"]];
+    const merkCetak = () => bacaLokal("merkCetak", "kib");
+    const normMerk = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const merkSel = (b, r, kend) => {
+      const kib = kend ? b.merk || "" : merkType(b), sk = (r && r.merkSk) || "";
+      if (!sk || normMerk(sk) === normMerk(kib)) return esc(kib || sk);
+      const tSk = `<span class="tanda-sk">${esc(sk)}</span>`;
+      if (!kib) return tSk;
+      const m = merkCetak();
+      if (m === "keduanya") return `${esc(kib)}<br>${tSk}`;
+      if (m === "sk") return `<span class="mk-lain" data-lain="KIB: ${esc(kib)}">${tSk}</span>`;
+      return `<span class="mk-lain" data-lain="SK: ${esc(sk)}">${esc(kib)}</span>`;
+    };
+    const pilihMerk = () => `<label class="centang-ringan" title="Merk / type yang ikut dicetak, PDF, Excel, dan Word">🏷️ Merk / Type dicetak:
+      <select class="merk-cetak">${MERK_CETAK.map(([v, l]) => `<option value="${v}"${merkCetak() === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
     const pangkatGol = (r) => [r.pangkat, r.golongan].filter(Boolean).join(" / ");
     const cocok = (teks) => { const kata = st.cari.toLowerCase().split(/\s+/).filter(Boolean); return !kata.length || kata.every((w) => teks.toLowerCase().includes(w)); };
     const kendaraanR = (r) => r.jenis === "Kendaraan";
@@ -201,14 +218,14 @@ App.daftarModul({
         kepalaTabel = `<th>No</th><th>Jenis / Nama Barang</th><th>Kode Barang</th><th>Register</th><th>Merk / Type</th><th>No. Polisi</th><th>CC</th><th>Tahun</th><th>No. Rangka</th><th>No. Mesin</th><th>No. BPKB</th><th>Kondisi</th><th>Nilai Perolehan (Rp)</th><th>Pemegang</th><th>No. / Tgl BAST</th><th class="${kk}">Keterangan</th>`;
         baris = isi.map((b, i) => `<tr><td class="tengah">${i + 1}</td><td>${esc(b.nama || "")}${tandaYatim(b)}</td>
           <td style="white-space:nowrap">${b._yatim ? "" : esc(b.kode || "")}</td><td class="tengah">${b._yatim ? "" : esc(b.register || "")}</td>
-          <td>${esc(b.merk || "")}</td><td style="white-space:nowrap"><b>${esc(App.nopolBersih(b.noPolisi))}</b></td><td>${esc(b.ukuran || "")}</td><td class="tengah">${esc(b.tahun || "")}</td>
+          <td>${merkSel(b, aktifUntuk(b.id), true)}</td><td style="white-space:nowrap"><b>${esc(App.nopolBersih(b.noPolisi))}</b></td><td>${esc(b.ukuran || "")}</td><td class="tengah">${esc(b.tahun || "")}</td>
           <td>${esc(b.noRangka || "")}</td><td>${esc(b.noMesin || "")}</td><td>${esc(b.noBpkb || "")}</td><td>${esc(b.kondisi || "")}</td><td class="angka">${App.rp(b.harga)}</td>
           ${kolPemegang(b)}<td class="${kk}">${esc([b.ket, (aktifUntuk(b.id) || {}).ket].filter(Boolean).join("; "))}</td><td class="aksi">${tombol(b)}</td></tr>`).join("");
       } else {
         kepalaTabel = `<th>No</th><th>Jenis / Nama Barang</th><th>Kode Barang</th><th>Register</th><th>Merk / Type</th><th>No. Seri Pabrik</th><th>Tahun</th><th>Kondisi</th><th>Nilai Perolehan (Rp)</th><th>Pemegang</th><th>No. / Tgl BAST</th><th class="${kk}">Keterangan</th>`;
         baris = isi.map((b, i) => `<tr><td class="tengah">${i + 1}</td><td>${esc(b.nama || "")}${tandaYatim(b)}</td>
           <td style="white-space:nowrap">${b._yatim ? "" : esc(b.kode || "")}</td><td class="tengah">${b._yatim ? "" : esc(b.register || "")}</td>
-          <td>${esc(merkType(b))}</td><td>${esc(b.noPabrik || "")}</td><td class="tengah">${esc(b.tahun || "")}</td><td>${esc(b.kondisi || "")}</td><td class="angka">${App.rp(b.harga)}</td>
+          <td>${merkSel(b, aktifUntuk(b.id))}</td><td>${esc(b.noPabrik || "")}</td><td class="tengah">${esc(b.tahun || "")}</td><td>${esc(b.kondisi || "")}</td><td class="angka">${App.rp(b.harga)}</td>
           ${kolPemegang(b)}<td class="${kk}">${esc([b.ket, (aktifUntuk(b.id) || {}).ket].filter(Boolean).join("; "))}</td><td class="aksi">${tombol(b)}</td></tr>`).join("");
       }
       const nKol = (kend ? 16 : 12) + 1;
@@ -223,6 +240,7 @@ App.daftarModul({
             ${[["semua", "Semua barang"], ["sudah", "Sudah ada pemegang"], ["belum", "Belum ada pemegang"]].map(([v, l]) => `<option value="${v}"${st.statusPegang === v ? " selected" : ""}>${l}</option>`).join("")}
           </select>
           ${kend ? "" : `<label class="centang-ringan"><input type="checkbox" class="semua-alat"${st.semuaAlat ? " checked" : ""}> Tampilkan semua Peralatan &amp; Mesin</label>`}
+          ${pilihMerk()}
           <span class="dorong"></span>
           ${bisaTulis ? `<button class="tombol" data-format-sk title="Unduh daftar ${kend ? "kendaraan" : "laptop"} + pemegang sekarang sebagai Excel untuk diperiksa / diperbaiki, lalu diunggah ulang">⤓ Format Excel isian</button>` : ""}
           ${bisaTulis ? '<button class="tombol" data-impor-sk title="Baca lampiran SK (Excel) atau Format Excel isian → pemegang langsung tercatat">⤒ Impor lampiran SK (Excel)</button><input type="file" accept=".xlsx,.xls" hidden class="file-sk" multiple>' : ""}
@@ -254,6 +272,7 @@ App.daftarModul({
             <b>📝 Catatan / keterangan</b>
             <label class="centang-ringan"><input type="checkbox" class="cetak-ket" data-tab="${tab}"${cetakKet(tab) ? " checked" : ""}> Cetak keterangan</label>
             <span class="kecil">(centang = kotak “Keterangan”${tab === "laptop" || tab === "kendaraan" ? " dan kolom Keterangan" : ""} ikut dicetak/diunduh)</span>
+            ${tab === "dokumen" || tab === "sk" ? pilihMerk() : ""}
           </div>
           <textarea class="isi-ket" rows="3" style="width:100%"${bisaTulis ? "" : " readonly"}>${esc(isiCatatan(tab))}</textarea>
           ${bisaTulis ? `<div class="baris-alat" style="margin:6px 0 0"><button class="tombol" data-simpan-ket="${tab}">💾 Simpan catatan</button><button class="tombol" data-ket-awal="${tab}">↺ Isi bawaan</button></div>` : ""}
@@ -268,8 +287,8 @@ App.daftarModul({
       const isi = list.map((r, i) => {
         const b = brg(r);
         const kb = App.adalahKendaraan(b) || kendaraanR(r);
-        return `<tr><td class="tengah">${i + 1}</td>${denganPenerima ? `<td>${esc(r.nama)}${r.nip ? "<br>NIP " + esc(r.nip) : ""}</td><td>${esc(r.jabatan || "")}</td>` : ""}<td>${esc(b.nama || "")}</td><td>${esc(merkType(b))}</td>
-          ${kend ? `<td>${kb ? esc(App.nopolBersih(b.noPolisi)) : "-"}</td><td>${kb ? esc([b.noRangka, b.noMesin].filter(Boolean).join(" / ")) : esc(b.noPabrik || "-")}</td>` : `<td>${esc(b.noPabrik || "-")}</td>`}
+        return `<tr><td class="tengah">${i + 1}</td>${denganPenerima ? `<td>${esc(r.nama)}${r.nip ? "<br>NIP " + esc(r.nip) : ""}</td><td>${esc(r.jabatan || "")}</td>` : ""}<td>${esc(b.nama || "")}</td><td>${merkSel(b, r, kb)}</td>
+          ${kend ?`<td>${kb ? esc(App.nopolBersih(b.noPolisi)) : "-"}</td><td>${kb ? esc([b.noRangka, b.noMesin].filter(Boolean).join(" / ")) : esc(b.noPabrik || "-")}</td>` : `<td>${esc(b.noPabrik || "-")}</td>`}
           <td class="tengah">${esc(b.tahun || "")}</td><td style="white-space:nowrap">${esc(b.kode || "")}</td><td class="tengah">${esc(b.register || "")}</td><td>${esc(r.kondisi || b.kondisi || "")}</td><td>${esc(r.kelengkapan || "-")}</td><td class="${kk}">${esc(r.ket || "")}</td>
           ${denganPenerima ? `<td class="ttd-lampiran" style="text-align:${i % 2 ? "center" : "left"}">${i + 1}. ...............</td>` : ""}</tr>`;
       }).join("");
@@ -476,7 +495,7 @@ App.daftarModul({
       const total = rows.reduce((s, r) => s + (Number(brg(r).harga) || 0), 0);
       return `<table class="tabel-surat lamp-sk"><thead><tr><th>NO.</th><th>JENIS / NAMA BARANG</th><th>NO. REGISTER</th><th>MERK / TYPE</th><th>NO. SERI</th><th>TAHUN PEROLEHAN</th><th>HARGA (Rp)</th><th>PEMEGANG</th><th>JABATAN</th><th class="${kk}">KETERANGAN</th></tr>
         <tr class="no-kolom">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<th>${n}</th>`).join("")}<th class="${kk}">10</th></tr></thead><tbody>
-        ${rows.map((r, i) => { const b = brg(r); return `<tr><td class="tengah">${i + 1}</td><td>${esc(b.nama || "")}</td><td class="tengah">${esc(b.register || "")}</td><td>${esc(merkType(b) || "")}</td><td>${esc(b.noPabrik || "-")}</td>
+        ${rows.map((r, i) => { const b = brg(r); return `<tr><td class="tengah">${i + 1}</td><td>${esc(b.nama || "")}</td><td class="tengah">${esc(b.register || "")}</td><td>${merkSel(b, r)}</td><td>${esc(b.noPabrik || "-")}</td>
           <td class="tengah">${esc(b.tahun || "")}</td><td class="angka">${App.rp(b.harga)}</td><td>${esc(r.nama)}${r.nip ? '<br><span class="kecil">NIP ' + esc(r.nip) + "</span>" : ""}</td><td>${esc(r.jabatan || "")}</td><td class="${kk}">${esc(r.ket || "")}</td></tr>`; }).join("")}
         <tr class="total"><td colspan="6" class="tengah"><b>JUMLAH</b></td><td class="angka"><b>${App.rp(total)}</b></td><td></td><td></td><td class="${kk}"></td></tr></tbody></table>`;
     }
@@ -486,7 +505,7 @@ App.daftarModul({
       const H = ["NO.", "JENIS / NAMA BARANG", "NO. REGISTER", "MERK / TYPE", "TAHUN PEROLEHAN", "ASAL USUL", "NO. RANGKA", "NO. MESIN", "NO. POL", "NO. BPKB", "KEBERADAAN BPKB", "JATUH TEMPO PAJAK", "HARGA (Rp)", "KONDISI", "PENGGUNA", "JABATAN"];
       return `<table class="tabel-surat lamp-sk lamp-kendaraan"><thead><tr>${H.map((h) => `<th>${h}</th>`).join("")}<th class="${kk}">KET.</th></tr>
         <tr class="no-kolom">${H.map((h, i) => `<th>${i + 1}</th>`).join("")}<th class="${kk}">${H.length + 1}</th></tr></thead><tbody>
-        ${rows.map((r, i) => { const b = brg(r); return `<tr><td class="tengah">${i + 1}</td><td>${esc(b.nama || "")}</td><td class="tengah">${esc(b.register || "")}</td><td>${esc(b.merk || "")}</td><td class="tengah">${esc(b.tahun || "")}</td>
+        ${rows.map((r, i) => { const b = brg(r); return `<tr><td class="tengah">${i + 1}</td><td>${esc(b.nama || "")}</td><td class="tengah">${esc(b.register || "")}</td><td>${merkSel(b, r, true)}</td><td class="tengah">${esc(b.tahun || "")}</td>
           <td>${esc(r.asal || b.asal || "")}</td><td>${esc(b.noRangka || "")}</td><td>${esc(b.noMesin || "")}</td><td style="white-space:nowrap">${esc(App.nopolBersih(b.noPolisi))}</td><td>${esc(b.noBpkb || "")}</td>
           <td>${esc(r.keberadaanBpkb || "")}</td><td class="tengah">${esc(tglPendek(r.jatuhTempoPajak))}</td><td class="angka">${App.rp(b.harga)}</td><td>${esc(String(r.kondisi || b.kondisi || "").toUpperCase())}</td>
           <td>${esc(r.nama)}${r.nip ? '<br><span class="kecil">NIP ' + esc(r.nip) + "</span>" : ""}</td><td>${esc(r.jabatan || "")}</td><td class="${kk}">${esc(r.ket || "")}</td></tr>`; }).join("")}
@@ -735,6 +754,7 @@ App.daftarModul({
         { id: "tglBast", label: "Tanggal BAST", tipe: "date", nilai: r.tglBast },
         { id: "kondisi", label: "Kondisi saat diserahkan", tipe: "pilih", pilihan: KONDISI, nilai: r.kondisi || "Baik" },
         { id: "kelengkapan", label: "Kelengkapan", nilai: r.kelengkapan },
+        { id: "merkSk", label: "Merk / type menurut SK (merk KIB B: " + ((petaBarang()[r.barangId] || {}).merk || "-") + ")", nilai: r.merkSk },
       ];
       if (kend) isian.push(
         { id: "asal", label: "Asal usul", nilai: r.asal },
@@ -851,8 +871,11 @@ App.daftarModul({
           no: col(/^no\.?$/), jenis: col(/jenis|nama barang/), reg: col(/register/), merk: col(/merk/), seri: col(/seri/), tahun: col(/tahun/), asal: col(/asal/),
           rangka: col(/rangka/), mesin: col(/mesin/), nopol: col(/no\.?\s*pol/), bpkb: col(/^no\.?\s*bpkb/), keberadaan: col(/keberadaan/), pajak: col(/pajak/),
           harga: col(/harga/), kondisi: col(/kondisi/), nama: col(/pemegang|pengguna/), jabatan: col(/jabatan/), ket: col(/keterangan/),
-          kode: col(/^kode/), nip: col(/^nip/),
+          kode: col(/^kode/), nip: col(/^nip/), merkSk: col(/merk.*\(\s*sk\s*\)/),
         };
+        // format isian: "MERK / TYPE (KIB B)" hanya untuk dilihat; merk tulisan SK ada di kolom "MERK / TYPE (SK)"
+        c.merk = H.findIndex((x) => /merk/.test(x) && !/\(\s*sk\s*\)/.test(x));
+        const merkKib = /\(\s*kib/.test(H[c.merk] || "");
         const adaJabatan = c.jabatan >= 0;   // lampiran lama tanpa kolom jabatan: jabatan ditulis di kolom keterangan
         // judul di atas tabel: nomor, tentang, pejabat
         const atas = rows.slice(0, h).map((r) => r.filter(Boolean).join(" ")).filter(Boolean);
@@ -878,6 +901,8 @@ App.daftarModul({
             harga: angkaDari(v("harga")), kondisi: besarAwal(v("kondisi").toLowerCase()), nama: v("nama"),
             jabatan: v("jabatan") || (kend || adaJabatan ? "" : v("ket")), ket: kend || adaJabatan ? v("ket") : "",
             kode: v("kode"), nip: v("nip").replace(/[^\d]/g, ""),
+            // merk menurut SK: kolom (SK) di format isian; di lampiran SK lama = kolom MERK / TYPE itu sendiri
+            merkSk: c.merkSk >= 0 ? v("merkSk") : format || merkKib ? "" : v("merk"),
           });
         }
         if (data.length) hasil.push({ file: file.name, sheet: sn, kend, format, noSk: mNo ? mNo[1].trim() : "", tentang, pejabatSk, tglSk: tebakTgl, data });
@@ -938,7 +963,10 @@ App.daftarModul({
       });
       semua.forEach((x) => {
         const b = x.barangId && petaBarang()[x.barangId];
-        const ada = b && aktifUntuk(b.id);
+        // baris yang barangnya tidak ada di KIB B: sudah tercatat bila ada pemegang aktif (tanpa barang KIB) dengan nama & jenis sama
+        const yatimSama = !b ? rekam.find((r) => r.status === "Aktif" && !petaBarang()[r.barangId] && kendaraanR(r) === !!x.kend && normNama(r.nama) === normNama(x.nama)) : null;
+        x.adaYatim = yatimSama || null;
+        const ada = b ? aktifUntuk(b.id) : yatimSama;
         x.sudah = ada && normNama(ada.nama) === normNama(x.nama) ? "sama" : ada ? "beda" : "";
         x.pemegangLama = ada ? ada.nama : "";
         const pg = (x.nip && x.nip.length >= 8 && pegawai.find((q) => String(q.nip || "").replace(/\D/g, "") === x.nip)) ||
@@ -959,11 +987,11 @@ App.daftarModul({
       const skAkhir = daftarSk.find((x) => x.cakupan === cak) || daftarSk.find((x) => x.cakupan === "Semua") || {};
       const tglId = (iso) => (iso ? iso.slice(8, 10) + "-" + iso.slice(5, 7) + "-" + iso.slice(0, 4) : "");
       const kepala = kend
-        ? ["NO", "KODE BARANG", "REGISTER", "JENIS / NAMA BARANG", "MERK / TYPE", "NO. POLISI", "NO. RANGKA", "NO. MESIN", "NO. BPKB", "TAHUN", "HARGA PEROLEHAN (Rp)", "KONDISI", "NAMA PEMEGANG", "NIP", "JABATAN", "KETERANGAN"]
-        : ["NO", "KODE BARANG", "REGISTER", "JENIS / NAMA BARANG", "MERK / TYPE", "NO. SERI PABRIK", "TAHUN", "HARGA PEROLEHAN (Rp)", "KONDISI", "NAMA PEMEGANG", "NIP", "JABATAN", "KETERANGAN"];
+        ? ["NO", "KODE BARANG", "REGISTER", "JENIS / NAMA BARANG", "MERK / TYPE (KIB B)", "MERK / TYPE (SK)", "NO. POLISI", "NO. RANGKA", "NO. MESIN", "NO. BPKB", "TAHUN", "HARGA PEROLEHAN (Rp)", "KONDISI", "NAMA PEMEGANG", "NIP", "JABATAN", "KETERANGAN"]
+        : ["NO", "KODE BARANG", "REGISTER", "JENIS / NAMA BARANG", "MERK / TYPE (KIB B)", "MERK / TYPE (SK)", "NO. SERI PABRIK", "TAHUN", "HARGA PEROLEHAN (Rp)", "KONDISI", "NAMA PEMEGANG", "NIP", "JABATAN", "KETERANGAN"];
       const baris = isi.map((b, i) => {
         const p = aktifUntuk(b.id) || {};
-        const awal = [i + 1, b._yatim ? "" : b.kode || "", b._yatim ? "" : b.register || "", b.nama || "", b.merk || ""];
+        const awal = [i + 1, b._yatim ? "" : b.kode || "", b._yatim ? "" : b.register || "", b.nama || "", b._yatim ? "" : b.merk || "", p.merkSk || (b._yatim ? b.merk || "" : "")];
         const nomor = kend ? [App.nopolBersih(b.noPolisi || ""), b.noRangka || "", b.noMesin || "", b.noBpkb || ""] : [b.noPabrik || ""];
         return awal.concat(nomor, [String(b.tahun || ""), Number(b.harga) || 0, b.kondisi || "", p.nama || "", p.nip || "", p.jabatan || "", p.ket || ""]);
       });
@@ -979,7 +1007,8 @@ App.daftarModul({
         ["PETUNJUK MENGISI FORMAT PEMEGANG " + cak.toUpperCase()],
         [],
         ["1. Isi / perbaiki kolom: " + (kend ? "NO. POLISI, NO. RANGKA, NO. MESIN, NO. BPKB" : "NO. SERI PABRIK") + ", NAMA PEMEGANG, NIP, JABATAN, KETERANGAN."],
-        ["   JENIS / NAMA BARANG dan MERK / TYPE mengikuti KIB B (hanya untuk dilihat). Bila salah, perbaiki di menu KIB B / aplikasi BMD."],
+        ["   JENIS / NAMA BARANG dan MERK / TYPE (KIB B) mengikuti KIB B (hanya untuk dilihat). Bila salah, perbaiki di menu KIB B / aplikasi BMD."],
+        ["   MERK / TYPE (SK) = merk/type seperti tertulis di SK (boleh diisi / diperbaiki). Di aplikasi ditandai “SK”; yang dicetak dipilih lewat “🏷️ Merk / Type dicetak”."],
         ["2. JANGAN mengubah kolom KODE BARANG dan REGISTER — dipakai untuk mencocokkan barang dengan KIB B secara pasti."],
         ["   NIP diketik lengkap 18 angka. Bila Excel mengubahnya menjadi 1,98E+17, ketik ulang dengan tanda petik di depan, mis. '198501012010011001."],
         ["3. Barang yang tidak dipegang siapa pun: kosongkan NAMA PEMEGANG (baris itu dilewati)."],
@@ -992,7 +1021,7 @@ App.daftarModul({
         ["   Centang “🔄 Ganti hasil impor sebelumnya” agar daftar lama hasil impor SK diganti seluruhnya oleh file ini."],
       ];
       await App.keExcel("Format Pemegang " + cak + " " + K.namaAplikasi + ".xlsx", [
-        { nama: cak, baris: lembar, lebar: kend ? [5, 20, 10, 24, 30, 13, 22, 18, 14, 7, 16, 12, 30, 21, 30, 25] : [5, 20, 10, 18, 32, 28, 7, 16, 12, 30, 21, 30, 25] },
+        { nama: cak, baris: lembar, lebar: kend ? [5, 20, 10, 24, 30, 30, 13, 22, 18, 14, 7, 16, 12, 30, 21, 30, 25] : [5, 20, 10, 18, 32, 32, 28, 7, 16, 12, 30, 21, 30, 25] },
         { nama: "Petunjuk", baris: petunjuk, lebar: [130] },
       ]);
       App.toast("Format Excel diunduh (" + isi.length + " baris). Perbaiki di Excel, simpan, lalu unggah lewat ⤒ Impor lampiran SK (Excel).", 9000);
@@ -1062,6 +1091,8 @@ App.daftarModul({
 
       const kini = new Date().toISOString(), o = oleh();
       const baru = [], dikembalikan = [], skBaru = [], kibUbah = [], perbarui = [];
+      // merk tulisan SK dari data impor lama tetap dibawa bila file ini tidak memuatnya (mis. format isian versi lama)
+      const merkSkLama = new Map(lepasLama.filter((r) => r.merkSk && r.barangId).map((r) => [r.barangId, r.merkSk]));
       let lewat = 0;
       paket.forEach((p) => {
         // SK dengan nomor, tanggal & cakupan yang sama sudah ada (mis. file diunggah ulang) → diperbarui, tidak dibuat dobel
@@ -1072,18 +1103,19 @@ App.daftarModul({
         p.data.forEach((x) => {
           const b = x.barangId ? petaBarang()[x.barangId] : null;
           if (!b && !yatim) { lewat++; return; }
-          const ada = b && aktifUntuk(b.id);
-          const dariFile = { nama: x.jenisNama || (x.kend ? "Kendaraan" : "Laptop"), merk: x.merk, register: x.register, tahun: x.tahun, harga: x.harga, asal: x.asal, kode: x.kode };
+          const ada = b ? aktifUntuk(b.id) : x.adaYatim;
+          const dariFile = { nama: x.jenisNama || (x.kend ? "Kendaraan" : "Laptop"), merk: x.merk || x.merkSk,register: x.register, tahun: x.tahun, harga: x.harga, asal: x.asal, kode: x.kode };
           if (x.kend) Object.assign(dariFile, { noPolisi: x.noPolisi, noRangka: x.noRangka, noMesin: x.noMesin, noBpkb: x.noBpkb, kondisi: x.kondisi });
           else dariFile.noPabrik = x.seri;
           if (x.sudah === "sama") {
             // sudah tercatat atas nama yang sama: perbarui nomor seri / merk / jabatan / NIP dari file
             const pgS = x.pegawai;
             const u = Object.assign({}, ada, {
-              barang: Object.assign({}, ada.barang || {}, salinBarang(dariFile), salinBarang(b), salinBarang({ noPabrik: dariFile.noPabrik })),
+              barang: Object.assign({}, ada.barang || {}, salinBarang(dariFile), salinBarang(b || {}), salinBarang({ noPabrik: dariFile.noPabrik })),
               jabatan: x.jabatan || ada.jabatan || "", nip: ada.nip || (pgS && pgS.nip) || x.nip || "", ket: x.ket || ada.ket || "",
+              merkSk: x.merkSk || ada.merkSk || "",
             });
-            const kunciB = (r) => JSON.stringify([r.barang, r.jabatan, r.nip, r.ket]);
+            const kunciB = (r) => JSON.stringify([r.barang, r.jabatan, r.nip, r.ket, r.merkSk || ""]);
             if (kunciB(u) !== kunciB(ada)) { if (dariSk(ada) || !ada._sumber) u._sumber = ada._sumber || "Lampiran SK " + p.file; u._oleh = o; u._waktu = kini; perbarui.push(u); }
             masuk.push(u);
             return;
@@ -1095,6 +1127,7 @@ App.daftarModul({
             id: idBaru("serah"), tipe: "serah", status: "Aktif", jenis: x.kend ? "Kendaraan" : "Laptop",
             // data KIB B diutamakan (nama barang, merk/type), kecuali nomor seri yang ditulis di file (KIB dari BMD tidak memuat nomor seri)
             barangId: b ? b.id : "", barang: Object.assign(salinBarang(dariFile), b ? salinBarang(b) : {}, salinBarang({ noPabrik: dariFile.noPabrik })),
+            merkSk: x.merkSk || (b && merkSkLama.get(b.id)) || "",
             pegawaiId: pg ? pg.id : "", nama: pg ? pg.nama : x.nama, nip: (pg && pg.nip) || x.nip || "", jabatan: x.jabatan || (pg ? pg.jabatan || "" : ""),
             pangkat: pg ? pg.pangkat || "" : "", golongan: pg ? pg.golongan || "" : "", bidang: pg ? pg.bidang || "" : "",
             noBast: "", tglBast: p.tglSk || "", kondisi: x.kondisi || (b && b.kondisi) || "Baik", kelengkapan: "", ket: x.ket || "",
@@ -1200,6 +1233,9 @@ App.daftarModul({
         .lampiran-kepala { width: 50%; text-align: left; font-size: 12px; margin: 0 0 12px; line-height: 1.4; }
         .tembusan { font-size: 12px; margin-top: 14px; } .tembusan ol { margin-top: 2px; }
         .ket-surat { border: 1px dashed #888; border-radius: 4px; padding: 6px 8px; font-size: 11px; margin-top: 12px; line-height: 1.45; }
+        .tanda-sk::before { content: "SK"; font-size: 9px; font-weight: bold; background: #ffe0a3; color: #7a4b00; border-radius: 3px; padding: 0 3px; margin-right: 4px; vertical-align: 1px; }
+        .mk-lain::after { content: attr(data-lain); display: block; font-size: 10.5px; color: #999; text-decoration: line-through; }
+        @media print { .tanda-sk::before, .mk-lain::after { display: none !important; content: none; } }
         .ket-opsional.mati { opacity: .5; } .label-mati { display: none; color: var(--bahaya); font-style: italic; } .mati .label-mati { display: inline; }
         .grid-sk { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 14px; }
         .isian-sk { display: flex; flex-direction: column; gap: 3px; font-size: 12px; margin-bottom: 8px; }
@@ -1325,6 +1361,7 @@ App.daftarModul({
       else if (t.classList.contains("status-pegang")) { st.statusPegang = t.value; simpanLokal("status", t.value); gambar(); }
       else if (t.classList.contains("file-sk")) { const f = [...t.files]; t.value = ""; if (f.length) imporSk(f); }
       else if (t.classList.contains("cetak-ket")) { simpanLokal("cetakket_" + t.dataset.tab, t.checked); gambar(); }
+      else if (t.classList.contains("merk-cetak")) { simpanLokal("merkCetak", t.value); gambar(); }
       else if (t.classList.contains("jenis-dok")) { st.jenisDok = t.value; st.pilihDok = new Set(); gambar(); }
       else if (t.classList.contains("jenis-barang")) { st.jenisBarang = t.value; simpanLokal("jenisbarang", t.value); st.pilihDok = new Set(); gambar(); }
       else if (t.classList.contains("r-jenis")) { st.rJenis = t.value; gambar(); }
