@@ -74,7 +74,8 @@ App.daftarModul({
         <h2>Cadangan (backup)</h2>
         <p class="kecil">Unduh semua data menjadi satu file .json. Setelah tombol diklik, muncul jendela <b>Simpan sebagai</b>: pilih foldernya
         (mis. D:\\ atau folder Google Drive), lalu klik <b>Save / Simpan</b>. Bila jendela itu tidak muncul, file masuk ke folder <b>Unduhan (Downloads)</b> — tekan <b>Ctrl+J</b> untuk melihatnya.
-        Yang ikut: semua data menu (semua tahun), kecuali foto barang, akun pengguna, dan Catatan Aktivitas.</p>
+        Yang ikut: semua data menu (semua tahun), kecuali foto barang, akun pengguna, dan Catatan Aktivitas.
+        Foto barang dicadangkan terpisah lewat <b>⤓ Unduh semua foto (.zip)</b> di kotak 📷 Foto barang di bawah.</p>
         <div class="baris-alat"><button class="tombol utama" data-unduh>⤓ Unduh cadangan</button>
         <button class="tombol" data-excel>⤓ Ekspor semua ke Excel (TA ${K.tahun})</button></div>
       </div>

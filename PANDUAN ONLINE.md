@@ -333,6 +333,13 @@ Satu foto memakai sekitar 300 KB, jadi muat sekitar 2.500–3.000 foto.
 - Sebelum mengembalikan atau menghapus, aplikasi **otomatis membuat titik pulih "sebelum …"**. Jadi bila keliru, data masih bisa
   dikembalikan lewat ⏪ (pilih titik pulih "sebelum pemulihan" atau "sebelum hapus").
 - Foto barang, akun pengguna, dan Catatan Aktivitas tidak termasuk. Perubahan ini berlaku untuk semua pengguna.
+- **Cadangan foto**: buka kotak **📷 Foto barang** di menu Data & Cadangan, lalu klik **⤓ Unduh semua foto (.zip)**. Bisa semua KIB sekaligus atau satu KIB saja.
+  - Isi file .zip:
+    - folder per KIB, lalu folder per barang (*kode barang - reg … - nama barang*) berisi *Foto 1.jpg*, *Foto 2.jpg*, …;
+    - **Daftar Foto.csv**, bisa dibuka di Excel: barang, ruangan, kondisi, pengunggah, tanggal;
+    - **foto_info.json**, jangan dihapus karena dipakai untuk memulihkan.
+  - **⤒ Pulihkan foto dari .zip** (khusus Admin) mengembalikan foto yang hilang atau terhapus. Foto yang masih ada dilewati,
+    dan batas 3 foto per barang tetap berlaku.
 - Titik pulih hanya ada di laptop tempat ia dibuat. Bila memakai laptop lain atau membersihkan data browser, pakai file cadangan .json.
 
 ## Setiap kali ada perubahan aplikasi

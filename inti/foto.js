@@ -8,7 +8,9 @@
        foto       : gambar ukuran standar (dibuka saat diklik / diunduh)
      Gambar diambil per id (tidak pernah memuat semua foto sekaligus), jadi aplikasi tetap ringan.
    - Tambah & hapus foto: peran yang boleh mengubah KIB/KIR (Admin, Operator Aset/Barang). Lainnya hanya melihat.
-   - Foto TIDAK ikut file cadangan .json (terlalu besar). Salinan foto bisa diunduh dari galeri.
+   - Foto TIDAK ikut file cadangan .json (terlalu besar). Cadangannya: menu Data & Cadangan → ⤓ Unduh semua foto (.zip)
+     (folder per KIB & per barang + Daftar Foto.csv + foto_info.json); Admin bisa ⤒ Pulihkan foto dari .zip
+     (foto yang masih ada dilewati, maksimal 3 per barang tetap berlaku).
    - Hapus: per foto, semua foto satu barang, foto barang yang sudah tidak ada di KIB, foto barang Rusak Berat,
      dan SEMUA foto (Admin, menu Data & Cadangan, dengan mengetik HAPUS).
    ================================================================== */
@@ -226,12 +228,27 @@
         <p><b>${App.rp(info.length)}</b> foto dari <b>${App.rp(nBarang)}</b> barang · perkiraan ruang terpakai <b>${mb(terpakai)}</b> dari 1 GB (${persen.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%)</p>
         <div class="meter-ruang"><div style="width:${persen.toFixed(2)}%" class="${persen > 80 ? "penuh" : ""}"></div></div>
         <p class="kecil">Ruang 1 GB dipakai bersama data lain (KIB, DPA, persediaan, dll. — biasanya di bawah 50 MB). Angka ini perkiraan dari ukuran foto.
-          Foto <b>tidak ikut</b> file cadangan .json; untuk menyimpan salinan foto, unduh dari galeri foto barang.</p>
+          Foto <b>tidak ikut</b> file cadangan .json — cadangkan lewat <b>⤓ Unduh semua foto (.zip)</b> di bawah.</p>
+        <div class="kartu" style="margin:10px 0;background:#f8fafc">
+          <b>💾 Cadangan foto</b>
+          <p class="kecil" style="margin:4px 0 8px">Semua foto dalam satu file .zip, dikelompokkan per KIB dan per barang (nama folder: kode barang, register, nama barang),
+            plus <b>Daftar Foto.csv</b> (bisa dibuka di Excel) dan <b>foto_info.json</b> (untuk dipulihkan kembali ke aplikasi).
+            Perkiraan ukuran file: <b>${mb(info.reduce((s, r) => s + (Number(r.ukuran) || 0), 0))}</b>. Proses bisa beberapa menit — biarkan halaman tetap terbuka.</p>
+          <div class="baris-alat" style="margin:0">
+            <select class="zip-kib"><option value="">Semua KIB (${App.rp(info.length)} foto)</option>
+              ${KIB.map((k) => { const n = info.filter((r) => r.koleksi === k).length; return n ? `<option value="${k}">${k.replace("kib_", "KIB ").toUpperCase()} (${App.rp(n)} foto)</option>` : ""; }).join("")}</select>
+            <button type="button" class="tombol utama" data-zip ${info.length ? "" : "disabled"}>⤓ Unduh semua foto (.zip)</button>
+            ${bolehHapus ? '<label class="tombol" title="Khusus Admin: kembalikan foto dari file .zip hasil unduhan di atas (foto yang masih ada dilewati)">⤒ Pulihkan foto dari .zip<input type="file" accept=".zip,application/zip" hidden data-zip-pulih></label>' : ""}
+            <button type="button" class="tombol" data-zip-batal hidden>✕ Batal</button>
+          </div>
+          <div class="kecil status-zip" style="margin-top:6px"></div>
+        </div>
         ${bolehHapus ? `<div class="baris-alat" style="margin-top:10px">
           <button type="button" class="tombol" data-hapus-yatim ${yatim.length ? "" : "disabled"}>🗑 Foto barang yang sudah tidak ada di KIB (${App.rp(yatim.length)})</button>
           <button type="button" class="tombol" data-hapus-rusak ${rusak.length ? "" : "disabled"}>🗑 Foto barang Rusak Berat (${App.rp(rusak.length)})</button>
           <button type="button" class="tombol bahaya" data-hapus-semua ${info.length ? "" : "disabled"}>🗑 Hapus SEMUA foto (${App.rp(info.length)})</button>
         </div>` : ""}`;
+      pasangZip(info, barang);
       if (!bolehHapus) return;
       const jalankan = async (list, judul, kata) => {
         if (!list.length) return;
@@ -245,6 +262,110 @@
       wadah.querySelector("[data-hapus-yatim]").onclick = () => jalankan(yatim, "Hapus foto barang yang sudah tidak ada di KIB");
       wadah.querySelector("[data-hapus-rusak]").onclick = () => jalankan(rusak, "Hapus foto barang Rusak Berat");
       wadah.querySelector("[data-hapus-semua]").onclick = () => jalankan(info, "Hapus SEMUA foto barang", "HAPUS");
+    }
+
+    // ---------- cadangan foto: unduh semua (.zip) & pulihkan dari .zip ----------
+    const JSZIP = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+    const bersih = (s) => String(s || "").replace(/[\\/:*?"<>|\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    const tglLokal = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+    const sel = (v) => { const s = String(v == null ? "" : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    function pasangZip(info, barang) {
+      const status = wadah.querySelector(".status-zip"), batal = wadah.querySelector("[data-zip-batal]");
+      let berhenti = false;
+      batal.onclick = () => { berhenti = true; status.textContent = "Menghentikan…"; };
+      const sibuk = (ya) => { batal.hidden = !ya; wadah.querySelectorAll("[data-zip], [data-zip-pulih], [data-hapus-yatim], [data-hapus-rusak], [data-hapus-semua]").forEach((b) => (b.disabled = ya)); };
+
+      wadah.querySelector("[data-zip]").onclick = async () => {
+        const kib = wadah.querySelector(".zip-kib").value;
+        const list = info.filter((r) => !kib || r.koleksi === kib).sort((a, b) => String(a.koleksi).localeCompare(String(b.koleksi)) || String(a.kode || "").localeCompare(String(b.kode || ""), "id", { numeric: true }) || String(a.register || "").localeCompare(String(b.register || ""), "id", { numeric: true }) || urutkan(a, b));
+        if (!list.length) return;
+        berhenti = false; sibuk(true);
+        try {
+          await App.muatSkrip(JSZIP);
+          const ruang = {}; try { (await App.db.semua("ruangan")).forEach((r) => (ruang[r.id] = (r.kode ? r.kode + " " : "") + r.nama)); } catch (e) { /* tanpa ruangan */ }
+          const zip = new JSZip();
+          const csv = [["No", "KIB", "Kode barang", "Register", "Nama barang", "Merk / type", "Tahun", "Ruangan", "Kondisi", "Foto ke", "File di zip", "Ukuran (KB)", "Diunggah oleh", "Tanggal unggah"].join(";")];
+          const infoZip = [];
+          const keFoto = {}; let gagal = 0;
+          for (let i = 0; i < list.length; i++) {
+            if (berhenti) throw new Error("Dibatalkan.");
+            const f = list[i], b = barang[f.barangId] || {};
+            status.textContent = `Mengambil foto ${i + 1} dari ${list.length}…`;
+            let src = "";
+            try { src = await App.foto.gambar(f.id); } catch (e) { src = ""; }
+            if (!src) { gagal++; continue; }
+            const kunci = f.barangId; keFoto[kunci] = (keFoto[kunci] || 0) + 1;
+            const folderKib = String(f.koleksi || "lain").replace("kib_", "KIB ").toUpperCase();
+            const folderB = bersih([b.kode || f.kode, (b.register || f.register) && "reg " + (b.register || f.register), b.nama || String(f.nama || "").replace(/^Foto /, "")].filter(Boolean).join(" - ")) || f.barangId;
+            const path = folderKib + "/" + folderB + "/Foto " + keFoto[kunci] + ".jpg";
+            zip.file(path, src.slice(src.indexOf(",") + 1), { base64: true, binary: true });
+            infoZip.push(Object.assign({}, f, { _file: path }));
+            csv.push([infoZip.length, folderKib, b.kode || f.kode || "", b.register || f.register || "", b.nama || "", b.merk || "", b.tahun || "", ruang[b.ruangan] || "", b.kondisi || "", keFoto[kunci], path,
+              Math.round((Number(f.ukuran) || 0) / 1024), f._dibuatOleh || "", String(f._dibuatWaktu || "").slice(0, 10)].map(sel).join(";"));
+          }
+          zip.file("Daftar Foto.csv", "﻿" + csv.join("\r\n"));
+          zip.file("foto_info.json", JSON.stringify({ aplikasi: App.K.namaAplikasi, dibuat: new Date().toISOString(), foto: infoZip }, null, 1));
+          zip.file("BACA SAYA.txt", "Cadangan foto barang " + App.K.namaAplikasi + " — " + new Date().toLocaleString("id-ID") + "\r\n\r\n" +
+            "- Folder per KIB, lalu per barang (kode barang - register - nama barang). Isi folder: Foto 1.jpg, Foto 2.jpg, ...\r\n" +
+            "- Daftar Foto.csv: daftar semua foto (buka dengan Excel).\r\n" +
+            "- foto_info.json: JANGAN dihapus — dipakai untuk memulihkan foto ke aplikasi (menu Data & Cadangan → ⤒ Pulihkan foto dari .zip).\r\n");
+          status.textContent = "Menyusun file .zip…";
+          const blob = await zip.generateAsync({ type: "blob", compression: "STORE" }, (m) => { status.textContent = "Menyusun file .zip… " + Math.round(m.percent) + "%"; });
+          App.unduh(`Foto Barang ${App.K.namaAplikasi}${kib ? " " + kib.replace("kib_", "KIB ").toUpperCase() : ""} ${tglLokal()}.zip`, blob);
+          status.innerHTML = `✅ ${App.rp(infoZip.length)} foto diunduh (${mb(blob.size)})${gagal ? ` · ⚠ ${gagal} foto tidak ditemukan di server` : ""}. File masuk ke folder Unduhan (Ctrl+J).`;
+        } catch (e) { status.textContent = "⚠ " + (e.message || e); }
+        sibuk(false);
+      };
+
+      const inpPulih = wadah.querySelector("[data-zip-pulih]");
+      if (inpPulih) inpPulih.onchange = async () => {
+        const file = inpPulih.files[0]; inpPulih.value = "";
+        if (!file) return;
+        berhenti = false; sibuk(true);
+        try {
+          await App.muatSkrip(JSZIP);
+          status.textContent = "Membaca " + file.name + "…";
+          const zip = await JSZip.loadAsync(file);
+          const fj = zip.file("foto_info.json");
+          if (!fj) throw new Error("File ini bukan cadangan foto dari aplikasi (foto_info.json tidak ada).");
+          const daftar = (JSON.parse(await fj.async("string")).foto || []).filter((f) => f && f.id && f._file);
+          const ada = new Set(info.map((r) => r.id));
+          const perBarang = {}; info.forEach((r) => (perBarang[r.barangId] = (perBarang[r.barangId] || 0) + 1));
+          const calon = daftar.filter((f) => !ada.has(f.id));
+          const penuh = calon.filter((f) => (perBarang[f.barangId] || 0) >= MAKS);
+          const yatim = calon.filter((f) => !barang[f.barangId]);
+          if (!calon.length) { status.textContent = "✅ Semua foto di file ini sudah ada di aplikasi — tidak ada yang perlu dipulihkan."; sibuk(false); return; }
+          if (!confirm(`Pulihkan foto dari ${file.name}?\n\n• ${daftar.length} foto di file, ${daftar.length - calon.length} sudah ada (dilewati).\n• ${calon.length} foto akan dikembalikan` +
+            (penuh.length ? `\n• ${penuh.length} foto dilewati karena barangnya sudah punya ${MAKS} foto` : "") +
+            (yatim.length ? `\n• ${yatim.length} foto barangnya tidak ada lagi di KIB (tetap dikembalikan; bisa dihapus lewat "Foto barang yang sudah tidak ada di KIB")` : "") + "\n\nLanjutkan?")) { sibuk(false); return; }
+          let n = 0, lewat = 0;
+          for (let i = 0; i < calon.length; i++) {
+            if (berhenti) throw new Error("Dihentikan — " + n + " foto sudah dipulihkan.");
+            const f = calon[i];
+            if ((perBarang[f.barangId] || 0) >= MAKS) { lewat++; continue; }
+            status.textContent = `Memulihkan foto ${i + 1} dari ${calon.length}…`;
+            const zf = zip.file(f._file);
+            if (!zf) { lewat++; continue; }
+            const b64 = await zf.async("base64");
+            const besar = "data:image/jpeg;base64," + b64;
+            if (besar.length > BATAS) { lewat++; continue; }
+            const kecil = (await App.foto.kecilkan(new Blob([await zf.async("uint8array")], { type: "image/jpeg" }))).kecil.data;
+            await App.db.simpanSenyap(KOL.besar, { id: f.id, data: besar });
+            await App.db.simpanSenyap(KOL.kecil, { id: f.id, data: kecil });
+            const d = Object.assign({}, f); delete d._file;
+            await App.db.simpanSenyap(KOL.info, d);
+            perBarang[f.barangId] = (perBarang[f.barangId] || 0) + 1;
+            n++;
+          }
+          App.db.lupakan(KOL.info);
+          if (n) App.catatAktivitas("Pulihkan foto", KOL.info, { jumlah: n, ket: n + " foto dari " + file.name });
+          App.toast(`✅ ${n} foto dipulihkan${lewat ? ", " + lewat + " dilewati" : ""}.`, 7000);
+          await gambar();
+          wadah.querySelector(".status-zip").textContent = `✅ ${n} foto dipulihkan dari ${file.name}${lewat ? " · " + lewat + " dilewati" : ""}.`;
+          return;
+        } catch (e) { status.textContent = "⚠ " + (izin(e) ? "Akun Anda tidak punya izin menyimpan foto." : e.message || e); }
+        sibuk(false);
+      };
     }
     await gambar();
   };
