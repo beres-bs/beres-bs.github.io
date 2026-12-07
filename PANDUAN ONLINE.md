@@ -281,6 +281,18 @@ Menurut Permendagri 47/2021, KIR memuat semua barang yang ada di ruangan, termas
   Pita 💻 menunjukkan berapa yang disembunyikan; pita ini tidak ikut tercetak.
 Pilihan ini diingat di perangkat yang sama. Data barang tidak berubah; ini hanya pilihan tampilan dan cetak.
 
+## KIR — semua barang, urutkan, centang
+
+- Pilih **📋 Semua barang** di daftar ruangan, atau klik **📋 Lihat semua barang** di Ringkasan.
+  Semua barang KIB B dan KIB E tampil dalam satu tabel, dengan kolom **Ruangan**.
+- **Cari**: ketik nama, merk, kode, register, ruangan, atau keterangan. Bisa juga **saring** menurut Kondisi dan Ruangan.
+  Nomor, jumlah, dan nilai langsung menyesuaikan dengan barang yang tampil.
+- **Urutkan**: klik judul kolom, misalnya Harga, Tahun, Nama, atau Kondisi. Klik sekali lagi untuk membalik urutan (▲ / ▼).
+  Cara ini juga berlaku di KIR per ruangan. Urutan bawaan adalah No. Kode Barang + Register.
+- **Centang**: centang barang (atau kotak di judul kolom untuk semua yang tampil), pilih ruangan tujuan, lalu klik **Pindahkan**.
+  Centang tidak hilang saat tabel diurutkan.
+- Cetak, PDF, dan Excel hanya berisi barang yang tampil. Saringan yang dipakai ikut tertulis di kop.
+
 ## KIR — format cetak F4
 
 - Keadaan barang ditulis dalam **satu kolom Kondisi**: Baik, Kurang Baik, atau Rusak Berat, sama seperti di KIB.

@@ -328,6 +328,12 @@ td.tengah, th.tengah { text-align: center; }
 .kir-tabel th { text-transform: none; letter-spacing: 0; font-size: 11px; white-space: normal; vertical-align: middle; text-align: center; border: 1px solid var(--garis); }
 .kir-tabel td { border: 1px solid var(--garis); font-size: 12px; }
 .kir-tabel td.nowrap { white-space: nowrap; }
+/* klik judul kolom untuk mengurutkan; tanda ▲▼ hanya di layar */
+.kir-tabel th.bisa-urut { cursor: pointer; user-select: none; }
+.kir-tabel th.bisa-urut:hover { text-decoration: underline; }
+.kir-tabel th[data-arah="1"]::after { content: " ▲"; color: var(--utama); }
+.kir-tabel th[data-arah="-1"]::after { content: " ▼"; color: var(--utama); }
+@media print { .kir-tabel th[data-arah]::after { content: none; } }
 .kir-tabel tr.kir-nomor th { font-weight: normal; font-style: italic; font-size: 10px; padding: 1px 4px; background: #fff; }
 .kir-catatan { font-size: 12px; font-style: italic; margin: 10px 0 18px; }
 /* KIR: baris tanda tangan sejajar antar-kolom walau jabatan Kepala panjang (2 baris) */
