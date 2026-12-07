@@ -47,7 +47,8 @@
     new Promise((ok, gagal) => {
       if (document.querySelector('script[data-src="' + src + '"]')) return ok();
       const s = document.createElement("script");
-      s.src = src;
+      // file aplikasi sendiri diberi ?v=VERSI (index.html) supaya sesudah pembaruan tidak tercampur file lama dari cache
+      s.src = !/^https?:/i.test(src) && window.BERES_VERSI ? src + (src.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(window.BERES_VERSI) : src;
       s.dataset.src = src;
       s.onload = () => ok();
       s.onerror = () => { s.remove(); gagal(new Error("Gagal memuat " + src)); };

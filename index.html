@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BERES</title>
-  <link rel="stylesheet" href="inti/gaya.css">
+  <meta http-equiv="Cache-Control" content="no-cache">
+  <link rel="stylesheet" href="inti/gaya.css?v=2026-12-07c">
 </head>
 <body>
   <div id="layar-login" class="login" hidden>
@@ -87,7 +88,9 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="config.js"></script>
-  <script src="inti/inti.js"></script>
+  <!-- VERSI: naikkan setiap kali aplikasi diperbarui → browser memuat file baru semua sekaligus (tidak campur lama & baru) -->
+  <script>window.BERES_VERSI = "2026-12-07c";</script>
+  <script src="config.js?v=2026-12-07c"></script>
+  <script src="inti/inti.js?v=2026-12-07c"></script>
 </body>
 </html>
