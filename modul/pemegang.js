@@ -554,6 +554,8 @@ App.daftarModul({
         else dok = dipilih.map(suratPerorangan).join("");
       }
       const labelBarang = (r) => { const b = brg(r); return [b.nama, b.merk, identitas(b)].filter(Boolean).join(" · "); };
+      // BAST perorangan yang belum terbit: nomor & tanggal bisa diisi langsung (boleh kosong dulu) — tersimpan sebagai draf
+      const isiDraf = (r) => st.jenisDok === "perorangan" && bisaTulis && r.status === "Aktif" && !bastTerbit(r);
       return `
         <div class="kartu tak-cetak">
           <div class="baris-alat">
@@ -573,7 +575,8 @@ App.daftarModul({
             <th>Pemegang</th><th>Barang</th><th>${kembali ? "No. / Tgl BAST Pengembalian" : "No. / Tgl BAST"}</th>${kembali ? "" : "<th>Status BAST</th>"}<th>Pemegang</th></tr></thead><tbody>
             ${calon.map((r) => `<tr><td class="tengah"><input type="checkbox" class="pilih-dok" value="${esc(r.id)}"${st.pilihDok.has(r.id) ? " checked" : ""}></td>
               <td>${esc(r.nama)}${r.nip ? `<br><span class="kecil">NIP ${esc(r.nip)}</span>` : ""}</td><td>${kendaraanR(r) ? "🚗" : "💻"} ${esc(labelBarang(r))}</td>
-              <td>${esc((kembali ? r.noBaKembali : r.noBast) || "-")}<br><span class="kecil">${esc(tglPanjang(kembali ? r.tglKembali : r.tglBast))}</span>${!kembali && Array.isArray(r.riwayatBast) && r.riwayatBast.length ? `<br><span class="kecil coret-lama">sebelumnya: ${r.riwayatBast.map((x) => esc(x.no || "-")).join(", ")}</span>` : ""}</td>
+              <td>${isiDraf(r) ? `<input type="text" class="bast-no" data-id="${esc(r.id)}" value="${esc(r.noBast || "")}" placeholder="Nomor (boleh kosong)" style="min-width:190px"><br><input type="date" class="bast-tgl" data-id="${esc(r.id)}" value="${esc(r.tglBast || "")}">`
+                : `${esc((kembali ? r.noBaKembali : r.noBast) || "-")}<br><span class="kecil">${esc(tglPanjang(kembali ? r.tglKembali : r.tglBast))}</span>`}${!kembali && Array.isArray(r.riwayatBast) && r.riwayatBast.length ? `<br><span class="kecil coret-lama">sebelumnya: ${r.riwayatBast.map((x) => esc(x.no || "-")).join(", ")}</span>` : ""}</td>
               ${kembali ? "" : `<td>${bastTerbit(r) ? `<span class="lencana st-berlaku">✅ Terbit${r.bastJenis === "kolektif" ? " (kolektif)" : ""}</span>` : '<span class="lencana st-draf">📝 Belum terbit</span>'}</td>`}
               <td>${r.status === "Aktif" ? '<span class="lencana">Aktif</span>' : '<span class="lencana" style="background:#eee;color:#555">Dikembalikan</span>'}</td></tr>`).join("") ||
               `<tr><td colspan="6" class="kosong">${kembali ? "Belum ada barang yang dikembalikan. Pengembalian dicatat lewat tombol ↩️ Kembalikan di tab Laptop / Kendaraan Dinas." : "Belum ada pemegang. Tetapkan dulu di tab Laptop atau Kendaraan Dinas."}</td></tr>`}
@@ -584,7 +587,7 @@ App.daftarModul({
             <button class="tombol" data-word${dipilih.length ? "" : " disabled"}>⤓ Word</button>
             ${!kembali && bisaTulis ? `<button class="tombol utama" data-terbit-bast${dipilih.length && dipilih.every((r) => r.status === "Aktif") ? "" : " disabled"} title="Beri nomor & tanggal, kunci sebagai BAST yang berlaku, lalu cetak. BAST lama barang yang sama tetap tercatat di riwayat.">📢 Terbitkan &amp; cetak</button>` : ""}
           </div>
-          ${!kembali ? `<p class="kecil" style="margin:6px 0 0">Alur: pilih barang → <b>🖨 Cetak konsep</b> untuk diperiksa → <b>📢 Terbitkan &amp; cetak</b>. Setelah terbit, BAST itulah yang berlaku;
+          ${!kembali ? `<p class="kecil" style="margin:6px 0 0">${st.jenisDok === "perorangan" && bisaTulis ? "Nomor &amp; tanggal BAST yang belum terbit bisa diisi langsung di tabel — <b>boleh dikosongkan dulu</b> (dicetak titik-titik), tersimpan otomatis sebagai draf. " : ""}Alur: pilih barang → <b>🖨 Cetak konsep</b> untuk diperiksa → <b>📢 Terbitkan &amp; cetak</b>. Setelah terbit, BAST itulah yang berlaku;
             BAST sebelumnya untuk barang yang sama otomatis menjadi riwayat (terlihat di tab 🕘 Riwayat).</p>` : ""}
           <p class="kecil" style="margin:6px 0 0">Penandatangan diambil dari menu <a href="#/spj-penandatangan">Penandatangan</a> (peran <b>Pengguna Anggaran</b> dan <b>Pengurus Barang</b>); pangkat/jabatan pemegang dari <a href="#/spj-pegawai">Daftar Pegawai</a> saat ditetapkan.
             Lampiran BAST kolektif dicetak F4 mendatar. Untuk PDF: Cetak → pilih “Simpan sebagai PDF”.</p>
@@ -1138,6 +1141,21 @@ App.daftarModul({
     }
     // BAST lama (bila sudah terbit dengan nomor lain) dipindah ke riwayatBast
     const geserBast = (r, kini) => (bastTerbit(r) && r.noBast ? (Array.isArray(r.riwayatBast) ? r.riwayatBast : []).concat([{ no: r.noBast, tgl: r.tglBast || "", jenis: r.bastJenis || "perorangan", bastId: r.bastId || "", sampai: kini }]).slice(-20) : r.riwayatBast || []);
+    // DRAF BAST perorangan: nomor & tanggal diisi langsung di tabel tab BAST (boleh kosong), belum terbit
+    async function simpanDrafBast(id) {
+      const r = rekam.find((x) => x.id === id);
+      if (!r || bastTerbit(r)) return;
+      const q = (c) => w.querySelector(`.${c}[data-id="${CSS.escape(id)}"]`);
+      const no = (q("bast-no") || {}).value, tgl = (q("bast-tgl") || {}).value;
+      const u = Object.assign({}, r, { noBast: String(no || "").trim(), tglBast: tgl || "", bastStatus: "Draf", bastJenis: "perorangan", bastId: "", _oleh: oleh(), _waktu: new Date().toISOString() });
+      delete u._pgCocok;
+      try {
+        await App.db.simpanBanyak(KOL, [u], { aksi: "Draf BAST", ket: (u.noBast || "(tanpa nomor)") + " " + r.nama });
+        Object.assign(r, u);
+        App.toast("Draf BAST " + r.nama + " tersimpan.", 2500);
+        gambarUlangDok();
+      } catch (e) { pesanGagal(e); }
+    }
     // TERBITKAN BAST perorangan: nomor & tanggal per barang, lalu cetak
     async function terbitkanBastPerorangan(list) {
       const dlg = document.createElement("dialog");
@@ -1815,9 +1833,9 @@ App.daftarModul({
     });
     // perbarui dokumen tanpa mengganggu kursor di kotak isian
     function gambarUlangDok() {
-      const aktif = document.activeElement, cls = aktif && aktif.className, pos = aktif && aktif.selectionStart;
+      const aktif = document.activeElement, cls = aktif && aktif.className, pos = aktif && aktif.selectionStart, idA = aktif && aktif.dataset && aktif.dataset.id;
       gambar();
-      const baru = cls ? w.querySelector("." + String(cls).split(" ")[0]) : null;
+      const baru = cls ? w.querySelector("." + String(cls).split(" ")[0] + (idA ? `[data-id="${CSS.escape(idA)}"]` : "")) : null;
       if (baru && baru.tagName === "INPUT") { baru.focus(); try { baru.setSelectionRange(pos, pos); } catch (x) {} }
     }
     // pratinjau SK langsung dari isian (belum disimpan)
@@ -1841,6 +1859,7 @@ App.daftarModul({
       else if (t.classList.contains("r-jenis")) { st.rJenis = t.value; gambar(); }
       else if (t.classList.contains("r-status")) { st.rStatus = t.value; gambar(); }
       else if (t.classList.contains("tgl-kolektif")) { st.tglKolektif = t.value; gambar(); }
+      else if (t.classList.contains("bast-no") || t.classList.contains("bast-tgl")) simpanDrafBast(t.dataset.id);
       else if (t.classList.contains("pilih-dok")) { if (t.checked) st.pilihDok.add(t.value); else st.pilihDok.delete(t.value); gambar(); }
       else if (t.classList.contains("pilih-semua-dok")) {
         w.querySelectorAll(".pilih-dok").forEach((x) => { if (t.checked) st.pilihDok.add(x.value); else st.pilihDok.delete(x.value); });
