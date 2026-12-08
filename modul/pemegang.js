@@ -1344,7 +1344,9 @@ App.daftarModul({
       const terpakai = new Set();
       const regN = (s) => String(s || "").replace(/\D/g, "").replace(/^0+/, "");
       const kataMerk = (s) => String(s || "").toLowerCase().replace(/accer/g, "acer").replace(/thosiba/g, "toshiba").split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^(core|inch|top|lap|note|book|dan|and)$/.test(w));
-      const miripMerk = (x, k) => { const a = kataMerk(x.merk), b = kataMerk((k.merk || "") + " " + (k.nama || "")); return a.some((w) => b.includes(w)); };
+      // merk KIB dari BMD sering kosong → keterangan KIB (mis. "Belanja Modal Laptop Asus Zenbook …") ikut dibaca
+      const miripMerk = (x, k) => { const a = kataMerk(x.merk), b = kataMerk((k.merk || "") + " " + (k.nama || "") + " " + (k.ket || "")); return a.some((w) => b.includes(w)); };
+      const merkBeda = (x, k) => kataMerk(x.merk).length > 0 && kataMerk((k.merk || "") + " " + (k.ket || "")).length > 0 && !miripMerk(x, k);
       const urutReg = (a, b) => String(a.register || "").localeCompare(String(b.register || ""), "id", { numeric: true });
       const pool = (x, semuaAlat) => barang.filter((b) => App.adalahKendaraan(b) === x.kend && !terpakai.has(b.id) && (x.kend || semuaAlat || App.adalahKomputerPegang(b))).sort((a, b) => /rusak berat/i.test(a.kondisi || "") - /rusak berat/i.test(b.kondisi || "") || urutReg(a, b));
       const semua = paket.flatMap((p) => p.data);
@@ -1377,17 +1379,16 @@ App.daftarModul({
         }
         if (b) pasang(x, b, cara);
       });
-      // putaran 2 (barang sejenis tanpa nomor seri di KIB)
-      [[(x, k) => Number(k.harga) === x.harga && miripMerk(x, k), false, " + merk"], [(x, k) => Number(k.harga) === x.harga, false, ""], [(x, k) => Number(k.harga) === x.harga && miripMerk(x, k), true, " + merk"]].forEach(([syarat, semuaAlat, label]) => {
-        semua.filter((x) => !x.barangId).forEach((x) => {
-          const b = pool(x, semuaAlat).find((k) => String(k.tahun) === String(x.tahun) && syarat(x, k));
-          if (b) pasang(x, b, "≈ sejenis: tahun + harga" + label);
-        });
+      // putaran 2 (barang sejenis tanpa nomor seri di KIB): merk diutamakan — harga di SK bisa salah tulis,
+      // dan barang beda merk (mis. Asus vs Acer) tidak dipasangkan hanya karena harganya sama
+      const putaran = (syarat, semuaAlat, cara) => semua.filter((x) => !x.barangId).forEach((x) => {
+        const b = pool(x, semuaAlat).find((k) => String(k.tahun) === String(x.tahun) && syarat(x, k));
+        if (b) pasang(x, b, cara);
       });
-      semua.filter((x) => !x.barangId).forEach((x) => {
-        const c = pool(x).filter((k) => String(k.tahun) === String(x.tahun) && miripMerk(x, k));
-        if (c.length === 1) pasang(x, c[0], "≈ sejenis: tahun + merk (harga beda)");
-      });
+      putaran((x, k) => Number(k.harga) === x.harga && miripMerk(x, k), false, "≈ sejenis: tahun + harga + merk");
+      putaran((x, k) => miripMerk(x, k), false, "≈ sejenis: tahun + merk (harga beda — periksa harga di SK)");
+      putaran((x, k) => Number(k.harga) === x.harga && !merkBeda(x, k), false, "≈ sejenis: tahun + harga");
+      putaran((x, k) => Number(k.harga) === x.harga && miripMerk(x, k), true, "≈ sejenis: tahun + harga + merk");
       semua.forEach((x) => {
         const b = x.barangId && petaBarang()[x.barangId];
         const pg = (x.nip && x.nip.length >= 8 && pegawai.find((q) => String(q.nip || "").replace(/\D/g, "") === x.nip)) ||
