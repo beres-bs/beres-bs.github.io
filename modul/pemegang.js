@@ -442,7 +442,27 @@ App.daftarModul({
     }
 
     // ---------- dokumen BAST ----------
+    // BAST satu barang (perorangan / pengembalian): rincian 4 kolom (label : isi) — muat di F4 tegak, juga di Word
+    function rincianBarangSurat(r) {
+      const b = brg(r);
+      const kb = App.adalahKendaraan(b) || kendaraanR(r);
+      const kk = kelasKet("dokumen"), kl = kelasLengkap();
+      const L = (label, isi, kelas) => `<td class="rb-label ${kelas || ""}">${label}</td><td class="rb-isi ${kelas || ""}">${isi || "-"}</td>`;
+      const baris = [
+        [L("Nama Barang", esc(b.nama || "")), L("Kode Barang", esc(b.kode || ""))],
+        [L("Merk / Type", merkSel(b, r, kb)), L("Noreg / Tahun", esc([b.register, b.tahun].filter(Boolean).join(" / ")))],
+        kb ? [L("Nomor Polisi", selDari(b, "noPolisi", App.nopolBersih(b.noPolisi))), L("No. Rangka / Mesin", [selDari(b, "noRangka"), selDari(b, "noMesin")].filter(Boolean).join(" / "))]
+          : [L("No. Seri Pabrik", selDari(b, "noPabrik")), L("Harga Perolehan", b.harga ? "Rp " + App.rp(b.harga) : "-")],
+        kb ? [L("Harga Perolehan", b.harga ? "Rp " + App.rp(b.harga) : "-"), L("Kondisi", esc(r.kondisi || b.kondisi || ""))]
+          : [L("Kondisi", esc(r.kondisi || b.kondisi || "")), L("Kelengkapan", esc(r.kelengkapan || "-"), kl)],
+      ];
+      if (kb) baris.push([L("Kelengkapan", esc(r.kelengkapan || "-"), kl), `<td class="rb-label"></td><td class="rb-isi"></td>`]);
+      return `<table class="tabel-surat rincian-barang"><colgroup><col style="width:18%"><col style="width:32%"><col style="width:18%"><col style="width:32%"></colgroup><tbody>
+        ${baris.map((x) => `<tr>${x.join("")}</tr>`).join("")}
+        ${r.ket ? `<tr class="${kk}"><td class="rb-label">Keterangan</td><td class="rb-isi" colspan="3">${esc(r.ket)}</td></tr>` : ""}</tbody></table>`;
+    }
     function tabelBarangSurat(list, denganPenerima) {
+      if (!denganPenerima && list.length === 1) return rincianBarangSurat(list[0]);
       const kend = list.some(kendaraanR);
       const kk = kelasKet("dokumen"), kl = kelasLengkap();
       const kepalaT = `<tr><th>No</th>${denganPenerima ? thS("Penerima (Nama / NIP / Jabatan · Bidang)", "Daftar Pegawai") : ""}${thS("Jenis / Nama Barang", "KIB B")}${thS("Kode Barang", "KIB B")}${thS("Noreg", "KIB B")}${thS("Tahun", "KIB B")}${thS("Merk / Type", "KIB B / SK")}${kend ? thS("No. Polisi", "KIB B / SK") + thS("No. Rangka / No. Mesin", "KIB B / SK") : thS("No. Seri Pabrik", "KIB B / SK")}${thS("Harga (Ribuan Rp)", "KIB B")}${thS("Kondisi", "Aplikasi")}${thS("Kelengkapan", "Aplikasi", kl)}${thS("Keterangan", "Aplikasi", kk)}${denganPenerima ? '<th class="th-ttd-lampiran">Tanda Tangan</th>' : ""}</tr>`;
@@ -450,8 +470,8 @@ App.daftarModul({
         const b = brg(r);
         const kb = App.adalahKendaraan(b) || kendaraanR(r);
         return `<tr><td class="tengah">${i + 1}</td>${denganPenerima ? `<td>${selPemegang(r)}</td>` : ""}<td>${esc(b.nama || "")}</td>
-          <td style="white-space:nowrap">${esc(b.kode || "")}</td><td class="tengah">${esc(b.register || "")}</td><td class="tengah">${esc(b.tahun || "")}</td><td>${merkSel(b, r, kb)}</td>
-          ${kend ?`<td>${kb ? selDari(b, "noPolisi", App.nopolBersih(b.noPolisi)) : "-"}</td><td>${kb ? [selDari(b, "noRangka"), selDari(b, "noMesin")].filter(Boolean).join(" / ") : selDari(b, "noPabrik") || "-"}</td>` : `<td>${selDari(b, "noPabrik") || "-"}</td>`}
+          <td style="white-space:nowrap">${esc(b.kode || "")}</td><td class="tengah">${esc(b.register || "")}</td><td class="tengah">${esc(b.tahun || "")}</td><td style="min-width:90px">${merkSel(b, r, kb)}</td>
+          ${kend ?`<td>${kb ? selDari(b, "noPolisi", App.nopolBersih(b.noPolisi)) : "-"}</td><td>${kb ? [selDari(b, "noRangka"), selDari(b, "noMesin")].filter(Boolean).join(" / ") : selDari(b, "noPabrik") || "-"}</td>` : `<td class="seri">${selDari(b, "noPabrik") || "-"}</td>`}
           <td class="angka">${ribu(b.harga)}</td><td>${esc(r.kondisi || b.kondisi || "")}</td><td class="${kl}">${esc(r.kelengkapan || "-")}</td><td class="${kk}">${esc(r.ket || "")}</td>
           ${denganPenerima ? `<td class="ttd-lampiran"><div class="ttd-zz ${i % 2 ? "kanan" : "kiri"}">${i + 1}. ....................</div></td>` : ""}</tr>`;
       }).join("");
@@ -490,8 +510,8 @@ App.daftarModul({
     function suratPerorangan(r) {
       const kp = kepala(r.tglBast), pb = pengurus(r.tglBast);
       return `<section class="lembar-cetak surat" data-nama="BAST ${esc(r.nama)}">
-          ${bastTerbit(r) ? "" : tandaKonsep}
           ${App.kopSurat()}
+          ${bastTerbit(r) ? "" : tandaKonsep}
           <div class="judul-surat">BERITA ACARA SERAH TERIMA BARANG</div>
           <div class="nomor">(Penetapan Pemegang ${esc(subJudul([r]))} Milik Daerah)<br>Nomor: ${esc(r.noBast || titik)}</div>
           <p>${esc(kalimatTanggal(r.tglBast))}, yang bertanda tangan di bawah ini:</p>
@@ -502,8 +522,8 @@ App.daftarModul({
           <p>Dengan ketentuan sebagai berikut:</p>
           ${pasalSerah([r])}
           <p>Demikian Berita Acara ini dibuat dalam rangkap 3 (tiga) untuk dipergunakan sebagaimana mestinya.</p>
-          ${ttd2(kolomTtd("&nbsp;", "Yang Menerima,<br><b>PIHAK KEDUA</b>", r.nama, r.nip), kolomTtd(esc(kop.kota || "") + ", " + esc(tglPanjang(r.tglBast)), "Yang Menyerahkan,<br><b>PIHAK PERTAMA</b>", kp.nama, kp.nip))}
-          ${ttdTengah(kolomTtd("Disiapkan oleh,", "Pengurus Barang Pengguna", pb.nama, pb.nip))}
+          ${ttdSejajar([kolomTtd("&nbsp;", "Yang Menerima,<br><b>PIHAK KEDUA</b>", r.nama, r.nip), kolomTtd("&nbsp;", "Disiapkan oleh,<br>Pengurus Barang Pengguna", pb.nama, pb.nip),
+            kolomTtd(esc(kop.kota || "") + ", " + esc(tglPanjang(r.tglBast)), "Yang Menyerahkan,<br><b>PIHAK PERTAMA</b>", kp.nama, kp.nip)], "ttd3")}
           ${kotakKet("dokumen")}
         </section>`;
     }
@@ -514,8 +534,8 @@ App.daftarModul({
       const kp = kepala(tgl), pb = pengurus(tgl);
       no = no || titik;
       return `<section class="lembar-cetak surat" data-nama="BAST kolektif">
-          ${konsep ? tandaKonsep : ""}
           ${App.kopSurat()}
+          ${konsep ? tandaKonsep : ""}
           <div class="judul-surat">BERITA ACARA SERAH TERIMA BARANG</div>
           <div class="nomor">(Penetapan Pemegang ${esc(subJudul(list))} Milik Daerah)<br>Nomor: ${esc(no)}</div>
           <p>${esc(kalimatTanggal(tgl))}, yang bertanda tangan di bawah ini:</p>
@@ -686,7 +706,7 @@ App.daftarModul({
     const urutBidR = (r) => { const i = (K.bidang || []).map(App.namaBidang).indexOf(r.bidang ? App.namaBidang(r.bidang) : ""); return i >= 0 ? i : 99; };
     const urutLampiran = (a, b) => (kendaraanR(a) ? 0 : 1) - (kendaraanR(b) ? 0 : 1) || bandingUrut(a, brg(a), b, brg(b));
     // satu sel: Nama (tebal) / NIP / Jabatan · Bidang (singkatan)
-    const selPemegang = (r) => `<b>${esc(r.nama || "")}</b>${r.nip ? '<br><span style="white-space:nowrap">NIP ' + esc(r.nip) + "</span>" : ""}${r.jabatan || r.bidang ? "<br>" + esc([r.jabatan, singkatBid(r.bidang)].filter(Boolean).join(" · ")) : ""}`;
+    const selPemegang = (r) => `<b>${esc(r.nama || "")}</b>${r.nip ? '<br><span style="white-space:nowrap">NIP&nbsp;' + esc(r.nip) + "</span>" : ""}${r.jabatan || r.bidang ? "<br>" + esc([r.jabatan, singkatBid(r.bidang)].filter(Boolean).join(" · ")) : ""}`;
     const ribu = (v) => (Number(v) ? (Number(v) / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 }) : "-");
     const daftarAktifSk = (cakupan) => rekam.filter((r) => r.status === "Aktif" && cocokJenis(r, cakupan)).sort(urutLampiran);
     // lampiran: SK yang sudah TERBIT memakai salinan yang dibekukan saat terbit (bisa dicetak ulang persis);
@@ -736,8 +756,8 @@ App.daftarModul({
       const judulLamp = "DAFTAR PEMEGANG / PENGGUNA " + OBJEK[s.cakupan] + "<br>PADA " + esc(OPD_UP) + " " + esc(KAB_UP);
       const konsep = !(sk && skTerbit(sk)) ? tandaKonsep : "";
       return `<section class="lembar-cetak surat" data-nama="SK Pemegang">
-          ${konsep}
           ${App.kopSurat()}
+          ${konsep}
           <div class="judul-sk">KEPUTUSAN ${pejabatBaris.map(esc).join("<br>")}</div>
           <div class="nomor">${esc(nomorTeks(s.noSk))}</div>
           <div class="nomor">TENTANG</div>
@@ -1725,7 +1745,9 @@ App.daftarModul({
       el.querySelectorAll("[data-tab]").forEach((t) => t.classList.toggle("utama", t.dataset.tab === st.tab));
       const tegak = st.tab === "dokumen" || st.tab === "sk";
       el.querySelector(".gaya-halaman").textContent = (tegak ? "@page { size: 215mm 330mm; margin: 12mm 15mm 12mm 20mm; }" : "@page { size: 330mm 215mm; margin: 10mm; }") +
-        " @page lanskap { size: 330mm 215mm; margin: 12mm 12mm 12mm 15mm; } .lembar-cetak.lanskap { page: lanskap; }";
+        " @page lanskap { size: 330mm 215mm; margin: 12mm 12mm 12mm 15mm; } .lembar-cetak.lanskap { page: lanskap; }" +
+        // Chrome menata semua halaman selebar halaman pertama (tegak) → lampiran lanskap diberi lebar tetap = 330 − 15 − 12 mm
+        " @media print { .lembar-cetak.lanskap, .surat.lanskap { width: 303mm; max-width: none; margin-left: 0; margin-right: 0; } }";
       const w = el.querySelector(".wadah");
       w.innerHTML = st.tab === "dokumen" ? gambarDokumen() : st.tab === "sk" ? gambarSk() : st.tab === "riwayat" ? gambarRiwayat() : gambarDaftar(st.tab);
       if (!bisaTulis) w.insertAdjacentHTML("afterbegin", '<div class="pita">Anda hanya bisa melihat. Penetapan pemegang dilakukan oleh Admin atau Operator Aset.</div>');
@@ -1751,9 +1773,15 @@ App.daftarModul({
         .tabel-surat th { background: #f1f3f5; text-align: center; vertical-align: middle; white-space: normal; }
         .tabel-surat tr.no-kolom th { font-weight: normal; font-size: 10px; padding: 1px 3px; background: #fafafa; }
         .tabel-surat tr.total td { background: #f7f7f7; }
-        .tabel-surat th.th-ttd-lampiran { width: 13%; }
-        .tabel-surat td.ttd-lampiran { vertical-align: bottom; height: 40px; white-space: nowrap; padding: 2px 6px 4px; }
-        .ttd-zz { width: 62%; text-align: left; }
+        .tabel-surat th.th-ttd-lampiran { width: 11%; }
+        .tabel-surat td.ttd-lampiran { vertical-align: bottom; height: 40px; white-space: nowrap; overflow: hidden; padding: 2px 6px 4px; }
+        .ttd-zz { width: 62%; text-align: left; overflow: hidden; }
+        .ttd-surat.ttd3 td { width: 33.3%; }
+        .tabel-surat.rincian-barang { table-layout: fixed; }
+        .tabel-surat.rincian-barang td { padding: 3px 6px; }
+        .tabel-surat.rincian-barang td.rb-label { background: #f6f7f8; font-weight: bold; }
+        .tabel-surat td.nowrap { white-space: nowrap; }
+        .tabel-surat td.seri { white-space: nowrap; }
         .ttd-zz.kanan { margin-left: auto; }
         .ttd-sejajar td { vertical-align: top; }
         .ttd-sejajar tr.ttd-bawah td { padding-top: 0; }
@@ -1794,7 +1822,7 @@ App.daftarModul({
         .ringkas-pegang .kartu-saring { text-align: left; }
         dialog.dialog-lebar { width: min(1000px, calc(100vw - 24px)); }
         @media print {
-          .surat { max-width: none; font-size: 10.5pt; line-height: 1.27; }
+          .surat, .surat.lanskap { max-width: none; font-size: 10.5pt; line-height: 1.27; }
           .surat p, .surat ol li { font-size: 10.5pt; margin: 3px 0; }
           .surat ol { margin: 2px 0 4px 18px; }
           .kop-surat { margin-bottom: 10px; }
@@ -1804,6 +1832,7 @@ App.daftarModul({
           .lamp-kendaraan th, .lamp-kendaraan td { font-size: 7.5pt; padding: 1px 2px; }
           .tabel-surat tr.no-kolom th { font-size: 7pt; }
           .tabel-surat td { overflow-wrap: break-word; }
+          .tabel-surat td.seri { font-size: 8.5pt; }
           .tabel-surat tr { break-inside: avoid; }
           .tanpa-garis td { border: 0 !important; padding: 0 6px 0 0 !important; font-size: inherit !important; }
           .pihak { margin: 2px 0 4px 4px; }

@@ -138,9 +138,12 @@
       function kumpulRun(node, out) {
         node.childNodes.forEach((n) => {
           if (n.nodeType === 3) {
-            const t = n.textContent.replace(/\s+/g, " ");
+            // spasi biasa dirapatkan; spasi tak-terputus (&nbsp;) dipertahankan agar Word tidak memotong di situ
+            let t = n.textContent.replace(/[ \t\n\r\f]+/g, " ");
             if (!t) return;
             const p = n.parentElement, cs = getComputedStyle(p);
+            // white-space: nowrap di layar → spasi tak-terputus di Word (mis. "NIP 1980…")
+            if (cs.whiteSpace === "nowrap") t = t.replace(/(\S) (?=\S)/g, "$1 ");
             out.push({ teks: t, bold: Number(cs.fontWeight) >= 600, italics: cs.fontStyle === "italic", underline: garisBawah(p, l), size: setPt(parseFloat(cs.fontSize)) });
           } else if (n.nodeType === 1 && !lewati(n)) {
             if (n.tagName === "BR") out.push({ br: true });
@@ -190,6 +193,7 @@
           spacing: ctx.sel ? { before: 0, after: 0, line: 240 } : { before: Math.min(200, tw(parseFloat(cs.marginTop))), after: Math.min(200, tw(parseFloat(cs.marginBottom))) + 20, line: 264 },
           children: keRun(runs),
         };
+        if (ctx.tahan) o.keepNext = true;
         if (!ctx.sel && cs.borderTopStyle !== "none" && parseFloat(cs.borderTopWidth) > 0) {
           const g = { style: cs.borderTopStyle === "dashed" ? D.BorderStyle.DASHED : D.BorderStyle.SINGLE, size: 4, color: "777777", space: 3 };
           o.border = { top: g, bottom: g, left: g, right: g };
@@ -222,9 +226,12 @@
       function elemen(n, ctx) {
         const c = n.classList;
         if (c.contains("kop-surat")) return kop();
+        // cap "KONSEP" → satu baris kecil rata kanan (jangan jadi kotak sempit yang memakan 2–3 baris)
+        if (c.contains("tanda-konsep")) return [new D.Paragraph({ alignment: D.AlignmentType.RIGHT, spacing: { before: 0, after: 0, line: 240 },
+          children: [new D.TextRun({ text: n.textContent.trim(), bold: true, size: 16, color: "C0392B", font: "Arial" })] })];
         if (c.contains("ruang-ttd")) {
           const k = Math.max(3, Math.round(n.offsetHeight / 20));
-          return Array.from({ length: k }, () => new D.Paragraph({ spacing: { before: 0, after: 0, line: 240 }, children: [] }));
+          return Array.from({ length: k }, () => new D.Paragraph({ spacing: { before: 0, after: 0, line: 240 }, keepNext: !!ctx.tahan, children: [] }));
         }
         if (n.tagName === "TABLE") return [tabel(n, ctx)];
         if (n.tagName === "OL" || n.tagName === "UL") return daftar(n, ctx);
@@ -305,7 +312,8 @@
         const adaGaris = baris.some((r) => [...r.cells].some(bergaris));
         // tabel label tanpa garis (Nama : …, Ditetapkan di : …): kolom label selebar teksnya, kolom terakhir sisanya
         const kolomTitikDua = nKol >= 3 && baris.every((r) => { const c = [...r.cells].filter((x) => !lewati(x)); return c.length < 2 || c[1].colSpan > 1 || /^\s*:?\s*$/.test(c[1].textContent); });
-        const modeLabel = !adaGaris && nKol >= 3 && (lebarKol[0] < jml * 0.35 || kolomTitikDua);
+        // tabel tanda tangan (kolom sama lebar) bukan tabel label — lebar kolom mengikuti layar
+        const modeLabel = !adaGaris && nKol >= 3 && !t.classList.contains("ttd-surat") && (lebarKol[0] < jml * 0.35 || kolomTitikDua);
         if (modeLabel) {
           // lebar kolom = maks(lebar di layar, lebar teks terpanjang yang diukur dengan huruf Arial ukuran Word)
           // agar label tidak terpotong ("Ditetapka-n di") dan titik dua tetap lurus
@@ -343,7 +351,8 @@
               borders: garis ? { top: GARIS, bottom: GARIS, left: GARIS, right: GARIS } : { top: TANPA, bottom: TANPA, left: TANPA, right: TANPA },
               shading: th && garis ? { fill: "EDEDED", type: D.ShadingType.CLEAR, color: "auto" } : undefined,
               margins: garis ? { top: 25, bottom: 25, left: 70, right: 70 } : { top: 0, bottom: 0, left: 0, right: 90 },
-              children: pastikan(blok(c, { lebar: w - (garis ? 140 : 90), pxLebar: c.clientWidth, sel: true })),
+              // tabel tanda tangan: semua barisnya "keep with next" agar jabatan & nama tidak terpisah halaman
+              children: pastikan(blok(c, { lebar: w - (garis ? 140 : 90), pxLebar: c.clientWidth, sel: true, tahan: ctx.tahan || t.classList.contains("ttd-surat") })),
             });
           });
           return new D.TableRow({ children: cells, tableHeader: r.parentElement && r.parentElement.tagName === "THEAD", cantSplit: true });
