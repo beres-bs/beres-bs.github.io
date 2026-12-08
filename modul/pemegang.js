@@ -40,6 +40,7 @@ App.daftarModul({
       statusPegang: bacaLokal("status", "semua"),      // semua | sudah | belum
       bidang: bacaLokal("bidang", ""),                  // saring bidang pemegang ("" = semua)
       perBidang: !!bacaLokal("perbidang", false),       // tabel & cetak dikelompokkan per bidang
+      urut: bacaLokal("urut", "bidang"),                 // urutan tabel, BAST & lampiran SK (lihat URUT)
       jenisDok: "perorangan",                           // perorangan | kolektif | kembali
       jenisBarang: bacaLokal("jenisbarang", "Semua"),   // Semua | Laptop | Kendaraan
       pilihDok: new Set(),
@@ -275,6 +276,25 @@ App.daftarModul({
     const jabKepalaHtml = (kp) => App.jabatanHtml(jabKepala(kp) + " selaku " + selaku(kp), 46);
 
     // ---------- daftar barang (tab Laptop / Kendaraan) ----------
+    // ---------- urutan pilihan (berlaku di tab Laptop/Kendaraan, BAST, dan lampiran SK) ----------
+    const URUT = [["bidang", "Bidang → nama"], ["nama", "Nama pemegang"], ["register", "Kode barang + register"], ["tahun", "Tahun perolehan (terbaru dulu)"], ["harga", "Harga (tertinggi dulu)"], ["jabatan", "Jabatan"]];
+    const bandingTeks = (x, y) => String(x || "~").localeCompare(String(y || "~"), "id", { numeric: true, sensitivity: "base" });
+    // pA/pB = catatan pemegang (boleh kosong), bA/bB = data barang
+    const bandingUrut = (pA, bA, pB, bB) => {
+      const reg = () => bandingTeks(bA.kode, bB.kode) || bandingTeks(bA.register, bB.register);
+      const nama = () => bandingTeks(pA && pA.nama, pB && pB.nama);
+      const bid = () => (pA ? urutBidR(pA) : 999) - (pB ? urutBidR(pB) : 999);
+      switch (st.urut) {
+        case "nama": return nama() || reg();
+        case "register": return reg();
+        case "tahun": return bandingTeks(bB.tahun, bA.tahun) || reg();
+        case "harga": return (Number(bB.harga) || 0) - (Number(bA.harga) || 0) || reg();
+        case "jabatan": return bandingTeks(pA && pA.jabatan, pB && pB.jabatan) || nama();
+        default: return bid() || nama() || reg();
+      }
+    };
+    const pilihUrut = () => `<label class="kecil" title="Urutan tabel, cetak, BAST, dan lampiran SK">Urutkan <select class="urut-pegang">${URUT.map(([v, l]) => `<option value="${v}"${st.urut === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
+
     function daftarTab(tab) {
       const kend = tab === "kendaraan";
       const dariKib = barang.filter((b) => {
@@ -294,8 +314,7 @@ App.daftarModul({
         if (st.statusPegang === "sudah" && !p) return false;
         if (st.statusPegang === "belum" && p) return false;
         return cocok([b.nama, b.merk, b.kode, b.register, b.noPolisi, b.noPabrik, b.noRangka, b.noMesin, b.tahun, p && p.nama, p && p.nip, p && p.jabatan, p && p.bidang].join(" "));
-      }).sort((a, b) => (st.perBidang ? bandingBid(bidangPg(a), bidangPg(b)) : 0) ||
-        String(a.kode || "~").localeCompare(String(b.kode || "~"), "id", { numeric: true }) || String(a.register || "").localeCompare(String(b.register || ""), "id", { numeric: true }));
+      }).sort((a, b) => (st.perBidang ? bandingBid(bidangPg(a), bidangPg(b)) : 0) || bandingUrut(aktifUntuk(a.id), a, aktifUntuk(b.id), b));
     }
 
     function gambarDaftar(tab) {
@@ -371,6 +390,7 @@ App.daftarModul({
             <option value="">Semua bidang</option>
             ${daftarBid.map((b) => `<option value="${esc(b)}"${st.bidang === b ? " selected" : ""}>${esc(b)} (${App.rp(hitBid[b])})</option>`).join("")}
           </select>
+          ${pilihUrut()}
           <label class="centang-ringan" title="Tabel, cetak, PDF, dan Excel dikelompokkan per bidang"><input type="checkbox" class="per-bidang"${st.perBidang ? " checked" : ""}> Kelompokkan per bidang</label>
           ${kend ? "" : `<label class="centang-ringan"><input type="checkbox" class="semua-alat"${st.semuaAlat ? " checked" : ""}> Tampilkan semua Peralatan &amp; Mesin</label>`}
           ${pilihMerk()}
@@ -556,7 +576,7 @@ App.daftarModul({
       const calon = rekam.filter((r) => (kembali ? r.status === "Dikembalikan" : st.jenisDok === "kolektif" ? r.status === "Aktif" : true))
         .filter((r) => cocokJenis(r, st.jenisBarang))
         .filter((r) => cocok([r.nama, r.nip, brg(r).nama, brg(r).merk, brg(r).noPolisi, brg(r).noPabrik, r.noBast].join(" ")))
-        .sort((a, b) => (a.status === "Aktif" ? 0 : 1) - (b.status === "Aktif" ? 0 : 1) || String(a.nama).localeCompare(String(b.nama), "id"));
+        .sort((a, b) => (a.status === "Aktif" ? 0 : 1) - (b.status === "Aktif" ? 0 : 1) || bandingUrut(a, brg(a), b, brg(b)));
       const dipilih = calon.filter((r) => st.pilihDok.has(r.id));
       let dok = "";
       if (dipilih.length) {
@@ -581,6 +601,7 @@ App.daftarModul({
             ${st.jenisDok === "kolektif" ? `<label class="kecil">Nomor BA <input type="text" class="no-kolektif" value="${esc(st.noKolektif)}" placeholder="mis. 028/ /BAST-BMD/2026" style="min-width:220px"></label>
               <label class="kecil">Tanggal <input type="date" class="tgl-kolektif" value="${esc(st.tglKolektif || hariIni())}"></label>` : ""}
             <input type="search" class="cari" placeholder="Cari pegawai / barang…" value="${esc(st.cari)}">
+            ${pilihUrut()}
           </div>
           <div class="tabel-bungkus" style="max-height:300px;overflow:auto"><table><thead><tr><th class="tengah"><input type="checkbox" class="pilih-semua-dok" title="Pilih semua"${calon.length && dipilih.length === calon.length ? " checked" : ""}></th>
             <th>Pemegang</th><th>Barang</th><th>${kembali ? "No. / Tgl BAST Pengembalian" : "No. / Tgl BAST"}</th>${kembali ? "" : "<th>Status BAST</th>"}<th>Pemegang</th></tr></thead><tbody>
@@ -650,7 +671,7 @@ App.daftarModul({
     const singkatBid = (bd) => { const n = bd ? App.namaBidang(bd) : ""; return SINGKAT_BID[n] || n || ""; };
     // urutan dokumen: kendaraan dulu, lalu per bidang (urutan bidang di Pengaturan), lalu nama
     const urutBidR = (r) => { const i = (K.bidang || []).map(App.namaBidang).indexOf(r.bidang ? App.namaBidang(r.bidang) : ""); return i >= 0 ? i : 99; };
-    const urutLampiran = (a, b) => (kendaraanR(a) ? 0 : 1) - (kendaraanR(b) ? 0 : 1) || urutBidR(a) - urutBidR(b) || String(a.nama).localeCompare(String(b.nama), "id");
+    const urutLampiran = (a, b) => (kendaraanR(a) ? 0 : 1) - (kendaraanR(b) ? 0 : 1) || bandingUrut(a, brg(a), b, brg(b));
     // satu sel: Nama (tebal) / NIP / Jabatan · Bidang (singkatan)
     const selPemegang = (r) => `<b>${esc(r.nama || "")}</b>${r.nip ? '<br><span style="white-space:nowrap">NIP ' + esc(r.nip) + "</span>" : ""}${r.jabatan || r.bidang ? "<br>" + esc([r.jabatan, singkatBid(r.bidang)].filter(Boolean).join(" · ")) : ""}`;
     const ribu = (v) => (Number(v) ? (Number(v) / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 }) : "-");
@@ -752,6 +773,7 @@ App.daftarModul({
               </select></label>
             ${bisaTulis ? `<button class="tombol" data-sk-baru>➕ Buat SK baru</button>` : ""}
             ${bisaTulis && sk ? `<button class="tombol" data-sk-salin title="SK baru (draf) dengan teks seperti SK ini; nomor & tanggal dikosongkan">📄 SK baru dari SK ini</button>` : ""}
+            ${pilihUrut()}
             <span class="dorong"></span>
             <span class="kecil">${App.rp(daftarSk.length)} SK tersimpan</span>
           </div>
@@ -1891,6 +1913,7 @@ App.daftarModul({
       else if (t.classList.contains("status-pegang")) { st.statusPegang = t.value; simpanLokal("status", t.value); gambar(); }
       else if (t.classList.contains("bidang-pegang")) { st.bidang = t.value; simpanLokal("bidang", t.value); gambar(); }
       else if (t.classList.contains("per-bidang")) { st.perBidang = t.checked; simpanLokal("perbidang", t.checked); gambar(); }
+      else if (t.classList.contains("urut-pegang")) { st.urut = t.value; simpanLokal("urut", t.value); if (st.skForm) pratinjauSk(); gambar(); }
       else if (t.classList.contains("file-sk")) { const f = [...t.files]; t.value = ""; if (f.length) imporSk(f); }
       else if (t.classList.contains("cetak-ket")) { simpanLokal("cetakket_" + t.dataset.tab, t.checked); gambar(); }
       else if (t.classList.contains("cetak-lengkap")) { simpanLokal("cetaklengkap", t.checked); gambar(); }
