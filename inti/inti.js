@@ -55,7 +55,8 @@
       document.head.appendChild(s);
     });
 
-  App.unduh = (namaFile, isi, tipe) => {
+  // unduh file (Blob / teks) — App.unduh(namaFile, isi, tipe); App.unduh("pdf"|"excel", wadah, nama) = unduh seperti cetakan (lihat di bawah)
+  App.unduhFile = (namaFile, isi, tipe) => {
     const blob = isi instanceof Blob ? isi : new Blob([isi], { type: tipe || "application/octet-stream" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -500,6 +501,8 @@
   };
   // unduh langsung seperti cetakan: jenis "pdf" | "excel" (inti/unduh.js dimuat saat dibutuhkan)
   App.unduh = async (jenis, wadah, nama) => {
+    // bukan "pdf"/"excel" → unduh file biasa (Format Excel isian, cadangan JSON, ZIP foto, dll.)
+    if (jenis !== "pdf" && jenis !== "excel") return App.unduhFile(jenis, wadah, nama);
     try {
       // nama file bawaan: judul lembar pertama (+ tahun anggaran)
       if (!nama) {
