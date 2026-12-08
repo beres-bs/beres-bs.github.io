@@ -311,7 +311,7 @@ App.daftarModul({
         if (!bisaTulis) return ubah;
         const p = aktifUntuk(b.id);
         return ubah + (p
-          ? `<button class="tombol kecil-btn" data-bast="${esc(p.id)}">📄 BAST</button> <button class="tombol kecil-btn" data-kembali="${esc(p.id)}">↩️ Kembalikan</button>`
+          ? `<button class="tombol kecil-btn" data-ubah-rekam="${esc(p.id)}" title="${b._yatim ? "Hubungkan pemegang ini ke barang di KIB B (bisa dicari menurut register / merk)" : "Salah pasang? Pindahkan pemegang ini ke barang KIB B lain (bisa dicari menurut register / merk)"}">${b._yatim ? "🔗 Hubungkan ke KIB" : "🔁 Ganti barang"}</button> <button class="tombol kecil-btn" data-bast="${esc(p.id)}">📄 BAST</button> <button class="tombol kecil-btn" data-kembali="${esc(p.id)}">↩️ Kembalikan</button>`
           : b._yatim ? "" : `<button class="tombol kecil-btn utama" data-tetapkan="${esc(b.id)}">🤝 Tetapkan</button>`);
       };
       const tandaYatim = (b) => (b._yatim ? '<br><span class="kecil" style="color:var(--bahaya)">tidak ditemukan di KIB B</span>' : "");
@@ -1029,17 +1029,18 @@ App.daftarModul({
       isian.push({ id: "ket", label: "Keterangan", nilai: r.ket });
       // pemegang hasil impor SK yang barangnya belum ketemu di KIB B → bisa dihubungkan
       const ids = new Set(barang.map((b) => b.id));
+      const CARI_KIB = "🔍 Ketik register / merk / tahun, mis. 0000097 atau asus 2025";
       const labelKib = (b) => [b.nama, b.merk || String(b.ket || "").replace(/^Belanja( Modal)?\s*/i, "").slice(0, 45), identitas(b), b.tahun, b.register && "Reg. " + b.register, b.harga && "Rp " + App.rp(b.harga)].filter(Boolean).join(" · ");
       const calonKib = barang.filter((b) => App.adalahKendaraan(b) === kend && !aktifUntuk(b.id))
         .sort((a, b) => String(b.tahun || "").localeCompare(String(a.tahun || "")) || String(a.kode || "").localeCompare(String(b.kode || "")) || String(a.register || "").localeCompare(String(b.register || ""), "id", { numeric: true }));
       if (!ids.has(r.barangId)) {
-        isian.unshift({ id: "barangId", label: "Hubungkan ke barang di KIB B", tipe: "pilih", nilai: "",
+        isian.unshift({ id: "barangId", label: "Hubungkan ke barang di KIB B", tipe: "pilih", nilai: "", cari: true, daftar: true, cariPetunjuk: CARI_KIB,
           pilihan: [{ nilai: "", label: "— belum dihubungkan (" + [brg(r).merk, identitas(brg(r))].filter(Boolean).join(" · ") + ") —" }]
             .concat(calonKib.map((b) => ({ nilai: b.id, label: labelKib(b) }))) });
       } else if (r.status === "Aktif") {
         // salah pasang (mis. hasil impor SK "≈ sejenis") → pindahkan ke barang KIB B lain yang belum ada pemegangnya
         const kini = petaBarang()[r.barangId];
-        isian.unshift({ id: "barangId", label: "Barang di KIB B (ganti bila salah pasang — hanya barang yang belum ada pemegangnya)", tipe: "pilih", nilai: r.barangId,
+        isian.unshift({ id: "barangId", label: "Barang di KIB B (ganti bila salah pasang — hanya barang yang belum ada pemegangnya)", tipe: "pilih", nilai: r.barangId, cari: true, daftar: true, cariPetunjuk: CARI_KIB,
           pilihan: [{ nilai: r.barangId, label: "✔ sekarang: " + labelKib(kini) }].concat(calonKib.map((b) => ({ nilai: b.id, label: labelKib(b) }))) });
       }
       if (r.status === "Dikembalikan") isian.push(

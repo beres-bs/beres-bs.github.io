@@ -608,8 +608,8 @@
         isian.map((f) => {
           let inp;
           // pilihan: ["A","B"] atau [{ nilai, label }]
-          if (f.tipe === "pilih") inp = (f.cari ? '<input type="search" class="cari-pilih" data-untuk="fd_' + f.id + '" placeholder="🔍 Ketik nama / NIP untuk mencari…" autocomplete="off" style="width:100%;margin-bottom:4px">' : "") +
-            '<select id="fd_' + f.id + '">' + f.pilihan.map((p) => { const v = typeof p === "object" ? p.nilai : p, l = typeof p === "object" ? p.label : p; return '<option value="' + App.esc(v) + '"' + (v === f.nilai ? " selected" : "") + ">" + App.esc(l) + "</option>"; }).join("") + "</select>";
+          if (f.tipe === "pilih") inp = (f.cari ? '<input type="search" class="cari-pilih" data-untuk="fd_' + f.id + '" placeholder="' + App.esc(f.cariPetunjuk || "🔍 Ketik nama / NIP untuk mencari…") + '" autocomplete="off" style="width:100%;margin-bottom:4px">' : "") +
+            '<select id="fd_' + f.id + '"' + (f.daftar ? ' size="' + Math.min(8, Math.max(2, f.pilihan.length)) + '" style="width:100%"' : "") + '>' + f.pilihan.map((p) => { const v = typeof p === "object" ? p.nilai : p, l = typeof p === "object" ? p.label : p; return '<option value="' + App.esc(v) + '"' + (v === f.nilai ? " selected" : "") + ">" + App.esc(l) + "</option>"; }).join("") + "</select>";
           else if (f.tipe === "info") inp = '<div class="kecil">' + f.nilai + "</div>";
           else if (f.tipe === "centang") {
             // pilihan: ["A","B"] atau [{ nilai, ket }]; nilai awal: daftar yang tercentang
