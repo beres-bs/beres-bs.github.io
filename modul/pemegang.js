@@ -160,6 +160,7 @@ App.daftarModul({
     // c._dari = { kolom: "SK" | "Aplikasi" } — isian yang TIDAK berasal dari KIB B (ditandai di layar, tidak ikut cetak)
     const lengkapiDari = (b, r) => {
       if (!r || !r.barang) return b;
+      if (Array.isArray(r.riwayatBarang) && r.riwayatBarang.length) r = Object.assign({}, r, { barang: barangBersih(r) });
       const c = Object.assign({}, b), dari = {};
       const asal = dariSk(r) ? "SK" : "Aplikasi";
       const pakai = (k) => { if (String(c[k] == null ? "" : c[k]) !== String(r.barang[k])) dari[k] = asal; c[k] = r.barang[k]; };
@@ -180,7 +181,16 @@ App.daftarModul({
       Sel bertanda <span class="tanda-sk"></span> = isinya dari SK karena di KIB B kosong.</div>`;
     // salinan tersimpan (SK / BAST kolektif lama): isinya tetap, kecuali jenis/nama barang & merk yang selalu mengikuti KIB B
     const IKUT_KIB = ["nama", "merk"];
-    const brg = (r) => (r._snap ? Object.assign({}, r.barang || {}, isiSaja(Object.fromEntries(IKUT_KIB.map((k) => [k, (petaBarang()[r.barangId] || {})[k]])))) :lengkapiDari(Object.assign({}, r.barang || {}, isiSaja(petaBarang()[r.barangId])), r));
+    // data barang tersimpan pada pemegang, tanpa isian yang berasal dari barang KIB lama (setelah 🔁 Ganti barang)
+    const barangBersih = (r) => {
+      const c = Object.assign({}, r.barang || {});
+      (Array.isArray(r.riwayatBarang) ? r.riwayatBarang : []).forEach((x) => {
+        const L = petaBarang()[x.dari];
+        if (L && x.dari !== r.barangId) Object.keys(c).forEach((k) => { if (L[k] != null && L[k] !== "" && String(L[k]) === String(c[k])) delete c[k]; });
+      });
+      return c;
+    };
+    const brg = (r) => (r._snap ? Object.assign({}, r.barang || {}, isiSaja(Object.fromEntries(IKUT_KIB.map((k) => [k, (petaBarang()[r.barangId] || {})[k]])))) :lengkapiDari(Object.assign(barangBersih(r), isiSaja(petaBarang()[r.barangId])), Object.assign({}, r, { barang: barangBersih(r) })));
     const merkType = (b) => [b.merk, b.ukuran && !App.adalahKendaraan(b) ? b.ukuran : ""].filter(Boolean).join(" / ");
     const identitas = (b) => (App.adalahKendaraan(b) ? App.nopolBersih(b.noPolisi) : b.noPabrik || "");
     // Merk / type: KIB B (bawaan) dan tulisan di SK (r.merkSk) disimpan terpisah; yang dicetak dipilih (kib / sk / keduanya).
@@ -1061,7 +1071,10 @@ App.daftarModul({
         if (aktifUntuk(h.barangId)) return App.toast("Barang itu sudah punya pemegang lain. Pindahkan pemegang itu dulu.", 6000);
         // data KIB B baru (register, harga, tahun …) menggantikan data barang lama; nomor seri dari SK tetap dibawa bila KIB kosong
         const b = petaBarang()[h.barangId];
-        d.barang = Object.assign({}, r.barang || {}, salinBarang(b));
+        // buang isian yang berasal dari barang KIB lama (mis. merk "Acer" Reg. 91) — selain itu (nomor seri dari SK) tetap dibawa
+        const dasar = Object.assign({}, r.barang || {});
+        if (kibLama) SALIN_BARANG.forEach((k) => { if (kibLama[k] != null && kibLama[k] !== "" && String(dasar[k]) === String(kibLama[k])) delete dasar[k]; });
+        d.barang = Object.assign(dasar, salinBarang(b));
         d.riwayatBarang = (Array.isArray(r.riwayatBarang) ? r.riwayatBarang : []).concat([{ dari: r.barangId, register: (kibLama || {}).register || "", waktu: new Date().toISOString(), oleh: oleh() }]).slice(-10);
       }
       try {
