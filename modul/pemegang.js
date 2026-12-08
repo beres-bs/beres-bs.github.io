@@ -601,7 +601,7 @@ App.daftarModul({
             ${st.jenisDok === "kolektif" ? `<label class="kecil">Nomor BA <input type="text" class="no-kolektif" value="${esc(st.noKolektif)}" placeholder="mis. 028/ /BAST-BMD/2026" style="min-width:220px"></label>
               <label class="kecil">Tanggal <input type="date" class="tgl-kolektif" value="${esc(st.tglKolektif || hariIni())}"></label>` : ""}
             <input type="search" class="cari" placeholder="Cari pegawai / barang…" value="${esc(st.cari)}">
-            ${pilihUrut()}
+            ${pilihUrut()}${tombolSingkatan()}
           </div>
           <div class="tabel-bungkus" style="max-height:300px;overflow:auto"><table><thead><tr><th class="tengah"><input type="checkbox" class="pilih-semua-dok" title="Pilih semua"${calon.length && dipilih.length === calon.length ? " checked" : ""}></th>
             <th>Pemegang</th><th>Barang</th><th>${kembali ? "No. / Tgl BAST Pengembalian" : "No. / Tgl BAST"}</th>${kembali ? "" : "<th>Status BAST</th>"}<th>Pemegang</th></tr></thead><tbody>
@@ -668,7 +668,20 @@ App.daftarModul({
     // singkatan bidang untuk kolom pemegang di SK & BAST
     const SINGKAT_BID = { "Sekretariat": "Sekretariat", "Bidang Perencanaan, Pengendalian dan Evaluasi Pembangunan Daerah": "P2EPD",
       "Bidang Perekonomian, SDA dan Infrastruktur": "PSI", "Bidang Pemerintahan dan Pembangunan Manusia": "PPM", "Bidang Penelitian dan Pengembangan": "Litbang" };
-    const singkatBid = (bd) => { const n = bd ? App.namaBidang(bd) : ""; return SINGKAT_BID[n] || n || ""; };
+    // singkatan yang diubah Admin (tombol 🏷 Singkatan bidang) disimpan di catatan.singkatBid dan berlaku untuk semua pengguna
+    const singkatBid = (bd) => { const n = bd ? App.namaBidang(bd) : ""; const u = (catatan.singkatBid || {})[n]; return (u != null && u !== "" ? u : SINGKAT_BID[n]) || n || ""; };
+    async function aturSingkatan() {
+      const daftar = (K.bidang || []).map(App.namaBidang).filter((b) => b && b !== "Lainnya");
+      const h = await App.formDialog("🏷 Singkatan bidang (dicetak di SK & BAST)", [{ id: "info", tipe: "info", nilai: "Dipakai di kolom Pemegang pada lampiran SK dan BAST, mis. “Perencana Ahli Muda · <b>PSI</b>”. Kosongkan untuk kembali ke singkatan bawaan." }]
+        .concat(daftar.map((b, i) => ({ id: "b" + i, label: b + (SINGKAT_BID[b] ? " (bawaan: " + SINGKAT_BID[b] + ")" : ""), nilai: (catatan.singkatBid || {})[b] || "" }))));
+      if (!h) return;
+      const peta = {};
+      daftar.forEach((b, i) => { const v = String(h["b" + i] || "").trim(); if (v) peta[b] = v; });
+      const d = Object.assign({ id: "catatan", tipe: "pengaturan", isi: {} }, catatan, { singkatBid: peta, _oleh: oleh(), _waktu: new Date().toISOString() });
+      try { await App.db.simpan(KOL, d); App.toast("Singkatan bidang tersimpan."); await muat(); gambar(); }
+      catch (e) { pesanGagal(e); }
+    }
+    const tombolSingkatan = () => (bisaTulis ? `<button type="button" class="tombol" data-singkatan title="Ubah singkatan bidang yang dicetak di SK & BAST">🏷 Singkatan bidang</button>` : "");
     // urutan dokumen: kendaraan dulu, lalu per bidang (urutan bidang di Pengaturan), lalu nama
     const urutBidR = (r) => { const i = (K.bidang || []).map(App.namaBidang).indexOf(r.bidang ? App.namaBidang(r.bidang) : ""); return i >= 0 ? i : 99; };
     const urutLampiran = (a, b) => (kendaraanR(a) ? 0 : 1) - (kendaraanR(b) ? 0 : 1) || bandingUrut(a, brg(a), b, brg(b));
@@ -773,7 +786,7 @@ App.daftarModul({
               </select></label>
             ${bisaTulis ? `<button class="tombol" data-sk-baru>➕ Buat SK baru</button>` : ""}
             ${bisaTulis && sk ? `<button class="tombol" data-sk-salin title="SK baru (draf) dengan teks seperti SK ini; nomor & tanggal dikosongkan">📄 SK baru dari SK ini</button>` : ""}
-            ${pilihUrut()}
+            ${pilihUrut()}${tombolSingkatan()}
             <span class="dorong"></span>
             <span class="kecil">${App.rp(daftarSk.length)} SK tersimpan</span>
           </div>
@@ -1827,6 +1840,7 @@ App.daftarModul({
       else if (ds.bast) bukaDokumen("perorangan", ds.bast);
       else if (ds.bastKembali) bukaDokumen("kembali", ds.bastKembali);
       else if (ds.ubahRekam) ubahRekam(ds.ubahRekam);
+      else if (ds.singkatan != null) aturSingkatan();
       else if (ds.ubahData) ubahData(ds.ubahData);
       else if (ds.hapusRekam) hapusRekam(ds.hapusRekam);
       else if (ds.statusPegang) { st.statusPegang = ds.statusPegang; simpanLokal("status", st.statusPegang); gambar(); }
