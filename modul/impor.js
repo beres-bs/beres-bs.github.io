@@ -71,7 +71,7 @@
     register: sama("register"),
     asal: salah(ada("asal usul"), ada("asal-usul"), ada("asal usul pembiayaan")),
     harga: salah(ada("harga"), ada("nilai kontrak")),
-    ket: ada("keterangan"),
+    ket: salah(ada("keterangan"), ada("ketearangan")),   // BMD KIB C/D/E menulis "Ketearangan"
     ruang: sama("ruang"),
     kondisi: salah(ada("kondisi"), ada("keadaan")),
   };
@@ -82,8 +82,8 @@
       ["nama", UMUM.nama], ["kode", UMUM.kode], ["register", UMUM.register],
       ["luas", ada("luas"), "angka"], ["tahun", ada("tahun")], ["letak", ada("letak")],
       ["hak", salah(grup("status", "hak"), sama("hak"))],
-      ["tglSertifikat", salah(grup("sertifikat", "tanggal"), ada("tanggal sertifikat"), ada("tgl sertifikat"), grup("status tanah", "tanggal")), "tanggal"],
-      ["noSertifikat", salah(grup("sertifikat", "nomor"), ada("nomor sertifikat"), ada("no sertifikat"), grup("status tanah", "nomor"))],
+      ["tglSertifikat", salah(grup("sertifikat", "tanggal"), grup("sertipikat", "tanggal"), ada("tanggal sertifikat"), ada("tgl sertifikat"), grup("status tanah", "tanggal")), "tanggal"],
+      ["noSertifikat", salah(grup("sertifikat", "nomor"), grup("sertipikat", "nomor"), ada("nomor sertifikat"), ada("no sertifikat"), grup("status tanah", "nomor"))],
       ["penggunaan", ada("penggunaan")], ["asal", UMUM.asal], ["harga", UMUM.harga, "angka"], ["ket", UMUM.ket],
     ] },
     B: { koleksi: "kib_b", modul: "kib-b", ruang: true, kolom: [
@@ -95,7 +95,8 @@
     ] },
     C: { koleksi: "kib_c", modul: "kib-c", kolom: [
       ["nama", UMUM.nama], ["kode", UMUM.kode], ["register", UMUM.register],
-      ["kondisi", UMUM.kondisi, "kondisi"], ["bertingkat", ada("bertingkat"), "tingkat"], ["beton", ada("beton"), "beton"],
+      ["penggunaan", ada("penggunaan")],
+      ["kondisi", UMUM.kondisi, "kondisi"], ["bertingkat", salah(ada("bertingkat"), grup("konstruksi", "tingkat")), "tingkat"], ["beton", ada("beton"), "beton"],
       ["luasLantai", ada("luas lantai"), "angka"], ["letak", ada("letak")],
       ["tglDokumen", grup("dokumen", "tanggal"), "tanggal"], ["noDokumen", grup("dokumen", "nomor")],
       ["luasTanah", (g, s) => (s || g).includes("luas") && !(s || g).includes("lantai"), "angka"],
@@ -104,7 +105,8 @@
     ] },
     D: { koleksi: "kib_d", modul: "kib-d", kolom: [
       ["nama", UMUM.nama], ["kode", UMUM.kode], ["register", UMUM.register],
-      ["konstruksi", ada("konstruksi")], ["panjang", ada("panjang"), "angka"], ["lebar", ada("lebar"), "angka"], ["luas", ada("luas"), "angka"],
+      ["penggunaan", ada("penggunaan")],
+      ["konstruksi", (g, s) => (s || g).includes("konstruksi") && !(s || g).includes("bangunan")], ["panjang", ada("panjang"), "angka"], ["lebar", ada("lebar"), "angka"], ["luas", ada("luas"), "angka"],
       ["letak", ada("letak")], ["tglDokumen", grup("dokumen", "tanggal"), "tanggal"], ["noDokumen", grup("dokumen", "nomor")],
       ["statusTanah", ada("status tanah")], ["kodeTanah", ada("kode tanah")],
       ["tahun", ada("tahun")], ["asal", UMUM.asal], ["kondisi", UMUM.kondisi, "kondisi"], ["harga", UMUM.harga, "angka"], ["ket", UMUM.ket],
@@ -254,8 +256,8 @@
     nama: ["nama barang", "jenis barang"], kode: ["kode barang"], register: ["register"], merk: ["merk"], ukuran: ["ukuran"],
     bahan: ["bahan"], tahun: ["tahun"], noPabrik: ["pabrik"], noRangka: ["rangka"], noMesin: ["mesin"], noPolisi: ["polisi"], noBpkb: ["bpkb"],
     asal: ["asal usul", "asal-usul", "perolehan", "pembiayaan"], ruang: ["ruang"], kondisi: ["kondisi", "keadaan"],
-    harga: ["harga", "nilai kontrak"], ket: ["keterangan"], luas: ["luas"], letak: ["letak", "lokasi"], hak: ["hak"],
-    tglSertifikat: ["tanggal sertifikat", "sertifikat tanggal", "sertifikat tgl"], noSertifikat: ["nomor sertifikat", "sertifikat nomor", "sertifikat no"],
+    harga: ["harga", "nilai kontrak"], ket: ["keterangan", "ketearangan"], luas: ["luas"], letak: ["letak", "lokasi"], hak: ["hak"],
+    tglSertifikat: ["tanggal sertifikat", "sertifikat tanggal", "sertifikat tgl", "sertipikat tanggal", "tanggal sertipikat"], noSertifikat: ["nomor sertifikat", "sertifikat nomor", "sertifikat no", "sertipikat nomor", "nomor sertipikat"],
     penggunaan: ["penggunaan"], bertingkat: ["bertingkat"], beton: ["beton"], luasLantai: ["luas lantai"],
     tglDokumen: ["dokumen tanggal", "tanggal dokumen", "dokumen tgl"], noDokumen: ["dokumen nomor", "nomor dokumen", "dokumen no"],
     luasTanah: ["luas tanah", "luas (m"], statusTanah: ["status tanah"], kodeTanah: ["kode tanah"], konstruksi: ["konstruksi"],
@@ -2134,7 +2136,8 @@
               const lama = rc.lama[b._id] || b._pindahDari;   // _pindahDari: barang yang berganti kode/register di BMD
               const d = { id: b._id };
               rc.def.kolom.forEach(([key]) => { if (key !== "ruang" && b[key] !== undefined) d[key] = b[key]; });
-              if (rc.huruf === "B") d.kualifikasi = b.kualifikasi;
+              // semua KIB dari BMD dibagi per kualifikasi (Intra / Ekstra / Aset Lainnya) → disimpan untuk tab KIB Awal
+              if (rc.huruf === "B" || b.kualifikasi) d.kualifikasi = b.kualifikasi;
               if (rc.def.ruang) { d.ruangan = idRuang(b.ruang); d.ruangBmd = b.ruang || ""; }
               const kendaraanB = rc.huruf === "B" && App.adalahKendaraan(d);   // kendaraan dinas tidak masuk KIR
               if (rc.def.ruang && modeRuang === "bmd" && lama && lama.ruangan) {

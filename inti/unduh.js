@@ -26,7 +26,7 @@
         if (/^(STYLE|SCRIPT|BUTTON|INPUT|SELECT)$/.test(e.tagName) || !tampak(e)) return;
         if (e.classList.contains("ctk-judul") || e.classList.contains("kir-judul")) return blok.push({ j: "judul", baris: e.innerText.split("\n").map(bersih).filter(Boolean) });
         if (e.tagName === "TABLE" && (e.classList.contains("ctk-info") || e.classList.contains("kir-kop")))
-          return blok.push({ j: "info", baris: [...e.rows].map((r) => { const c = [...r.cells].map((x) => bersih(x.innerText).replace(/^:\s*/, "")); return [c[0], c[1] + (c[2] ? "      " + c[2] + " : " + (c[3] || "") : "")]; }) });
+          return blok.push({ j: "info", baris: [...e.rows].map((r) => { const c = [...r.cells].map((x) => bersih(x.innerText).replace(/^:\s*/, "")); return c[2] ? [c[0], c[1], { label: c[2], isi: c[3] || "" }] : [c[0], c[1]]; }) });
         if (e.tagName === "TABLE") return blok.push(tabel(e));
         if (e.classList.contains("ttd") || e.classList.contains("ctk-ttd"))
           return blok.push({ j: "ttd", kol: [...e.querySelectorAll(".ttd-kol")].map((k) => [...k.children].map((d) => ({ t: bersih(d.innerText), nama: d.classList.contains("ttd-nama"), ruang: d.classList.contains("ttd-ruang") }))) });
@@ -111,7 +111,10 @@
       const muat = (h) => { if (y + h > H - MB) { doc.addPage(); y = MT; } };
       blok.forEach((b, bi) => {
         if (b.j === "judul") { doc.setFont("helvetica", "bold"); doc.setFontSize(11); b.baris.forEach((t) => { muat(5); doc.text(pdfTeks(t), W / 2, y + 4, { align: "center" }); y += 5; }); y += 3; }
-        else if (b.j === "info") { doc.setFontSize(8.5); b.baris.forEach((r) => { muat(4.5); doc.setFont("helvetica", "normal"); doc.text(pdfTeks(r[0] || ""), ML, y + 3); doc.text(": " + pdfTeks(r.slice(1).join(" ")), ML + 48, y + 3); y += 4.3; }); y += 2; }
+        else if (b.j === "info") { doc.setFontSize(8.5); b.baris.forEach((r) => { muat(4.5); doc.setFont("helvetica", "normal"); doc.text(pdfTeks(r[0] || ""), ML, y + 3); doc.text(": " + pdfTeks(r[1] || ""), ML + 48, y + 3);
+          // pasangan kanan (mis. Kualifikasi / Tahun Cut Off pada KIB BMD) di kolom tersendiri
+          if (r[2]) { const xk = ML + LEBAR * 0.6; doc.text(pdfTeks(r[2].label), xk, y + 3); doc.text(": " + pdfTeks(r[2].isi), xk + 26, y + 3); }
+          y += 4.3; }); y += 2; }
         else if (b.j === "teks") { muat(5); doc.setFont("helvetica", b.tebal ? "bold" : "normal"); doc.setFontSize(8.5); const t = doc.splitTextToSize(pdfTeks(b.t), LEBAR); doc.text(t, ML, y + 3.5); b._pos = { hal: doc.getNumberOfPages(), y0: y, y1: y + t.length * 4 + 1.5, t }; y += t.length * 4 + 1.5; }
         else if (b.j === "catatan") { if (!b._sudah) { muat(6); y = tulisCatatan(b, y); } }
         else if (b.j === "ttd") { if (!b._sudah) { muat(tinggiTtd(b)); y = tulisTtd(b, y); } }
@@ -240,10 +243,21 @@
           // label digabung beberapa kolom sampai cukup lebar, isian sesudahnya sampai kolom terakhir
           const panjang = Math.max(...b.baris.map((x) => String(x[0] || "").length)) + 2;
           let L = 1; while (L < C - 1 && lebarRentang(1, L) < panjang) L++;
+          // pasangan kanan (Kualifikasi / Tahun Cut Off) di kolom tersendiri seperti file BMD: label 2 kolom, isian sampai akhir
+          const K2 = Math.max(L + 2, C - 4), adaKanan = b.baris.some((x) => x[2]) && C - K2 >= 3;
           b.baris.forEach((x) => {
-            gabung(r, 1, r, L); gabung(r, L + 1, r, C);
-            ws.getCell(r, 1).value = x[0]; ws.getCell(r, L + 1).value = ": " + x.slice(1).join(" ");
-            [1, L + 1].forEach((c) => (ws.getCell(r, c).font = { name: "Arial", size: 10 }));
+            gabung(r, 1, r, L);
+            ws.getCell(r, 1).value = x[0];
+            const dipakai = [1, L + 1];
+            if (adaKanan) {
+              gabung(r, L + 1, r, K2 - 1);
+              ws.getCell(r, L + 1).value = ": " + (x[1] || "");
+              if (x[2]) { gabung(r, K2, r, K2 + 1); gabung(r, K2 + 2, r, C); ws.getCell(r, K2).value = x[2].label; ws.getCell(r, K2 + 2).value = ": " + x[2].isi; dipakai.push(K2, K2 + 2); }
+            } else {
+              gabung(r, L + 1, r, C);
+              ws.getCell(r, L + 1).value = ": " + (x[1] || "") + (x[2] ? "      " + x[2].label + " : " + x[2].isi : "");
+            }
+            dipakai.forEach((c) => (ws.getCell(r, c).font = { name: "Arial", size: 10 }));
             r++;
           });
           r++;

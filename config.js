@@ -33,6 +33,7 @@ window.KONFIG = {
       kodeLokasi: "11.18.00.15.01.01.01",
       pemprov: "06 Bengkulu",
       bidangLokasi: "Bidang Perencanaan Bidang Perencanaan",
+      bidang: "15 Bidang Perencanaan",          // khusus KIB A (kepala versi lama aplikasi BMD)
       unit: "01 Badan Perencanaan Pembangunan Daerah dan Penelitian Pengembangan",
       upb: "01 Badan Perencanaan Pembangunan Daerah dan Penelitian Pengembangan",
     },
