@@ -184,6 +184,21 @@
         const baris = (sel.innerText || sel.textContent || "").split(/\n/);
         return Math.ceil(Math.max(0, ...baris.map((t) => kanvas.measureText(t.trim()).width)) * 20);
       }
+      // lebar kata terpanjang (yang tidak boleh dipotong) dalam sel, dalam twip; &nbsp; dan nowrap dihitung sebagai satu kata
+      function ukurKata(sel) {
+        let maks = 0;
+        const jalan = (n) => n.childNodes.forEach((x) => {
+          if (x.nodeType === 3) {
+            const p = x.parentElement, cs = getComputedStyle(p);
+            const pt = setPt(parseFloat(cs.fontSize)) / 2;
+            kanvas.font = (Number(cs.fontWeight) >= 600 ? "bold " : "") + pt + "px Arial";
+            const kata = cs.whiteSpace === "nowrap" ? [x.textContent.trim()] : x.textContent.split(/[ \t\n\r\f]+/);
+            kata.forEach((k) => { if (k) maks = Math.max(maks, kanvas.measureText(k).width); });
+          } else if (x.nodeType === 1 && !lewati(x)) jalan(x);
+        });
+        jalan(sel);
+        return Math.ceil(maks * 20);
+      }
       const isiRun = (runs) => runs.some((x) => x.br || x.img || (x.teks && x.teks.trim()));
 
       function paragraf(runs, el, ctx, tambahan) {
@@ -191,7 +206,8 @@
         const o = {
           alignment: SEJAJAR[cs.textAlign] || D.AlignmentType.LEFT,
           spacing: ctx.sel ? { before: 0, after: 0, line: 240 } : { before: Math.min(200, tw(parseFloat(cs.marginTop))), after: Math.min(200, tw(parseFloat(cs.marginBottom))) + 20, line: 264 },
-          children: keRun(runs),
+          // ctx.skala: huruf diperkecil (tabel sangat lebar yang tidak muat di kertas)
+          children: keRun(ctx.skala ? runs.map((x) => (x.size ? Object.assign({}, x, { size: Math.max(12, Math.floor(x.size * ctx.skala)) }) : x)) : runs),
         };
         if (ctx.tahan) o.keepNext = true;
         if (!ctx.sel && cs.borderTopStyle !== "none" && parseFloat(cs.borderTopWidth) > 0) {
@@ -214,7 +230,13 @@
             if (n.tagName === "BR") buf.push({ br: true });
             else if (n.tagName === "IMG") buf.push({ img: n });
             else kumpulRun(n, buf);
-          } else { tuang(); hasil.push(...elemen(n, ctx)); }
+          } else {
+            tuang();
+            // judul pendek tepat di atas tabel ("B. Laptop") jangan tertinggal sendirian di bawah halaman
+            const nx = n.nextElementSibling;
+            const judulTabel = n.tagName === "P" && nx && nx.tagName === "TABLE" && (n.textContent || "").length < 120;
+            hasil.push(...elemen(n, judulTabel ? Object.assign({}, ctx, { tahan: true }) : ctx));
+          }
         });
         tuang();
         // dua tabel yang menempel akan digabung Word menjadi satu tabel → sisipkan paragraf pemisah kecil
@@ -313,6 +335,7 @@
         // tabel label tanpa garis (Nama : …, Ditetapkan di : …): kolom label selebar teksnya, kolom terakhir sisanya
         const kolomTitikDua = nKol >= 3 && baris.every((r) => { const c = [...r.cells].filter((x) => !lewati(x)); return c.length < 2 || c[1].colSpan > 1 || /^\s*:?\s*$/.test(c[1].textContent); });
         // tabel tanda tangan (kolom sama lebar) bukan tabel label — lebar kolom mengikuti layar
+        let skalaHuruf = ctx.skala || 0;
         const modeLabel = !adaGaris && nKol >= 3 && !t.classList.contains("ttd-surat") && (lebarKol[0] < jml * 0.35 || kolomTitikDua);
         if (modeLabel) {
           // lebar kolom = maks(lebar di layar, lebar teks terpanjang yang diukur dengan huruf Arial ukuran Word)
@@ -330,6 +353,32 @@
           lebarKol = awal.concat([Math.max(900, penuh ? sisaPenuh : Math.min(sisaPenuh, sisaPas))]);
         } else {
           lebarKol = lebarKol.map((x) => Math.max(120, Math.round(tot * x / jml)));
+          if (adaGaris && nKol >= 12) {
+            // tabel lebar: tiap kolom minimal selebar kata terpanjangnya (agar "000000|5" / "BARAN|G" tidak terpotong),
+            // kelebihan diambil dari kolom yang masih longgar
+            const butuh = lebarKol.map((_, i) => Math.max(200, ...baris.map((r) => {
+              const c = [...r.cells].filter((x) => !lewati(x));
+              let k = 0;
+              for (const sel of c) { if (k === i) return (sel.colSpan || 1) === 1 ? ukurKata(sel) + 150 : 0; k += sel.colSpan || 1; if (k > i) return 0; }
+              return 0;
+            })));
+            // kata-kata terpanjang pun tidak muat → perkecil huruf tabel ini (maks. 25%)
+            const totButuh = butuh.reduce((s, x) => s + x, 0), pad = 150 * nKol;
+            if (totButuh > tot) {
+              skalaHuruf = Math.max(0.75, (tot - pad) / (totButuh - pad));
+              for (let i = 0; i < butuh.length; i++) butuh[i] = Math.ceil((butuh[i] - 150) * skalaHuruf + 150);
+            }
+            let w = lebarKol.map((x, i) => Math.max(x, butuh[i]));
+            const lebih = w.reduce((s, x) => s + x, 0) - tot;
+            const longgar = w.map((x, i) => Math.max(0, x - butuh[i]));
+            const totLonggar = longgar.reduce((s, x) => s + x, 0);
+            if (lebih > 0 && totLonggar > 0) w = w.map((x, i) => Math.round(x - Math.min(1, lebih / totLonggar) * longgar[i]));
+            const jmlW = w.reduce((s, x) => s + x, 0);
+            if (jmlW > tot) w = w.map((x) => Math.floor(x * tot / jmlW)); // jaga-jaga: jangan pernah melebihi kertas
+            const sisa = tot - w.reduce((s, x) => s + x, 0);
+            if (sisa > 0) w = w.map((x) => x + Math.floor(sisa * x / tot));
+            lebarKol = w;
+          }
           lebarKol[lebarKol.length - 1] += tot - lebarKol.reduce((s, x) => s + x, 0);
         }
         const totTabel = lebarKol.reduce((s, x) => s + x, 0);
@@ -352,7 +401,7 @@
               shading: th && garis ? { fill: "EDEDED", type: D.ShadingType.CLEAR, color: "auto" } : undefined,
               margins: garis ? { top: 25, bottom: 25, left: 70, right: 70 } : { top: 0, bottom: 0, left: 0, right: 90 },
               // tabel tanda tangan: semua barisnya "keep with next" agar jabatan & nama tidak terpisah halaman
-              children: pastikan(blok(c, { lebar: w - (garis ? 140 : 90), pxLebar: c.clientWidth, sel: true, tahan: ctx.tahan || t.classList.contains("ttd-surat") })),
+              children: pastikan(blok(c, { lebar: w - (garis ? 140 : 90), pxLebar: c.clientWidth, sel: true, tahan: ctx.tahan || t.classList.contains("ttd-surat"), skala: skalaHuruf || undefined })),
             });
           });
           return new D.TableRow({ children: cells, tableHeader: r.parentElement && r.parentElement.tagName === "THEAD", cantSplit: true });
@@ -362,7 +411,8 @@
         return new D.Table({
           width: { size: totTabel, type: D.WidthType.DXA }, columnWidths: lebarKol,
           // tabel bergaris: Word boleh menyesuaikan lebar kolom agar kata tidak terpotong ("Tah-un"); tabel tata letak: tetap
-          layout: adaGaris ? D.TableLayoutType.AUTOFIT : D.TableLayoutType.FIXED,
+          // tabel sangat lebar (≥ 12 kolom, mis. lampiran kendaraan): lebar tetap agar tidak keluar kertas
+          layout: adaGaris && nKol < 12 ? D.TableLayoutType.AUTOFIT : D.TableLayoutType.FIXED,
           alignment: kanan ? D.AlignmentType.RIGHT : tengah ? D.AlignmentType.CENTER : undefined,
           borders: { top: TANPA, bottom: TANPA, left: TANPA, right: TANPA, insideHorizontal: TANPA, insideVertical: TANPA },
           rows,

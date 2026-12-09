@@ -1601,11 +1601,11 @@
         },
       });
       if (awal) {
-        Object.assign(dasar, {
-          judul: o.judul + " (Awal, sesuai file upload)",
-          hanyaBaca: true,
-          ubahData: (data) => data.filter((r) => r._asli).map((r) => Object.assign({ id: r.id }, r._asli, { ruangan: r._asli.ruangBmd || "" })),
-        });
+        // KIB Awal: dokumen persis format file KIB aplikasi BMD (kop, kepala kolom bertingkat, per kualifikasi, Jumlah, tanda tangan)
+        el.innerHTML = kepala + '<div class="wadah-awal"></div>';
+        await App.kibAwalBmd(el.querySelector(".wadah-awal"), o);
+        el.querySelectorAll("[data-kibtab]").forEach((b) => (b.onclick = () => { tab = b.dataset.kibtab; coba.taruh(kunci, tab); tampil(); }));
+        return;
       } else {
         Object.assign(dasar, {
           kelasBaris: (r) => (beda(r).length ? "berubah" : ""),
@@ -1613,14 +1613,140 @@
         });
       }
       hasilCrud = await App.crud(el, dasar);
-      if (awal) {
-        const semua = await App.db.semua(o.koleksi);
-        if (semua.length && !semua.some((r) => r._asli)) el.querySelector(".wadah-tabel").insertAdjacentHTML("beforebegin",
-          '<div class="pita">Tab ini terisi setelah file KIB dari aplikasi BMD <b>diunggah ulang sekali</b> di menu <a href="#/impor">Impor</a> (data lama belum menyimpan salinan file aslinya).</div>');
-      }
       el.querySelectorAll("[data-kibtab]").forEach((b) => (b.onclick = () => { tab = b.dataset.kibtab; coba.taruh(kunci, tab); tampil(); }));
     }
     await tampil();
+  };
+
+  /* ------------------------------------------------------------------
+     KIB AWAL — format persis file KIB dari aplikasi BMD
+     Satu lembar per kualifikasi (KIB B: Intra / Ekstra Accountable / Aset Lainnya; kosong = NIHIL),
+     kop "KARTU INVENTARIS BARANG (KIB) x", blok Kode Lokasi … Tahun Cut Off (config.js kop.bmd),
+     kepala kolom 2 tingkat + nomor kolom, baris Jumlah, tanda tangan Mengetahui Kepala & Pengurus Barang.
+     Isi = salinan file (_asli), urutan baris = urutan di file. Cetak / PDF / Excel memakai lembar yang sama.
+     ------------------------------------------------------------------ */
+  const KIB_BMD = {
+    A: { sub: "TANAH", kolom: [
+      ["", "Jenis Barang / Nama Barang", "nama"], ["Nomor", "Kode Barang", "kodeNama"], ["Nomor", "Register", "register", "tengah"],
+      ["", "Luas (M2)", "luas", "angka"], ["", "Tahun Pengadaan", "tahun", "tengah"], ["", "Letak / Alamat", "letak"],
+      ["Status Tanah", "Hak", "hak"], ["Status Tanah", "Tanggal Sertifikat", "tglSertifikat", "tengah"], ["Status Tanah", "Nomor Sertifikat", "noSertifikat"],
+      ["", "Penggunaan", "penggunaan"], ["", "Asal Usul", "asal"], ["", "Harga (Rupiah)", "harga", "angka"], ["", "Keterangan", "ket"]] },
+    B: { sub: "PERALATAN DAN MESIN", kualifikasi: true, kolom: [
+      ["", "Jenis Barang / Nama Barang", "nama"], ["Nomor", "Kode Barang", "kodeNama"], ["Nomor", "Register", "register", "tengah"],
+      ["", "Merk / Type", "merk"], ["", "Ukuran / CC", "ukuran"], ["", "Bahan", "bahan"], ["", "Tahun Pembelian", "tahun", "tengah"],
+      ["Nomor", "Pabrik", "noPabrik"], ["Nomor", "Rangka", "noRangka"], ["Nomor", "Mesin", "noMesin"], ["Nomor", "Polisi", "noPolisi"], ["Nomor", "BPKB", "noBpkb"],
+      ["", "Asal Usul", "asal"], ["", "Ruang", "ruangBmd", "tengah"], ["", "Kondisi", "kondisi"], ["", "Harga (Rupiah)", "harga", "angka"], ["", "Nama UPB", "upb"]] },
+    C: { sub: "GEDUNG DAN BANGUNAN", kolom: [
+      ["", "Jenis Barang / Nama Barang", "nama"], ["Nomor", "Kode Barang", "kodeNama"], ["Nomor", "Register", "register", "tengah"],
+      ["", "Kondisi Bangunan", "kondisi"], ["Konstruksi Bangunan", "Bertingkat / Tidak", "bertingkat"], ["Konstruksi Bangunan", "Beton / Tidak", "beton"],
+      ["", "Luas Lantai (M2)", "luasLantai", "angka"], ["", "Letak / Lokasi Alamat", "letak"], ["Dokumen Gedung", "Tanggal", "tglDokumen", "tengah"], ["Dokumen Gedung", "Nomor", "noDokumen"],
+      ["", "Luas (M2)", "luasTanah", "angka"], ["", "Status Tanah", "statusTanah"], ["", "Nomor Kode Tanah", "kodeTanah"], ["", "Tahun Pengadaan", "tahun", "tengah"],
+      ["", "Asal Usul", "asal"], ["", "Harga (Rupiah)", "harga", "angka"], ["", "Keterangan", "ket"]] },
+    D: { sub: "JALAN, IRIGASI DAN JARINGAN", kolom: [
+      ["", "Jenis Barang / Nama Barang", "nama"], ["Nomor", "Kode Barang", "kodeNama"], ["Nomor", "Register", "register", "tengah"],
+      ["", "Konstruksi", "konstruksi"], ["", "Panjang (Km)", "panjang", "angka"], ["", "Lebar (M)", "lebar", "angka"], ["", "Luas (M2)", "luas", "angka"],
+      ["", "Letak / Lokasi", "letak"], ["Dokumen", "Tanggal", "tglDokumen", "tengah"], ["Dokumen", "Nomor", "noDokumen"],
+      ["", "Status Tanah", "statusTanah"], ["", "Nomor Kode Tanah", "kodeTanah"], ["", "Tahun Pengadaan", "tahun", "tengah"], ["", "Asal Usul", "asal"],
+      ["", "Kondisi", "kondisi"], ["", "Harga (Rupiah)", "harga", "angka"], ["", "Keterangan", "ket"]] },
+    E: { sub: "ASET TETAP LAINNYA", kolom: [
+      ["", "Jenis Barang / Nama Barang", "nama"], ["Nomor", "Kode Barang", "kodeNama"], ["Nomor", "Register", "register", "tengah"],
+      ["Buku / Perpustakaan", "Judul / Pencipta", "judul"], ["Buku / Perpustakaan", "Spesifikasi", "spesifikasi"],
+      ["Barang Bercorak Kesenian / Kebudayaan", "Asal Daerah", "asalDaerah"], ["Barang Bercorak Kesenian / Kebudayaan", "Pencipta", "pencipta"], ["Barang Bercorak Kesenian / Kebudayaan", "Bahan", "bahan"],
+      ["Hewan / Ternak dan Tumbuhan", "Jenis", "jenisHewan"], ["Hewan / Ternak dan Tumbuhan", "Ukuran", "ukuran"],
+      ["", "Jumlah", "jumlah", "angka"], ["", "Tahun Cetak / Pembelian", "tahun", "tengah"], ["", "Asal Usul", "asal"], ["", "Ruang", "ruangBmd", "tengah"],
+      ["", "Kondisi", "kondisi"], ["", "Harga (Rupiah)", "harga", "angka"], ["", "Keterangan", "ket"]] },
+    F: { sub: "KONSTRUKSI DALAM PENGERJAAN", kolom: [
+      ["", "Jenis Barang / Nama Barang", "nama"], ["", "Bangunan (P, SP, D)", "bangunan"],
+      ["Konstruksi Bangunan", "Bertingkat / Tidak", "bertingkat"], ["Konstruksi Bangunan", "Beton / Tidak", "beton"], ["", "Luas (M2)", "luas", "angka"],
+      ["", "Letak / Lokasi Alamat", "letak"], ["Dokumen", "Tanggal", "tglDokumen", "tengah"], ["Dokumen", "Nomor", "noDokumen"],
+      ["", "Tgl, Bln, Thn Mulai", "tglMulai", "tengah"], ["", "Status Tanah", "statusTanah"], ["", "Nomor Kode Tanah", "kodeTanah"],
+      ["", "Asal Usul Pembiayaan", "asal"], ["", "Nilai Kontrak (Rupiah)", "harga", "angka"], ["", "Keterangan", "ket"]] },
+  };
+  const KUAL_BMD = [["Intra Accountable", "INTRA ACCOUNTABLE"], ["Ekstra Accountable", "EKSTRA ACCOUNTABLE"], ["Aset Lainnya", "ASET LAINNYA"]];
+
+  App.kibAwalBmd = async function (wadah, o) {
+    const huruf = (String(o.koleksi || "").match(/kib_([a-f])$/i) || [])[1];
+    const def = KIB_BMD[(huruf || "").toUpperCase()];
+    if (!def) { wadah.innerHTML = '<p class="kecil">Format BMD untuk menu ini belum tersedia.</p>'; return; }
+    const H = huruf.toUpperCase();
+    const [semua, pejabat] = await Promise.all([App.db.semua(o.koleksi), App.db.semua("penandatangan").catch(() => [])]);
+    const kunciTgl = "kib_awal_tgl";
+    let tgl = coba.ambil(kunciTgl, "") || new Date().toISOString().slice(0, 10);
+    const kop = K.kop || {}, bmd = kop.bmd || {};
+    const e = App.esc;
+    const tglPanjang = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+    // urutan baris = urutan di file ("… sheet X baris N"); data lama tanpa keterangan baris: kode + register
+    const posisi = (r) => { const m = String(r._sumber || "").match(/·\s*(.*?)\s+baris\s+(?:hal\.\s*)?(\d+)/); return m ? [m[1], Number(m[2])] : ["~", 0]; };
+    const baris = semua.filter((r) => r._asli).map((r) => Object.assign({ _pos: posisi(r) }, r._asli))
+      .sort((a, b) => a._pos[0].localeCompare(b._pos[0]) || a._pos[1] - b._pos[1] || String(a.kode).localeCompare(String(b.kode)) || String(a.register).localeCompare(String(b.register)));
+    const nilai = (r, key, kelas) => {
+      if (key === "kodeNama") return e([r.kode, r.nama].filter(Boolean).join(" "));
+      const v = r[key];
+      if (v == null || v === "") return "";
+      if (kelas === "angka") return Number(v) ? App.rp(v) : e(v);
+      if (/^tgl/.test(key) && /^\d{4}-\d{2}-\d{2}$/.test(v)) return e(v.split("-").reverse().join("-"));
+      return e(v);
+    };
+    const pj = (peranList) => App.versiPada(pejabat, tgl).find((x) => x.aktif !== "Tidak aktif" && peranList.includes(x.peran)) || {};
+    const kepalaOpd = pj(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"]), pengurus = pj(["Pengurus Barang"]);
+    const kol = def.kolom;
+    // kepala kolom 2 tingkat: kolom tanpa kelompok → rowspan 2; kelompok berurutan → colspan
+    let thAtas = '<th rowspan="2">No</th>', thBawah = "";
+    for (let i = 0; i < kol.length; i++) {
+      const g = kol[i][0];
+      if (!g) { thAtas += `<th rowspan="2">${e(kol[i][1])}</th>`; continue; }
+      let n = 1; while (i + n < kol.length && kol[i + n][0] === g) n++;
+      thAtas += `<th colspan="${n}">${e(g)}</th>`;
+      for (let j = 0; j < n; j++) thBawah += `<th>${e(kol[i + j][1])}</th>`;
+      i += n - 1;
+    }
+    const nomorKol = '<tr class="ctk-nomor">' + Array.from({ length: kol.length + 1 }, (_, i) => `<th>${i + 1}</th>`).join("") + "</tr>";
+    const ttdKol = (atas, jab, x) => `<div class="ttd-kol"><div>${atas}</div><div>${e(jab)}</div><div class="ttd-ruang"></div><div class="ttd-nama">${e(x.nama || "(..................................)")}</div><div>${e(x.nip ? "NIP. " + x.nip : "NIP. ..................................")}</div></div>`;
+    const ttd = `<div class="ttd ctk-ttd">${ttdKol("Mengetahui:", kepalaOpd.jabatan || "Kepala SKPD", kepalaOpd)}<div class="ttd-kol"><div></div><div></div><div class="ttd-ruang"></div><div></div><div></div></div>${ttdKol(e((kop.kabupaten || kop.kota || "") + ", " + tglPanjang(tgl)), "Pengurus Barang Pengguna", pengurus)}</div>`;
+    const info = (kual) => {
+      const r = (a, b, c, d) => `<tr><td>${e(a)}</td><td>: ${e(b || "")}</td>${c ? `<td>${e(c)}</td><td>: ${e(d || "")}</td>` : ""}</tr>`;
+      return `<table class="ctk-info kib-info"><tbody>
+        ${r("Kode Lokasi", bmd.kodeLokasi || kop.kodeOpd || "")}
+        ${r("Pemerintah Prov", bmd.pemprov || kop.provinsi || "")}
+        ${r("Bidang Lokasi", bmd.bidangLokasi || "")}
+        ${r("Unit/SKPD", bmd.unit || kop.opd || "", kual ? "Kualifikasi" : "", kual)}
+        ${r("UPB", bmd.upb || kop.opd || "", "Tahun Cut Off", String(K.tahun))}</tbody></table>`;
+    };
+    const lembar = (kual, list, nm) => {
+      const total = list.reduce((s, r) => s + (Number(r.harga) || 0), 0);
+      // kolom Harga tidak selalu kolom terakhir (KIB B: Nama UPB sesudahnya) → sel Jumlah ditempatkan di bawah kolom Harga
+      const iHarga = kol.findIndex((k) => k[2] === "harga");
+      const jumlahRow = list.length ? `<tr class="ctk-tebal ctk-jumlah"><td colspan="${iHarga + 1}">Jumlah .............................</td><td class="angka">${App.rp(total)}</td>${kol.length - 1 - iHarga > 0 ? `<td colspan="${kol.length - 1 - iHarga}"></td>` : ""}</tr>` : "";
+      const tubuh = list.length ? list.map((r, i) => `<tr><td class="tengah">${i + 1}</td>${kol.map((k) => `<td class="${k[3] || ""}">${nilai(r, k[2], k[3])}</td>`).join("")}</tr>`).join("") + jumlahRow
+        : `<tr><td colspan="${kol.length + 1}" class="tengah"><b>NIHIL</b></td></tr>`;
+      return `<section class="lembar-cetak kib-bmd" data-nama="${e(nm)}" data-label="${e("KIB " + H + " " + def.sub + (kual ? " · " + kual : "") + " · TA " + K.tahun)}">
+        <div class="ctk-judul">KARTU INVENTARIS BARANG (KIB) ${H}<br>${e(def.sub)}</div>
+        ${info(kual)}
+        <table class="ctk-tabel kib-bmd-tabel"><thead><tr>${thAtas}</tr>${thBawah ? `<tr>${thBawah}</tr>` : ""}${nomorKol}</thead><tbody>${tubuh}</tbody></table>
+        ${ttd}
+      </section>`;
+    };
+    let lembarHtml;
+    if (def.kualifikasi) lembarHtml = KUAL_BMD.map(([k, K2], i) => lembar(K2, baris.filter((r) => (r.kualifikasi || "Intra Accountable") === k), "KIB" + ("ABCDEF".indexOf(H) + 1) + " " + (i + 1))).join("");
+    else lembarHtml = lembar("", baris, "KIB" + ("ABCDEF".indexOf(H) + 1));
+    const nama = "KIB " + H + " Awal (format BMD) TA " + K.tahun;
+    wadah.innerHTML = `<div class="kartu tak-cetak"><div class="baris-alat">
+        <label class="kecil">Tanggal tanda tangan <input type="date" class="tgl-kib-awal" value="${e(tgl)}"></label>
+        <span class="dorong"></span>
+        <span class="kecil">${App.rp(baris.length)} barang · Rp ${App.rp(baris.reduce((s, r) => s + (Number(r.harga) || 0), 0))}</span>
+        <button type="button" class="tombol" data-kib-cetak>🖨 Cetak (F4)</button>
+        <button type="button" class="tombol" data-kib-pdf>⤓ PDF</button>
+        <button type="button" class="tombol" data-kib-excel>⤓ Excel</button></div>
+        <p class="kecil" style="margin:6px 0 0">Isi persis seperti file KIB dari aplikasi BMD saat terakhir diunggah (menu Impor), dalam format yang sama: per kualifikasi, kepala kolom bertingkat, Jumlah, dan tanda tangan.
+          Nama penandatangan dari menu <a href="#/spj-penandatangan">Penandatangan</a>. Kode Lokasi dsb. diatur di config.js (kop.bmd).</p></div>
+      ${!baris.length && semua.length ? '<div class="pita">Tab ini terisi setelah file KIB dari aplikasi BMD <b>diunggah ulang sekali</b> di menu <a href="#/impor">Impor</a> (data lama belum menyimpan salinan file aslinya).</div>' : ""}
+      <style>.kib-bmd-tabel td { vertical-align: top; } .kib-bmd .ctk-info td:nth-child(3) { padding-left: 120px; } .kib-bmd .ttd { margin-top: 18px; }
+        .kib-bmd .ttd .ttd-kol { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; align-items: start; }</style>
+      ${lembarHtml}`;
+    wadah.querySelector(".tgl-kib-awal").onchange = (ev) => { coba.taruh(kunciTgl, ev.target.value); App.kibAwalBmd(wadah, o); };
+    wadah.querySelector("[data-kib-cetak]").onclick = () => window.print();
+    wadah.querySelector("[data-kib-pdf]").onclick = () => App.unduh("pdf", wadah, nama);
+    wadah.querySelector("[data-kib-excel]").onclick = () => App.unduh("excel", wadah, nama);
   };
 
   /* ------------------------------------------------------------------

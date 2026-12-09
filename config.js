@@ -28,6 +28,14 @@ window.KONFIG = {
     opdBaris: ["BADAN PERENCANAAN PEMBANGUNAN DAERAH", "DAN PENELITIAN PENGEMBANGAN", "(BAPPEDA - LITBANG)"],
     alamat: "Jln. Affan Bachsin Telp. Fax. (0739) 21475  M A N N A",
     logo: "inti/logo-bs.png",
+    // KEPALA KIB (tab "KIB Awal"), ditulis persis seperti di file KIB dari aplikasi BMD
+    bmd: {
+      kodeLokasi: "11.18.00.15.01.01.01",
+      pemprov: "06 Bengkulu",
+      bidangLokasi: "Bidang Perencanaan Bidang Perencanaan",
+      unit: "01 Badan Perencanaan Pembangunan Daerah dan Penelitian Pengembangan",
+      upb: "01 Badan Perencanaan Pembangunan Daerah dan Penelitian Pengembangan",
+    },
   },
 
   /* SUSUNAN MENU
