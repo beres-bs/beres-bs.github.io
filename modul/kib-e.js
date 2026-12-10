@@ -18,7 +18,7 @@
     { key: "asal", label: "Asal usul", tipe: "pilih", pilihan: P.asalUsul || [], sembunyiDiTabel: true },
     { key: "kondisi", label: "Kondisi", tipe: "pilih", pilihan: P.kondisi || [], bawaan: "Baik" },
     { key: "harga", label: "Harga (Rp)", tipe: "rupiah" },
-    { key: "ket", label: "Keterangan", tipe: "catatan", sembunyiDiTabel: true },
+    { key: "ket", label: "Keterangan", tipe: "catatan" },
   ];
   App.daftarModul({
     id: "kib-e", judul: "KIB E · Aset Tetap Lainnya", ikon: "📚", koleksi: ["kib_e"], kolom: KOLOM,

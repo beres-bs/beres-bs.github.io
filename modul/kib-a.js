@@ -14,7 +14,7 @@
     { key: "penggunaan", label: "Penggunaan", tipe: "teks", sembunyiDiTabel: true },
     { key: "asal", label: "Asal usul", tipe: "pilih", pilihan: P.asalUsul || [], sembunyiDiTabel: true },
     { key: "harga", label: "Harga (Rp)", tipe: "rupiah" },
-    { key: "ket", label: "Keterangan", tipe: "catatan", sembunyiDiTabel: true },
+    { key: "ket", label: "Keterangan", tipe: "catatan" },
   ];
   App.daftarModul({
     id: "kib-a", judul: "KIB A · Tanah", ikon: "🌍", koleksi: ["kib_a"], kolom: KOLOM,

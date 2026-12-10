@@ -15,7 +15,7 @@
     { key: "kodeTanah", label: "Nomor kode tanah", tipe: "teks", sembunyiDiTabel: true },
     { key: "asal", label: "Asal usul pembiayaan", tipe: "pilih", pilihan: P.asalUsul || [], sembunyiDiTabel: true },
     { key: "harga", label: "Nilai kontrak (Rp)", tipe: "rupiah" },
-    { key: "ket", label: "Keterangan", tipe: "catatan", sembunyiDiTabel: true },
+    { key: "ket", label: "Keterangan", tipe: "catatan" },
   ];
   App.daftarModul({
     id: "kib-f", judul: "KIB F · Konstruksi Dlm Pengerjaan", ikon: "🏗️", koleksi: ["kib_f"], kolom: KOLOM,

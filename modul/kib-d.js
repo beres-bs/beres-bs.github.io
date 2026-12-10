@@ -5,6 +5,7 @@
     { key: "nama", label: "Nama / jenis barang", tipe: "teks", wajib: true, petunjuk: "Contoh: Jaringan internet, instalasi listrik, jalan lingkungan" },
     { key: "kode", label: "Kode barang", tipe: "teks" },
     { key: "register", label: "Register", tipe: "teks" },
+    { key: "penggunaan", label: "Penggunaan", tipe: "teks", sembunyiDiTabel: true },
     { key: "konstruksi", label: "Konstruksi", tipe: "teks", sembunyiDiTabel: true },
     { key: "panjang", label: "Panjang (m)", tipe: "angka", sembunyiDiTabel: true },
     { key: "lebar", label: "Lebar (m)", tipe: "angka", sembunyiDiTabel: true },
@@ -18,7 +19,7 @@
     { key: "asal", label: "Asal usul", tipe: "pilih", pilihan: P.asalUsul || [], sembunyiDiTabel: true },
     { key: "kondisi", label: "Kondisi", tipe: "pilih", pilihan: P.kondisi || [], bawaan: "Baik" },
     { key: "harga", label: "Harga (Rp)", tipe: "rupiah" },
-    { key: "ket", label: "Keterangan", tipe: "catatan", sembunyiDiTabel: true },
+    { key: "ket", label: "Keterangan", tipe: "catatan" },
   ];
   App.daftarModul({
     id: "kib-d", judul: "KIB D · Jalan, Irigasi & Jaringan", ikon: "🛣️", koleksi: ["kib_d"], kolom: KOLOM,

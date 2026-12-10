@@ -1985,9 +1985,15 @@
         const totalSemua = semua.reduce((s, b) => s + (b.harga || 0), 0);
         const tujuan = Object.values(perKoleksi).filter((p) => p.barang.length);
         const tanpaIzin = tujuan.filter((p) => !bisa(p.def.modul)).map((p) => judulMenu(p.def.modul));
+        const tanpaKetB = /\.xlsx?$/i.test(hasilBaca.namaFile || "") && hasilBaca.lembar.some((l) => l.huruf === "B" && l.barang.length) &&
+          !hasilBaca.lembar.some((l) => l.huruf === "B" && l.barang.some((b) => b.ket));
 
         wadah.innerHTML = `
           <div class="kartu"><h2>2. Pemeriksaan — ${App.esc(hasilBaca.namaFile)}</h2>
+            <div class="pita" style="background:var(--utama-lembut);border-color:var(--utama);margin-bottom:12px">👉 <b>Langkah singkat:</b>
+              cek angka <b>Jumlah barang</b> dan <b>Total harga</b> di bawah sudah sama dengan file BMD (kolom Pencocokan “✅ cocok”),
+              lalu gulir ke bagian <b>3. Impor</b> dan klik tombol <b>⤒ Impor</b>. Pilihan-pilihan lain <b>biarkan seperti bawaan</b>; penjelasan panjang di bawah hanya untuk dicek bila perlu.
+              ${tanpaKetB ? `<br>ℹ️ File <b>Excel</b> KIB B dari BMD memang <b>tidak memuat kolom Keterangan</b>. Sesudah impor Excel ini, unggah juga <b>PDF KIB B</b> (tanggal yang sama) supaya Keterangan ikut masuk.` : ""}</div>
             <div class="ringkas">
               <div class="kartu"><div class="kecil">Jumlah barang</div><div class="angka-besar">${App.rp(semua.length)}</div></div>
               <div class="kartu"><div class="kecil">Total harga</div><div class="angka-besar">Rp ${App.rp(totalSemua)}</div></div>
@@ -2184,7 +2190,13 @@
                 ["pemakai", "ket"].forEach((k) => { if (lama[k] && !d[k]) d[k] = lama[k]; });
                 const diubahSetelahImpor = lama._impor && lama._waktu && lama._waktu > lama._impor;
                 if (pertahankan && diubahSetelahImpor) {
-                  ["ruangan", "kondisi", "ket"].forEach((k) => { if (k === "ruangan" && modeRuang === "kib") return; if (lama[k] != null) d[k] = lama[k]; });
+                  ["ruangan", "kondisi", "ket"].forEach((k) => {
+                    if (k === "ruangan" && modeRuang === "kib") return;
+                    if (lama[k] == null || lama[k] === "") return;   // isian kosong di aplikasi tidak menutupi isi file BMD
+                    // keterangan: pakai isi aplikasi hanya bila memang diketik/diubah di aplikasi (beda dengan isi BMD terakhir)
+                    if (k === "ket" && lama._asli && String(lama._asli.ket || "") === String(lama.ket)) return;
+                    d[k] = lama[k];
+                  });
                   dipertahankan++;
                 }
                 // ❓ isian yang berbeda antara aplikasi dan BMD: ikuti pilihan pengguna di bagian ❓

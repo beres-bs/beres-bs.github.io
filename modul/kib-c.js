@@ -5,6 +5,7 @@
     { key: "nama", label: "Nama / jenis bangunan", tipe: "teks", wajib: true },
     { key: "kode", label: "Kode barang", tipe: "teks" },
     { key: "register", label: "Register", tipe: "teks" },
+    { key: "penggunaan", label: "Penggunaan", tipe: "teks", sembunyiDiTabel: true },
     { key: "kondisi", label: "Kondisi", tipe: "pilih", pilihan: P.kondisi || [], bawaan: "Baik" },
     { key: "bertingkat", label: "Bertingkat", tipe: "pilih", pilihan: ["Tidak bertingkat", "Bertingkat"], sembunyiDiTabel: true },
     { key: "beton", label: "Beton", tipe: "pilih", pilihan: ["Beton", "Tidak beton"], sembunyiDiTabel: true },
@@ -18,7 +19,7 @@
     { key: "tahun", label: "Tahun", tipe: "teks" },
     { key: "asal", label: "Asal usul", tipe: "pilih", pilihan: P.asalUsul || [], sembunyiDiTabel: true },
     { key: "harga", label: "Harga (Rp)", tipe: "rupiah" },
-    { key: "ket", label: "Keterangan", tipe: "catatan", sembunyiDiTabel: true },
+    { key: "ket", label: "Keterangan", tipe: "catatan" },
   ];
   App.daftarModul({
     id: "kib-c", judul: "KIB C · Gedung & Bangunan", ikon: "🏢", koleksi: ["kib_c"], kolom: KOLOM,
