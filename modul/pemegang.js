@@ -215,6 +215,22 @@ App.daftarModul({
     const cocok = (teks) => { const kata = st.cari.toLowerCase().split(/\s+/).filter(Boolean); return !kata.length || kata.every((w) => teks.toLowerCase().includes(w)); };
     const kendaraanR = (r) => r.jenis === "Kendaraan";
     const cocokJenis = (r, j) => !j || j === "Semua" || (j === "Kendaraan") === kendaraanR(r);
+    // ---------- satu pegawai memegang lebih dari satu laptop/PC atau kendaraan → peringatan ----------
+    // kelompok: "K" kendaraan, "L" laptop & PC, "A" peralatan lain (tidak diperingatkan)
+    const kelompokPegang = (r) => (kendaraanR(r) ? "K" : App.adalahKomputerPegang(Object.assign({}, r.barang || {}, petaBarang()[r.barangId] || {})) ? "L" : "A");
+    const orangSama = (a, b) => (a.pegawaiId && b.pegawaiId ? a.pegawaiId === b.pegawaiId : !!kunciNama(a.nama) && kunciNama(a.nama) === kunciNama(b.nama));
+    // pemegang aktif lain milik orang yang sama untuk kelompok barang yang sama (kecuali catatan `kecuali`)
+    const pegangLain = (orang, kelompok, kecuali) => kelompok === "A" ? [] :
+      rekam.filter((r) => r.status === "Aktif" && r.id !== kecuali && kelompokPegang(r) === kelompok && orangSama(r, orang));
+    const teksBarangR = (r) => { const b = brg(r); return [b.nama, b.merk, b.register && "Reg. " + b.register, b.tahun].filter(Boolean).join(" · "); };
+    // tanya dulu sebelum menyimpan; true = lanjut
+    const yakinRangkap = (orang, kelompok, kecuali) => {
+      const lain = pegangLain(orang, kelompok, kecuali);
+      if (!lain.length) return true;
+      return confirm("⚠ PERHATIAN: " + (orang.nama || "Pegawai ini") + " masih tercatat memegang " + lain.length + " " + (kelompok === "K" ? "kendaraan" : "laptop/PC") + " lain:\n\n" +
+        lain.map((r) => "• " + teksBarangR(r)).join("\n") +
+        "\n\nBila barang itu DIGANTI dengan yang baru, batalkan dulu, lalu pada baris barang lama klik ↩️ Kembalikan (nomor BAST Pengembalian boleh dikosongkan) — atau pakai 🔁 Ganti barang pada baris lama.\n\nTetap simpan sehingga pegawai ini memegang " + (lain.length + 1) + " barang?");
+    };
     // ---------- bidang pemegang (mengikuti Daftar Pegawai) ----------
     const TANPA_BID = "(Bidang pemegang belum diisi)", BELUM_PG = "(Belum ada pemegang)";
     const bidangPg = (b) => { const p = aktifUntuk(b.id); return !p ? BELUM_PG : p.bidang ? App.namaBidang(p.bidang) : TANPA_BID; };
@@ -331,7 +347,8 @@ App.daftarModul({
       const kolPemegang = (b) => {
         const p = aktifUntuk(b.id);
         if (!p) return `<td>${b.pemakai ? `<span class="kecil">Pemakai di KIB: ${esc(b.pemakai)}</span>` : '<span class="kecil">— belum ditetapkan —</span>'}</td><td></td><td></td>`;
-        return `<td><b>${esc(p.nama)}</b>${p._pgCocok ? "" : '<span class="tanda-pg"></span>'}${p.nip ? "<br>NIP " + esc(p.nip) : ""}${p.jabatan ? `<br><span class="kecil">${esc(p.jabatan)}</span>` : ""}</td>
+        const nLain = pegangLain(p, kelompokPegang(p), p.id).length;
+        return `<td><b>${esc(p.nama)}</b>${p._pgCocok ? "" : '<span class="tanda-pg"></span>'}${nLain ? `<br><span class="kecil tak-cetak" style="color:var(--bahaya)" title="Pegawai ini memegang lebih dari satu ${kend ? "kendaraan" : "laptop/PC"}">⚠ memegang ${nLain + 1} ${kend ? "kendaraan" : "laptop/PC"}</span>` : ""}${p.nip ? "<br>NIP " + esc(p.nip) : ""}${p.jabatan ? `<br><span class="kecil">${esc(p.jabatan)}</span>` : ""}</td>
           <td>${p.bidang ? esc(App.namaBidang(p.bidang)) : '<span class="kecil tak-cetak" style="color:var(--bahaya)">belum diisi</span>'}</td>
           <td>${esc(p.noBast || "-")}${p.noBast && !bastTerbit(p) ? '<span class="lencana-draf tak-cetak">draf</span>' : ""}<br><span class="kecil">${p.tglBast ? esc(tglPanjang(p.tglBast)) : ""}</span>${p.noSkSumber ? `<br><span class="kecil">SK ${esc(p.noSkSumber)}</span>` : ""}</td>`;
       };
@@ -413,6 +430,17 @@ App.daftarModul({
           </div></div>` : ""}
         ${(() => { const n = semuaJenis.map((b) => aktifUntuk(b.id)).filter((p) => p && !p._pgCocok).length;
           return n ? `<div class="pita tak-cetak">👤 Nama, NIP, dan jabatan pemegang mengikuti <a href="#/spj-pegawai">Daftar Pegawai</a>. <b>${n}</b> pemegang (bertanda ⚠) belum ada di Daftar Pegawai, jadi masih memakai tulisan di SK. Tambahkan pegawainya, atau perbaiki namanya agar sama.</div>` : ""; })()}
+        ${(() => {
+          // pegawai yang memegang lebih dari satu laptop/PC (atau kendaraan) — sering terjadi bila barang lama lupa dikembalikan saat diganti
+          const kel = kend ? "K" : "L", per = {};
+          rekam.filter((r) => r.status === "Aktif" && kelompokPegang(r) === kel).forEach((r) => {
+            const k = r.pegawaiId || "n:" + kunciNama(r.nama);
+            if (k !== "n:") (per[k] = per[k] || []).push(r);
+          });
+          const ganda = Object.values(per).filter((x) => x.length > 1);
+          return ganda.length ? `<div class="pita tak-cetak">⚠ <b>${ganda.length} pegawai memegang lebih dari satu ${kend ? "kendaraan" : "laptop/PC"}</b> — periksa apakah barang lamanya sudah diganti.
+            Bila ya, klik <b>↩️ Kembalikan</b> pada baris barang lama (nomor BAST Pengembalian boleh dikosongkan; tidak perlu dicetak).<br>
+            <span class="kecil">${ganda.map((x) => `<b>${esc(x[0].nama)}</b>: ${x.map((r) => esc(teksBarangR(r))).join(" | ")}`).join("<br>")}</span></div>` : ""; })()}
         ${pitaSumber()}
         ${!barang.length ? `<div class="pita">Belum ada data KIB B. Impor KIB dari aplikasi BMD di menu <a href="#/impor">Impor</a> atau isi di menu <a href="#/kib-b">KIB B</a>.</div>` : ""}
         <section class="lembar-cetak" data-nama="${kend ? "Kendaraan Dinas" : "Laptop"}" data-label="${esc(judul + " · TA " + K.tahun)}">
@@ -934,6 +962,7 @@ App.daftarModul({
       const pg = pegawai.find((p) => p.id === h.pegawai && (!h.namaManual || kunciNama(h.namaManual) === kunciNama(p.nama)));
       const nama = h.namaManual || (pg ? pg.nama : "");
       if (!nama) return App.toast("Pilih pegawai atau isi nama pemegang.", 5000);
+      if (!yakinRangkap({ pegawaiId: pg ? pg.id : "", nama }, kend ? "K" : App.adalahKomputerPegang(b) ? "L" : "A")) return;
       const kini = new Date().toISOString();
       const d = {
         id: idBaru("serah"),
@@ -1024,6 +1053,8 @@ App.daftarModul({
           if (pg) Object.assign(d, { pangkat: pg.pangkat || d.pangkat || "", golongan: pg.golongan || d.golongan || "", bidang: pg.bidang || d.bidang || "" });
           delete d._pgCocok;
           if (!d.nama) return App.toast("Nama pemegang tidak boleh kosong.", 5000);
+          // pemegang diganti ke orang lain → periksa apakah orang itu sudah memegang barang sejenis
+          if (!orangSama(d, r) && !yakinRangkap(d, kelompokPegang(r), r.id)) return;
           await App.db.simpan(KOL, d);
           // 3) Daftar Pegawai: NIP / jabatan yang dibenarkan ikut disimpan di sana
           if (pg && bisaPg && (d.nip !== String(pg.nip || "") || d.jabatan !== String(pg.jabatan || ""))) {
@@ -1120,6 +1151,7 @@ App.daftarModul({
       // pemegang diganti orang lain (nama/NIP berubah) → cari ulang di Daftar Pegawai
       if (kunciNama(h.nama) !== kunciNama(r.nama) || kunciNip(h.nip) !== kunciNip(r.nip)) d.pegawaiId = "";
       if (h.barangId === "" || h.barangId == null) d.barangId = r.barangId;
+      if (r.status === "Aktif" && kunciNama(h.nama) !== kunciNama(r.nama) && !yakinRangkap(d, kelompokPegang(r), r.id)) return;
       const gantiBarang = !!h.barangId && h.barangId !== r.barangId;
       const kibLama = gantiBarang ? petaBarang()[r.barangId] : null;
       if (gantiBarang) {
