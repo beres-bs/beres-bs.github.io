@@ -39,6 +39,8 @@ App.daftarModul({
       semuaAlat: false,
       statusPegang: bacaLokal("status", "semua"),      // semua | sudah | belum
       bidang: bacaLokal("bidang", ""),                  // saring bidang pemegang ("" = semua)
+      kategori: bacaLokal("kategori", ""),              // saring kategori barang (dari kode barang; "" = semua)
+      namaBrg: bacaLokal("namabrg", ""),                // saring jenis / nama barang ("" = semua)
       perBidang: !!bacaLokal("perbidang", false),       // tabel & cetak dikelompokkan per bidang
       urut: bacaLokal("urut", "bidang"),                 // urutan tabel, BAST & lampiran SK (lihat URUT)
       jenisDok: "perorangan",                           // perorangan | kolektif | kembali
@@ -311,6 +313,11 @@ App.daftarModul({
     };
     const pilihUrut = () => `<label class="kecil" title="Urutan tabel, cetak, BAST, dan lampiran SK">Urutkan <select class="urut-pegang">${URUT.map(([v, l]) => `<option value="${v}"${st.urut === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
 
+    // kategori barang (dari kode, mis. "Komputer Unit") dan jenis / nama barang — untuk saringan
+    const KAT_KOSONG = "(Kategori tidak diketahui)";
+    const katBrg = (b) => App.kategoriBarang(b.kode) || KAT_KOSONG;
+    const namaBrg = (b) => String(b.nama || "").replace(/\s+/g, " ").trim() || "(Tanpa nama)";
+
     function daftarTab(tab) {
       const kend = tab === "kendaraan";
       const dariKib = barang.filter((b) => {
@@ -327,6 +334,8 @@ App.daftarModul({
         const p = aktifUntuk(b.id);
         if (bdSaya && !bdSaya.includes(bidangPg(b))) return false;
         if (st.bidang && bidangPg(b) !== st.bidang) return false;
+        if (st.kategori && katBrg(b) !== st.kategori) return false;
+        if (st.namaBrg && namaBrg(b) !== st.namaBrg) return false;
         if (st.statusPegang === "sudah" && !p) return false;
         if (st.statusPegang === "belum" && p) return false;
         return cocok([b.nama, b.merk, b.kode, b.register, b.noPolisi, b.noPabrik, b.noRangka, b.noMesin, b.tahun, p && p.nama, p && p.nip, p && p.jabatan, p && p.bidang].join(" "));
@@ -336,7 +345,26 @@ App.daftarModul({
     function gambarDaftar(tab) {
       const kend = tab === "kendaraan";
       const isi = daftarTab(tab);
-      const semuaJenis = (() => { const s = st.statusPegang, c = st.cari, bd = st.bidang; st.statusPegang = "semua"; st.cari = ""; st.bidang = ""; const x = daftarTab(tab); st.statusPegang = s; st.cari = c; st.bidang = bd; return x; })();
+      // daftar tanpa saringan tertentu (untuk hitungan & pilihan saringan); kecuali = saringan yang tetap dipakai
+      const tanpaSaring = (tetap) => {
+        const s0 = { statusPegang: st.statusPegang, cari: st.cari, bidang: st.bidang, kategori: st.kategori, namaBrg: st.namaBrg };
+        Object.assign(st, { statusPegang: "semua", cari: "", bidang: "", kategori: "", namaBrg: "" }, tetap || {});
+        const x = daftarTab(tab);
+        Object.assign(st, s0);
+        return x;
+      };
+      const semuaJenis = tanpaSaring();
+      // pilihan Kategori & Nama barang saling mempersempit (mengikuti saringan lain yang sedang aktif)
+      const hitung = (list, fn) => { const h = {}; list.forEach((b) => { const k = fn(b); h[k] = (h[k] || 0) + 1; }); return h; };
+      const dasarPil = { statusPegang: st.statusPegang, cari: st.cari, bidang: st.bidang };
+      const hitKat = hitung(tanpaSaring(Object.assign({}, dasarPil, { namaBrg: st.namaBrg })), katBrg);
+      const hitNama = hitung(tanpaSaring(Object.assign({}, dasarPil, { kategori: st.kategori })), namaBrg);
+      if (st.kategori && !hitKat[st.kategori]) hitKat[st.kategori] = 0;
+      if (st.namaBrg && !hitNama[st.namaBrg]) hitNama[st.namaBrg] = 0;
+      const pilSaring = (kelas, judul, semuaTeks, nilai, h) => `<select class="${kelas}" title="${judul}">
+            <option value="">${semuaTeks}</option>
+            ${Object.keys(h).sort((a, b) => a.localeCompare(b, "id")).map((k) => `<option value="${esc(k)}"${nilai === k ? " selected" : ""}>${esc(k)} (${App.rp(h[k])})</option>`).join("")}
+          </select>`;
       // rekap jumlah per bidang pemegang (klik = saring bidang itu)
       const hitBid = {};
       semuaJenis.forEach((b) => { const k = bidangPg(b); hitBid[k] = (hitBid[k] || 0) + 1; });
@@ -394,7 +422,9 @@ App.daftarModul({
       const objek = kend ? "KENDARAAN DINAS" : st.semuaAlat ? "PERALATAN" : "LAPTOP / NOTEBOOK DAN PERSONAL COMPUTER (PC)";
       const bdJudul = st.bidang ? st.bidang : App.bidangSaya() ? App.bidangSaya().join(", ") : "";
       const judul = (st.statusPegang === "belum" ? `DAFTAR ${objek} YANG BELUM ADA PEMEGANG` : st.statusPegang === "sudah" ? `DAFTAR ${objek} DAN PEMEGANGNYA (SUDAH DITETAPKAN)` : `DAFTAR ${objek} DAN PEMEGANGNYA`) +
-        (bdJudul ? " — " + bdJudul.replace(/^\(|\)$/g, "").toUpperCase() : st.perBidang ? " PER BIDANG" : "");
+        (bdJudul ? " — " + bdJudul.replace(/^\(|\)$/g, "").toUpperCase() : st.perBidang ? " PER BIDANG" : "") +
+        // saringan kategori / nama barang ikut tertulis di judul cetakan
+        [st.kategori, st.namaBrg].filter(Boolean).map((x) => " — " + x.replace(/^\(|\)$/g, "").toUpperCase()).join("");
       const pj = kepala(), pb = pengurus();
       const kartu = (nilai, label, n) => `<button type="button" class="kartu kartu-saring${st.statusPegang === nilai ? " aktif" : ""}" data-status-pegang="${nilai}"><div class="kecil">${label}</div><div class="angka-besar">${App.rp(n)}</div></button>`;
       return `
@@ -407,6 +437,9 @@ App.daftarModul({
             <option value="">Semua bidang</option>
             ${daftarBid.map((b) => `<option value="${esc(b)}"${st.bidang === b ? " selected" : ""}>${esc(b)} (${App.rp(hitBid[b])})</option>`).join("")}
           </select>
+          ${pilSaring("kategori-pegang", "Saring menurut kategori barang (dari kode barang)", "Semua kategori barang", st.kategori, hitKat)}
+          ${pilSaring("nama-pegang", "Saring menurut jenis / nama barang", "Semua nama barang", st.namaBrg, hitNama)}
+          ${st.kategori || st.namaBrg ? '<button type="button" class="tombol kecil-btn" data-hapus-saring-brg title="Hapus saringan kategori & nama barang">✕ Kategori/nama</button>' : ""}
           ${pilihUrut()}
           <label class="centang-ringan" title="Tabel, cetak, PDF, dan Excel dikelompokkan per bidang"><input type="checkbox" class="per-bidang"${st.perBidang ? " checked" : ""}> Kelompokkan per bidang</label>
           ${kend ? "" : `<label class="centang-ringan"><input type="checkbox" class="semua-alat"${st.semuaAlat ? " checked" : ""}> Tampilkan semua Peralatan &amp; Mesin</label>`}
@@ -1536,10 +1569,10 @@ App.daftarModul({
        ulang lewat "⤒ Impor lampiran SK (Excel)". Barang dicocokkan PASTI lewat KODE BARANG + REGISTER (jangan diubah). */
     async function unduhFormat(tab) {
       const kend = tab === "kendaraan";
-      const s0 = st.statusPegang, c0 = st.cari, a0 = st.semuaAlat, b0 = st.bidang, p0 = st.perBidang;
-      st.statusPegang = "semua"; st.cari = ""; st.semuaAlat = false; st.bidang = ""; st.perBidang = false;
+      const s0 = st.statusPegang, c0 = st.cari, a0 = st.semuaAlat, b0 = st.bidang, p0 = st.perBidang, k0 = st.kategori, n0 = st.namaBrg;
+      st.statusPegang = "semua"; st.cari = ""; st.semuaAlat = false; st.bidang = ""; st.perBidang = false; st.kategori = ""; st.namaBrg = "";
       const isi = daftarTab(tab);
-      st.statusPegang = s0; st.cari = c0; st.semuaAlat = a0; st.bidang = b0; st.perBidang = p0;
+      st.statusPegang = s0; st.cari = c0; st.semuaAlat = a0; st.bidang = b0; st.perBidang = p0; st.kategori = k0; st.namaBrg = n0;
       const cak = kend ? "Kendaraan" : "Laptop";
       const skAkhir = daftarSk.find((x) => x.cakupan === cak) || daftarSk.find((x) => x.cakupan === "Semua") || {};
       const tglId = (iso) => (iso ? iso.slice(8, 10) + "-" + iso.slice(5, 7) + "-" + iso.slice(0, 4) : "");
@@ -1906,6 +1939,7 @@ App.daftarModul({
       else if (ds.hapusRekam) hapusRekam(ds.hapusRekam);
       else if (ds.statusPegang) { st.statusPegang = ds.statusPegang; simpanLokal("status", st.statusPegang); gambar(); }
       else if (ds.bidangPegang != null) { st.bidang = ds.bidangPegang; simpanLokal("bidang", st.bidang); gambar(); }
+      else if (t.closest("[data-hapus-saring-brg]")) { st.kategori = ""; st.namaBrg = ""; simpanLokal("kategori", ""); simpanLokal("namabrg", ""); gambar(); }
       else if (t.hasAttribute("data-impor-sk")) w.querySelector(".file-sk").click();
       else if (t.hasAttribute("data-format-sk")) unduhFormat(st.tab === "kendaraan" ? "kendaraan" : "laptop").catch((x) => App.toast("Gagal membuat Excel: " + x.message, 6000));
       else if (t.hasAttribute("data-cetak")) window.print();
@@ -1987,6 +2021,8 @@ App.daftarModul({
       if (t.classList.contains("semua-alat")) { st.semuaAlat = t.checked; gambar(); }
       else if (t.classList.contains("status-pegang")) { st.statusPegang = t.value; simpanLokal("status", t.value); gambar(); }
       else if (t.classList.contains("bidang-pegang")) { st.bidang = t.value; simpanLokal("bidang", t.value); gambar(); }
+      else if (t.classList.contains("kategori-pegang")) { st.kategori = t.value; simpanLokal("kategori", t.value); gambar(); }
+      else if (t.classList.contains("nama-pegang")) { st.namaBrg = t.value; simpanLokal("namabrg", t.value); gambar(); }
       else if (t.classList.contains("per-bidang")) { st.perBidang = t.checked; simpanLokal("perbidang", t.checked); gambar(); }
       else if (t.classList.contains("urut-pegang")) { st.urut = t.value; simpanLokal("urut", t.value); if (st.skForm) pratinjauSk(); gambar(); }
       else if (t.classList.contains("file-sk")) { const f = [...t.files]; t.value = ""; if (f.length) imporSk(f); }
