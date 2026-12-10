@@ -1637,7 +1637,8 @@
       ["", "Jenis Barang / Nama Barang", "nama"], ["Nomor", "Kode Barang", "kodeNama"], ["Nomor", "Register", "register", "tengah"],
       ["", "Merk / Type", "merk"], ["", "Ukuran / CC", "ukuran"], ["", "Bahan", "bahan"], ["", "Tahun Pembelian", "tahun", "tengah"],
       ["Nomor", "Pabrik", "noPabrik"], ["Nomor", "Rangka", "noRangka"], ["Nomor", "Mesin", "noMesin"], ["Nomor", "Polisi", "noPolisi"], ["Nomor", "BPKB", "noBpkb"],
-      ["", "Asal Usul", "asal"], ["", "Ruang", "ruangBmd", "tengah"], ["", "Kondisi", "kondisi"], ["", "Harga (Rupiah)", "harga", "angka"], ["", "Nama UPB", "upb"]] },
+      // seperti PDF KIB B dari BMD (Excel BMD tidak memuat Keterangan; isinya masuk dari PDF KIB B yang diunggah)
+      ["", "Asal Usul Cara Perolehan", "asal"], ["", "Ruang", "ruangBmd", "tengah"], ["", "Kondisi", "kondisi"], ["", "Harga (Rupiah)", "harga", "angka"], ["", "Keterangan", "ket"]] },
     C: { sub: "GEDUNG DAN BANGUNAN", kapital: true, kolom: [
       ["", "Jenis Barang / Nama Barang", "nama"], ["", "Penggunaan", "penggunaan"], ["Nomor", "Kode Barang", "kodeNama"], ["Nomor", "Register", "register", "tengah"],
       ["", "Kondisi Bangunan", "kondisi"], ["Konstruksi Bangunan", "Tingkat Tidak", "bertingkat", "tengah"], ["Konstruksi Bangunan", "Beton Tidak", "beton", "tengah"],
