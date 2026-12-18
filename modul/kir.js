@@ -1,7 +1,8 @@
 /* Modul: Kartu Inventaris Ruangan (KIR)
    Mengumpulkan barang KIB B (Peralatan & Mesin) dan KIB E (Aset Tetap Lainnya)
    per ruangan — termasuk Gudang — lengkap dengan kondisi (satu kolom teks, seperti KIB) dan keterangan.
-   Kendaraan dinas (Alat Angkutan / bernomor polisi) TIDAK masuk KIR: lihat Pemegang Barang → Kendaraan Dinas.
+   Kendaraan dinas (Alat Angkutan / bernomor polisi) bawaannya TIDAK masuk KIR (lihat Pemegang Barang → Kendaraan Dinas);
+   centang "Sertakan kendaraan" untuk memasukkannya (mis. menyamakan dengan KIR lama yang memuat kendaraan).
    Laptop & PC ikut KIR (bawaan); centang "Sertakan laptop & PC" bisa dimatikan untuk cetak KIR tanpa laptop/PC.
    Lokasi, kondisi, dan keterangan bisa diubah langsung dari sini; beberapa barang sekaligus
    bisa dicentang lalu dipindahkan ke ruangan lain. */
@@ -31,6 +32,10 @@ App.daftarModul({
     const URUT_KONDISI = ["Baik", "Kurang Baik", "Rusak Berat"];
 
     let ruangan = [], barang = [], pejabat = [], nKendaraan = 0, kendaraan = [], nBaris = {};
+    // pilihan "Sertakan kendaraan" (bawaan: tidak — kendaraan dinas dikelola di Pemegang Barang → Kendaraan Dinas).
+    // Bila dicentang, kendaraan KIB B ikut tampil di KIR sesuai ruangan yang dipilih (bisa dipindah / diubah seperti barang lain).
+    let sertakanKendaraan = false;
+    try { sertakanKendaraan = localStorage.getItem("beres_kir_kendaraan") === "1"; } catch (e) {}
     async function muat() {
       ruangan = (await App.db.semua("ruangan")).sort(App.urutRuangan || (() => 0));
       barang = [];
@@ -40,7 +45,11 @@ App.daftarModul({
         try { rows = await App.db.semua(s.koleksi); } catch (e) { console.warn(e); }
         nBaris[s.koleksi] = rows.length;
         rows.forEach((r) => {
-          if (s.koleksi === "kib_b" && App.adalahKendaraan(r)) { nKendaraan++; kendaraan.push(r); return; }   // kendaraan dinas bukan isi ruangan
+          if (s.koleksi === "kib_b" && App.adalahKendaraan(r)) {   // kendaraan dinas bawaannya bukan isi ruangan
+            nKendaraan++; kendaraan.push(r);
+            if (sertakanKendaraan) barang.push(Object.assign({}, r, { _s: s, _kend: true }));   // dicentang "Sertakan kendaraan"
+            return;
+          }
           barang.push(Object.assign({}, r, { _s: s }));
         });
       }
@@ -158,10 +167,11 @@ App.daftarModul({
       const lihatK = App.bolehLihat("pemegang") ? '<a href="#/pemegang">Pemegang Barang → Kendaraan Dinas</a>' : "menu Pemegang Barang → Kendaraan Dinas";
       const baris = (a, b, c, kelas) => `<tr${kelas ? ` class="${kelas}"` : ""}><td>${a}</td><td class="angka">${b}</td><td class="kecil">${c}</td></tr>`;
       return `<details class="kartu tak-cetak asal-jumlah"><summary><b>🧮 Asal jumlah barang di KIR: ${App.rp(totKir)}</b>
-          <span class="kecil">— KIB B ${App.rp(nB)} − kendaraan ${App.rp(nKendaraan)}${nE ? " + KIB E " + App.rp(jmlE) : ""}${sembunyi ? " − laptop/PC " + App.rp(sembunyi) : ""} (klik untuk rincian)</span></summary>
+          <span class="kecil">— KIB B ${App.rp(nB)}${sertakanKendaraan ? " (termasuk kendaraan " + App.rp(nKendaraan) + ")" : " − kendaraan " + App.rp(nKendaraan)}${nE ? " + KIB E " + App.rp(jmlE) : ""}${sembunyi ? " − laptop/PC " + App.rp(sembunyi) : ""} (klik untuk rincian)</span></summary>
         <table style="width:auto;margin-top:8px"><tbody>
           ${baris("Barang di KIB B (Peralatan &amp; Mesin)", App.rp(nB), "semua baris KIB B")}
-          ${baris("− Kendaraan dinas", App.rp(nKendaraan), (rincianK || "tidak ada") + ". Kode 1.3.2.02 Alat Angkutan atau bernomor polisi — bukan barang ruangan, dikelola di " + lihatK + ".")}
+          ${sertakanKendaraan ? baris("Kendaraan dinas ikut KIR", App.rp(nKendaraan), (rincianK || "tidak ada") + ". Centang 🚗 Sertakan kendaraan aktif — kendaraan tampil di ruangan tempat ia dicatat (atau di ⚠ Belum ditempatkan).")
+            : baris("− Kendaraan dinas", App.rp(nKendaraan), (rincianK || "tidak ada") + ". Kode 1.3.2.02 Alat Angkutan atau bernomor polisi — bukan barang ruangan, dikelola di " + lihatK + ". Centang 🚗 Sertakan kendaraan untuk memasukkannya ke KIR.")}
           ${baris("+ Barang di KIB E (Aset Tetap Lainnya)", App.rp(jmlE), nE ? App.rp(nE) + " baris" + (jmlE !== nE ? " (KIB E dihitung menurut kolom jumlah)" : "") + " — buku, barang bercorak seni, dll." : "belum ada data KIB E")}
           ${sembunyi ? baris("− Laptop &amp; PC disembunyikan", App.rp(sembunyi), "centang 💻 Sertakan laptop &amp; PC tidak aktif") : ""}
           ${baris("= Jumlah barang di KIR", App.rp(totKir), "semua ruangan + belum ditempatkan", "total")}
@@ -528,7 +538,7 @@ App.daftarModul({
     }
 
     function hitungBanding() {
-      const kand = barang.concat(kendaraan.map((r) => Object.assign({}, r, { _s: SUMBER[0], _kendaraan: true }))).map((b) => {
+      const kand = barang.concat((sertakanKendaraan ? [] : kendaraan).map((r) => Object.assign({}, r, { _s: SUMBER[0], _kendaraan: true }))).map((b) => {
         const x = barisKIR(b);
         return { b, x, kodeN: normKode(x.kode), nama: padat(x.nama), merk: padat(x.merk + " " + x.seri), merkKata: kata(x.merk + " " + x.seri, 3), seri: padat(x.seri), orang: padat([b.pemakai, b.ket, b.ketKir].join(" ")) };
       });
@@ -671,6 +681,7 @@ App.daftarModul({
         <select class="pilih-ruang"></select>
         <label class="hanya-satu-kir kecil">Tanggal TTD <input type="date" class="tgl-ttd" value="${tanggal}"></label>
         <label class="kecil" title="Bila tidak dicentang, laptop/notebook dan PC tidak ikut tampil, dicetak, maupun diunduh"><input type="checkbox" class="sertakan-laptop"${sertakanLaptop ? " checked" : ""}> 💻 Sertakan laptop &amp; PC</label>
+        <label class="kecil" title="Bila dicentang, kendaraan dinas (mobil / motor) ikut tampil, dicetak, dan diunduh di KIR sesuai ruangannya"><input type="checkbox" class="sertakan-kendaraan"${sertakanKendaraan ? " checked" : ""}> 🚗 Sertakan kendaraan</label>
         <button class="tombol hanya-kir" data-cetak>🖨 Cetak KIR</button>
         <button class="tombol hanya-kir" data-pdf>⤓ PDF</button>
         <button class="tombol hanya-kir" data-excel>⤓ Excel</button>
@@ -687,6 +698,12 @@ App.daftarModul({
     el.querySelector(".sertakan-laptop").onchange = (e) => {
       sertakanLaptop = e.target.checked;
       try { localStorage.setItem("beres_kir_laptop", sertakanLaptop ? "1" : "0"); } catch (x) {}
+      gambar();
+    };
+    el.querySelector(".sertakan-kendaraan").onchange = async (e) => {
+      sertakanKendaraan = e.target.checked;
+      try { localStorage.setItem("beres_kir_kendaraan", sertakanKendaraan ? "1" : "0"); } catch (x) {}
+      await muat();
       gambar();
     };
     el.querySelector(".tgl-ttd").onchange =(e) => { tanggal = e.target.value || tanggal; gambar(); };
