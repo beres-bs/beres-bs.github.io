@@ -36,6 +36,11 @@ App.daftarModul({
     // Bila dicentang, kendaraan KIB B ikut tampil di KIR sesuai ruangan yang dipilih (bisa dipindah / diubah seperti barang lain).
     let sertakanKendaraan = false;
     try { sertakanKendaraan = localStorage.getItem("beres_kir_kendaraan") === "1"; } catch (e) {}
+    let ikut = {};   // id barang → { ruang, nama, bidang }: ruangan menurut bidang pemegang aktif
+    const ikutBidang = (b) => (!b.ruanganManual && ikut[b.id]) || null;
+    const ruangEfektif = (b) => { const i = ikutBidang(b); return i ? i.ruang : b.ruangan || ""; };
+    // field bantu tampilan (_s, _kend) tidak ikut disimpan
+    const tanpaBantu = (d) => { delete d._s; delete d._kend; return d; };
     async function muat() {
       ruangan = (await App.db.semua("ruangan")).sort(App.urutRuangan || (() => 0));
       barang = [];
@@ -53,12 +58,30 @@ App.daftarModul({
           barang.push(Object.assign({}, r, { _s: s }));
         });
       }
+      // laptop / kendaraan yang punya pemegang aktif → tampil di ruangan bidang pemegangnya (kolom Bidang di Daftar Ruangan),
+      // kecuali ruangannya sudah diatur manual di KIR (ruanganManual). Hanya tampilan; data KIB tidak diubah.
+      ikut = {};
+      try {
+        const [pg, sm] = await Promise.all([App.db.semua("pegawai").catch(() => []), App.db.semua("pemegang").catch(() => [])]);
+        const kini = App.isoLokal ? App.isoLokal() : new Date().toISOString().slice(0, 10);
+        const pegawaiAktif = pg.filter((p) => p.nama && (!App.berlakuPada || App.berlakuPada(p, kini)));
+        const kunci = (s) => String(s || "").toLowerCase().replace(/[^a-z]/g, "");
+        sm.filter((r) => r.tipe === "serah" && r.status === "Aktif" && r.barangId).forEach((r) => {
+          const p = pegawaiAktif.find((x) => r.pegawaiId && x.id === r.pegawaiId) || pegawaiAktif.find((x) => kunci(x.nama) && kunci(x.nama) === kunci(r.nama));
+          const bidang = (p && p.bidang) || r.bidang || "";
+          if (!bidang) return;
+          const nb = App.namaBidang(bidang);
+          const cocok = ruangan.filter((x) => x.bidang && App.namaBidang(x.bidang) === nb);
+          const rg = cocok.find((x) => x.jenis !== "Gudang") || cocok[0];
+          if (rg) ikut[r.barangId] = { ruang: rg.id, nama: r.nama || "", bidang: nb };
+        });
+      } catch (e) { console.warn(e); }
       // akun dibatasi bidang (mis. PPTK): hanya ruangan bidangnya (kolom Bidang di Daftar Ruangan) & barang di ruangan itu
       const bdSaya = App.bidangSaya();
       if (bdSaya) {
         ruangan = ruangan.filter((r) => r.bidang && bdSaya.includes(App.namaBidang(r.bidang)));
         const boleh = new Set(ruangan.map((r) => r.id));
-        barang = barang.filter((b) => boleh.has(b.ruangan));
+        barang = barang.filter((b) => boleh.has(ruangEfektif(b)));
         kendaraan = []; nKendaraan = 0;
         nBaris = {};
         barang.forEach((b) => (nBaris[b._s.koleksi] = (nBaris[b._s.koleksi] || 0) + 1));
@@ -70,7 +93,7 @@ App.daftarModul({
     await muat();
 
     const petaRuang = () => Object.fromEntries(ruangan.map((r) => [r.id, r]));
-    const ruangDari = (b) => (b.ruangan && petaRuang()[b.ruangan] ? b.ruangan : BELUM);
+    const ruangDari = (b) => { const id = ruangEfektif(b); return id && petaRuang()[id] ? id : BELUM; };
     const jumlahDari = (b) => (b._s.koleksi === "kib_e" ? Number(b.jumlah) || 1 : 1);
     const labelRuang = (r) => (r.kode ? r.kode + " · " : "") + r.nama;
 
@@ -113,7 +136,7 @@ App.daftarModul({
         jumlah: jumlahDari(b),
         harga: Number(b.harga) || 0,
         kondisi: b.kondisi || "",
-        ket: [b.ket, b.pemakai ? "Pemakai: " + b.pemakai : ""].filter(Boolean).join("; "),
+        ket: [b.ket, b.pemakai ? "Pemakai: " + b.pemakai : "", ikutBidang(b) ? "👤 Ruangan mengikuti bidang pemegang (" + ikutBidang(b).bidang + ")" : ""].filter(Boolean).join("; "),
         ketKir: b.ketKir || "",
       };
     }
@@ -206,6 +229,8 @@ App.daftarModul({
       if (baris.length) html += `<tr class="total"><td></td><td colspan="3">JUMLAH</td><td class="angka">${App.rp(tot.n)}</td><td class="angka">${App.rp(tot.B)}</td><td class="angka">${App.rp(tot.KB)}</td><td class="angka">${App.rp(tot.RB)}</td><td class="angka">${App.rp(tot.nilai)}</td><td class="aksi"></td></tr>`;
       html += "</tbody></table></div>";
       if (kelompok[BELUM]) html = `<div class="pita">Ada ${App.rp(hitung(kelompok[BELUM]).n)} barang di KIB B/E yang <b>belum ditempatkan</b> di ruangan mana pun. Buka baris merah, centang barangnya, lalu pilih ruangan tujuan dan klik <b>Pindahkan</b>.</div>` + html;
+      const nIkut = daftar.filter((b) => ikutBidang(b)).length;
+      if (nIkut) html = `<div class="pita tak-cetak">👤 ${App.rp(nIkut)} laptop / kendaraan berpemegang otomatis ditempatkan di <b>ruangan bidang pemegangnya</b> (kolom Bidang di <a href="#/ruangan">Daftar Ruangan</a> dan bidang pegawai). Bila ruangannya lain, ubah lewat <b>Ubah</b> atau <b>Pindahkan</b> — setelah itu barang tetap di ruangan pilihan Anda.</div>` + html;
       html = asalJumlah(tot.n) + pitaLaptop(barang) + html;
       el.querySelector(".wadah").innerHTML = `<div class="kartu"><div class="baris-alat" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Ringkasan per ruangan</h2>
         <button class="tombol" data-buka="${SEMUA}" title="Semua barang dalam satu tabel: cari, saring, urutkan, centang & pindahkan">📋 Lihat semua barang</button></div>${html}</div>`;
@@ -361,20 +386,25 @@ App.daftarModul({
       const [kol, id] = kunci.split("|");
       const b = barang.find((x) => x._s.koleksi === kol && x.id === id);
       if (!b) return;
-      const opsiRuang = ruangan.map(labelRuang);
+      // barang berpemegang: pilihan "ikuti bidang pemegang" (bawaan bila ruangannya belum diatur manual)
+      const ik = ikut[b.id], IKUT = ik ? "👤 Ikuti bidang pemegang — " + (petaRuang()[ik.ruang] ? labelRuang(petaRuang()[ik.ruang]) : ik.bidang) : "";
+      const opsiRuang = (IKUT ? [IKUT] : []).concat(ruangan.map(labelRuang));
       const sekarang = petaRuang()[b.ruangan];
       const h = await App.formDialog("Ubah: " + (b.nama || "barang"), [
-        { id: "info", label: "Barang", tipe: "info", nilai: App.esc([b.nama, b.merk, b.kode, b.register && "Reg. " + b.register].filter(Boolean).join(" · ")) },
-        { id: "ruangan", label: "Ruangan / lokasi (pilih Gudang bila disimpan)", tipe: "pilih", pilihan: opsiRuang.length ? opsiRuang : ["(belum ada ruangan)"], nilai: sekarang ? labelRuang(sekarang) : opsiRuang[0] },
+        { id: "info", label: "Barang", tipe: "info", nilai: App.esc([b.nama, b.merk, b.kode, b.register && "Reg. " + b.register].filter(Boolean).join(" · ")) + (ik ? "<br>Pemegang: " + App.esc(ik.nama + " (" + ik.bidang + ")") : "") },
+        { id: "ruangan", label: "Ruangan / lokasi (pilih Gudang bila disimpan)", tipe: "pilih", pilihan: opsiRuang.length ? opsiRuang : ["(belum ada ruangan)"], nilai: ikutBidang(b) ? IKUT : sekarang ? labelRuang(sekarang) : opsiRuang[0] },
         { id: "kondisi", label: "Kondisi", tipe: "pilih", pilihan: P.kondisi || ["Baik", "Kurang Baik", "Rusak Berat"], nilai: b.kondisi || "Baik" },
         { id: "ketKir", label: "Ket di KIR (ikut dicetak)", nilai: b.ketKir || "", petunjuk: "Contoh: dipinjam Bidang PSI, menunggu perbaikan, mutasi dari R.02" },
         { id: "ket", label: "Keterangan dari KIB (hanya tampil di layar, tidak dicetak di KIR)", nilai: b.ket || "" },
       ]);
       if (!h) return;
       const tujuan = ruangan.find((r) => labelRuang(r) === h.ruangan);
-      const data = Object.assign({}, b, { ruangan: tujuan ? tujuan.id : b.ruangan || "", kondisi: h.kondisi, ket: h.ket, ketKir: h.ketKir });
-      if (data.ruangan !== (b.ruangan || "")) data.riwayatRuang = catatPindah(b, data.ruangan);
-      delete data._s;
+      const data = Object.assign({}, b, { kondisi: h.kondisi, ket: h.ket, ketKir: h.ketKir });
+      if (IKUT && h.ruangan === IKUT) delete data.ruanganManual;   // kembali mengikuti bidang pemegang
+      else if (tujuan) { data.ruangan = tujuan.id; if (ik) data.ruanganManual = true; }
+      const keEfektif = IKUT && h.ruangan === IKUT ? ik.ruang : data.ruangan || "";
+      if (keEfektif !== ruangEfektif(b)) data.riwayatRuang = catatPindah(b, keEfektif);
+      tanpaBantu(data);
       try {
         await App.db.simpan(kol, data);
         App.toast("Tersimpan.");
@@ -389,7 +419,7 @@ App.daftarModul({
     function catatPindah(b, keId) {
       const nama = (id) => { const r = petaRuang()[id]; return r ? labelRuang(r) : "Belum ditempatkan"; };
       const p = App.pengguna || {};
-      return (Array.isArray(b.riwayatRuang) ? b.riwayatRuang : []).concat([{ dari: nama(b.ruangan), ke: nama(keId), tgl: new Date().toISOString(), oleh: p.nama || "" }]).slice(-20);
+      return (Array.isArray(b.riwayatRuang) ? b.riwayatRuang : []).concat([{ dari: nama(ruangEfektif(b)), ke: nama(keId), tgl: new Date().toISOString(), oleh: p.nama || "" }]).slice(-20);
     }
 
     // ---------- Pindah sekaligus (centang) ----------
@@ -418,8 +448,7 @@ App.daftarModul({
         const [kol, id] = k.split("|");
         const b = barang.find((x) => x._s.koleksi === kol && x.id === id);
         if (!b || (b.ketKir || "") === h.ketKir) return;
-        const d = Object.assign({}, b, { ketKir: h.ketKir, _oleh: oleh, _waktu: kini });
-        delete d._s;
+        const d = tanpaBantu(Object.assign({}, b, { ketKir: h.ketKir, _oleh: oleh, _waktu: kini }));
         (perKol[kol] = perKol[kol] || []).push(d);
       });
       try {
@@ -445,10 +474,11 @@ App.daftarModul({
       kunci.forEach((k) => {
         const [kol, id] = k.split("|");
         const b = barang.find((x) => x._s.koleksi === kol && x.id === id);
-        if (!b || b.ruangan === keId) return;
+        if (!b || ruangDari(b) === keId) return;
         const d = Object.assign({}, b, { ruangan: keId, riwayatRuang: catatPindah(b, keId), _oleh: oleh, _waktu: kini });
+        if (ikut[b.id]) d.ruanganManual = true;   // dipindah manual: tidak lagi mengikuti bidang pemegang
         if (!d._dibuatOleh) { d._dibuatOleh = oleh; d._dibuatWaktu = kini; }
-        delete d._s;
+        tanpaBantu(d);
         (perKol[kol] = perKol[kol] || []).push(d);
       });
       try {
@@ -754,7 +784,7 @@ App.daftarModul({
         const [kol, id] = ft.dataset.foto.split("|");
         const b = barang.find((x) => x._s.koleksi === kol && x.id === id);
         if (b) {
-          const asli = Object.assign({}, b); delete asli._s;
+          const asli = tanpaBantu(Object.assign({}, b));
           App.foto.buka(kol, asli, { boleh: App.bolehTulis(b._s.modul), setelah: async () => { petaFoto = await App.foto.peta(); gambar(); } });
         }
       }
