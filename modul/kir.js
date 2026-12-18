@@ -27,7 +27,7 @@ App.daftarModul({
     // tampilan "Semua barang" (semua ruangan sekaligus)
     const KOLOM_SEMUA = [["No", 3], ["Ruangan", 12, "ruangan"], ["Nama Barang / Jenis Barang", 18, "nama"], ["Merk / Model", 10, "merk"], ["No. Seri Pabrik", 8, "seri"],
       ["Tahun", 4, "tahun"], ["No. Kode Barang", 10, "kode"], ["Register", 5, "register"], ["Jumlah", 4, "jumlah"], ["Harga Perolehan (Rp)", 8, "harga"], ["Kondisi", 6, "kondisi"], ["Keterangan (dari KIB)", 0, "ket", true], ["Ket", 12, "ketKir"]];
-    const BELUM = "_belum", SEMUA = "_semua";
+    const BELUM = "_belum", SEMUA = "_semua", BANDING = "_banding";
     const URUT_KONDISI = ["Baik", "Kurang Baik", "Rusak Berat"];
 
     let ruangan = [], barang = [], pejabat = [], nKendaraan = 0, kendaraan = [], nBaris = {};
@@ -79,7 +79,7 @@ App.daftarModul({
 
     let pilih = "";
     try { pilih = sessionStorage.getItem("kir_ruangan") || ""; } catch (e) {}
-    if (pilih && pilih !== BELUM && pilih !== SEMUA && !ruangan.some((r) => r.id === pilih)) pilih = "";
+    if (pilih && pilih !== BELUM && pilih !== SEMUA && !ruangan.some((r) => r.id === pilih)) pilih = "";   // BANDING juga kembali ke ringkasan (file KIR lama tidak disimpan)
     // urutan tabel (klik judul kolom): bawaan No. Kode Barang + Register naik
     let urut = { k: "kode", arah: 1 };
     try { urut = Object.assign(urut, JSON.parse(sessionStorage.getItem("kir_urut") || "{}")); } catch (e) {}
@@ -454,16 +454,213 @@ App.daftarModul({
       }
     }
 
+    // ---------- Bandingkan KIR lama (Excel salinan scan) dengan data aplikasi ----------
+    // File hanya dibaca di laptop/HP ini (tidak diunggah / tidak disimpan). KIR lama biasanya tanpa register,
+    // jadi dicocokkan per unit: kode barang (6 segmen lama 1.3.2.10.001.002.002 = 1.3.2.10.01.02.002) + tahun + merk/harga/pemegang.
+    let banding = null;            // { file, baris: [...] }
+    const petaRuangLama = {};      // nama ruangan di KIR lama → id ruangan aplikasi
+    let saringBanding = "";
+    const HASIL = { cocok: "✅ Cocok", ruang: "🔁 Ruangan beda", kondisi: "⚠ Kondisi beda", tidak: "❓ Tidak ada di KIB", tambah: "➕ Ada di aplikasi, tidak di KIR lama", kendaraan: "🚗 Kendaraan dinas (tidak masuk KIR)", mirip: "≈ Kecocokan lemah — cek manual" };
+    const KONDISI_DARI = { b: "Baik", baik: "Baik", kb: "Kurang Baik", "kurang baik": "Kurang Baik", rb: "Rusak Berat", "rusak berat": "Rusak Berat" };
+    const normKode = (k) => {
+      const s = String(k || "").replace(/\s/g, "").split(".").filter(Boolean);
+      if (s.length === 7) { s[4] = s[4].slice(-2).padStart(2, "0"); s[5] = s[5].slice(-2).padStart(2, "0"); s[6] = s[6].padStart(3, "0"); }
+      return s.join(".");
+    };
+    const padat = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const kata = (s, min) => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= (min || 2));
+    const BUKAN_NAMA = new Set("oleh pegang dipegang staf kabid kasubbid leptop laptop motor personal komputer pengadaan peralatan mesin tahun asus acer bappeda litbang pengurus barang core ram kom sos met msi sip spd mpd kepala bidang sekretaris lemari kursi meja printer".split(" "));
+    const namaOrang = (s) => kata(s, 3).filter((w) => !/\d/.test(w) && !BUKAN_NAMA.has(w));
+    // angka "13,680,000" / "13.680.000" / "14,200.00" → 13680000 / 14200
+    const angkaDari = (x) => {
+      if (typeof x === "number") return x;
+      let s = String(x || "").replace(/[^\d.,]/g, ""); if (!s) return 0;
+      const m = s.match(/[.,](\d{1,2})$/); let des = "";
+      if (m) { des = m[1]; s = s.slice(0, -m[0].length); }
+      return Number(s.replace(/[.,]/g, "") + (des ? "." + des : "")) || 0;
+    };
+
+    async function bacaKirLama(f) {
+      await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+      const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
+      const baris = [];
+      wb.SheetNames.forEach((sn) => {
+        const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: "", raw: true });
+        const hi = aoa.findIndex((r) => r.some((v) => /nama\s*barang|jenis\s*barang/i.test(String(v))) && r.some((v) => /kode/i.test(String(v))));
+        if (hi < 0) return;
+        let H = aoa[hi].map((v) => String(v).toLowerCase().replace(/\s+/g, " ").trim()), mulai = hi + 1;
+        // judul dua tingkat (mis. "Keadaan Barang" → B / KB / RB di baris bawahnya)
+        const bawah = (aoa[hi + 1] || []).map((v) => String(v).toLowerCase().trim());
+        if (bawah.some((v) => /^(b|kb|rb|baik|kurang baik|rusak berat)$/.test(v))) { H = H.map((h, i) => bawah[i] || h); mulai = hi + 2; }
+        const cari = (re, kecuali) => H.findIndex((h) => re.test(h) && !(kecuali && kecuali.test(h)));
+        const kol = {
+          ruang: cari(/^ruang/), no: cari(/^no\.?( urut)?$/), nama: cari(/nama barang|jenis barang/), merk: cari(/merk|type|model/), seri: cari(/seri/),
+          tahun: cari(/tahun/), kodeKib: cari(/kode.*(format kib|aplikasi)/), kode: cari(/kode barang|no\.? kode/, /format kib|aplikasi|ruang|lokasi/), register: cari(/register/),
+          jumlah: cari(/^jumlah/, /harga/), harga: cari(/harga/), b: cari(/^(baik|b)$/), kb: cari(/^(kurang baik|kb)$/), rb: cari(/^(rusak berat|rb)$/), kondisi: cari(/^kondisi/),
+          ket: cari(/^keterangan|^ket\b/, /pemegang/), pemegang: cari(/pemegang/), catatan: cari(/catatan/), asal: cari(/^asal/),
+        };
+        if (kol.nama < 0) return;
+        for (let i = mulai; i < aoa.length; i++) {
+          const r = aoa[i], v = (k) => (kol[k] >= 0 ? r[kol[k]] : "");
+          const nama = String(v("nama")).trim();
+          if (!nama || /^\d+$/.test(nama)) continue;   // baris kosong / baris nomor kolom (1, 2, 3 …)
+          const jumlah = Math.max(1, Math.round(angkaDari(v("jumlah"))) || 1);
+          let kondisi = [];
+          if (kol.b >= 0 || kol.kb >= 0 || kol.rb >= 0) [["b", "Baik"], ["kb", "Kurang Baik"], ["rb", "Rusak Berat"]].forEach(([k, t]) => { for (let n = Math.round(angkaDari(v(k))); n > 0; n--) kondisi.push(t); });
+          else if (v("kondisi") !== "") { const t = KONDISI_DARI[String(v("kondisi")).toLowerCase().trim()] || String(v("kondisi")).trim(); kondisi = Array(jumlah).fill(t); }
+          const harga = angkaDari(v("harga"));
+          baris.push({
+            ruangLama: String(v("ruang") || sn).trim(), no: String(v("no") || baris.length + 1), nama, merk: String(v("merk")).trim(), seri: String(v("seri")).trim(),
+            tahun: (String(v("tahun")).match(/\d{4}/) || [""])[0], kode: String(v("kode") || v("kodeKib")).trim(), kodeN: normKode(v("kodeKib") || v("kode")),
+            register: String(v("register")).trim(), jumlah, harga, satuan: harga / jumlah, kondisi,
+            ket: String(v("ket")).trim(), pemegang: String(v("pemegang")).trim(), catatan: String(v("catatan")).trim(), asal: String(v("asal")).trim(),
+          });
+        }
+      });
+      return baris;
+    }
+
+    // tebak ruangan aplikasi dari nama ruangan di KIR lama (mis. "P2EPD" → "R.05 · Bidang P2EPD")
+    function tebakRuang(nama) {
+      const n = padat(nama); if (!n) return "";
+      const r = ruangan.find((x) => padat(x.nama) === n || padat(x.kode) === n) || ruangan.find((x) => padat(x.nama).includes(n) || (padat(x.nama) && n.includes(padat(x.nama))));
+      return r ? r.id : "";
+    }
+
+    function hitungBanding() {
+      const kand = barang.concat(kendaraan.map((r) => Object.assign({}, r, { _s: SUMBER[0], _kendaraan: true }))).map((b) => {
+        const x = barisKIR(b);
+        return { b, x, kodeN: normKode(x.kode), nama: padat(x.nama), merk: padat(x.merk + " " + x.seri), merkKata: kata(x.merk + " " + x.seri, 3), seri: padat(x.seri), orang: padat([b.pemakai, b.ket, b.ketKir].join(" ")) };
+      });
+      const lama = banding.baris.map((r) => Object.assign(r, { _nama: padat(r.nama), _merk: padat(r.merk + " " + r.seri), _merkKata: kata(r.merk + " " + r.seri, 3), _seri: padat(r.seri), _orang: namaOrang(r.pemegang || r.ket), _tuju: petaRuangLama[r.ruangLama] || "" }));
+      const skor = (r, c) => {
+        const kodeSama = !!r.kodeN && c.kodeN === r.kodeN;
+        const seriSama = r._seri.length >= 5 && c.seri === r._seri;
+        const regSama = !!r.register && !!c.x.register && Number(r.register) === Number(c.x.register);
+        const tahunSama = !!r.tahun && String(c.x.tahun) === r.tahun;
+        const namaMirip = !!r._nama && !!c.nama && (c.nama.includes(r._nama) || r._nama.includes(c.nama));
+        if (!kodeSama && !seriSama && !(namaMirip && tahunSama)) return null;
+        // merk: bagian merk yang sama (dibandingkan tanpa spasi/tanda baca, karena tulisan di KIR lama sering digabung)
+        const m1 = r._merkKata.filter((w) => c.merk.includes(w)).length / (r._merkKata.length || 1), m2 = c.merkKata.filter((w) => r._merk.includes(w)).length / (c.merkKata.length || 1);
+        const merk = r._merkKata.length && c.merkKata.length ? Math.max(m1, m2) : 0;
+        const hargaSama = r.satuan > 0 && c.x.harga > 0 && Math.abs(r.satuan - c.x.harga) <= r.satuan * 0.01;
+        const orangKena = r._orang.filter((w) => c.orang.includes(w)).length;
+        const orangSama = orangKena >= 2 || (orangKena === 1 && r._orang.length === 1);
+        // kode sama saja belum cukup (mis. Printer Epson 2017 ≠ Printer Canon 2023): perlu tahun / merk / harga / pemegang / register / no. seri
+        if (!seriSama && !(kodeSama && regSama) && !tahunSama && merk < 0.5 && !hargaSama && !orangSama) return null;
+        let n = (kodeSama ? 50 : 0) + (regSama && kodeSama ? 60 : 0) + (seriSama ? 60 : 0) + (tahunSama ? 20 : r.tahun && c.x.tahun ? -15 : 0)
+          + Math.round(merk * 20) + (hargaSama ? 15 : 0) + (orangSama ? 25 : 0) + (namaMirip ? 5 : 0) + (r._tuju && ruangDari(c.b) === r._tuju ? 5 : 0);
+        const kuat = (kodeSama && regSama) || seriSama || (kodeSama && tahunSama && (merk >= 0.5 || hargaSama || orangSama));
+        const alasan = [regSama && kodeSama ? "kode+register" : kodeSama ? "kode" : "", seriSama ? "no. seri" : "", tahunSama ? "tahun" : "", merk >= 0.5 ? "merk" : "", hargaSama ? "harga" : "", orangSama ? "pemegang" : "", !kodeSama && namaMirip ? "nama" : ""].filter(Boolean);
+        return { n: Math.max(1, n), kuat, alasan };
+      };
+      // pecah per unit (jumlah 4 → 4 unit), lalu pasangkan dari skor tertinggi
+      const unit = [];
+      lama.forEach((r) => { for (let k = 0; k < r.jumlah; k++) unit.push({ r, ke: k + 1, kondisi: r.kondisi[k] || "" }); });
+      const pas = [];
+      unit.forEach((u, ui) => kand.forEach((c, ci) => { const s = skor(u.r, c); if (s) pas.push([s.n, ui, ci, s]); }));
+      pas.sort((a, b) => b[0] - a[0]);
+      const ambilU = new Set(), ambilC = new Set();
+      pas.forEach(([, ui, ci, s]) => { if (ambilU.has(ui) || ambilC.has(ci)) return; ambilU.add(ui); ambilC.add(ci); unit[ui].c = kand[ci]; unit[ui].s = s; });
+      // status tiap unit
+      unit.forEach((u) => {
+        const st = [];
+        if (!u.c) st.push("tidak");
+        else if (u.c.b._kendaraan) st.push("kendaraan");
+        else {
+          if (u.r._tuju && ruangDari(u.c.b) !== u.r._tuju) st.push("ruang");
+          if (u.kondisi && u.c.x.kondisi && u.kondisi !== u.c.x.kondisi) st.push("kondisi");
+          if (!st.length) st.push("cocok");
+        }
+        if (u.c && !u.s.kuat) st.push("mirip");
+        u.st = st;
+      });
+      // barang di ruangan tujuan yang tidak ada di KIR lama
+      const tuju = new Set(lama.map((r) => r._tuju).filter(Boolean));
+      const tambah = kand.filter((c, ci) => !ambilC.has(ci) && !c.b._kendaraan && tuju.has(ruangDari(c.b))).map((c) => ({ c, st: ["tambah"] }));
+      return unit.concat(tambah);
+    }
+
+    function gambarBanding() {
+      const w = el.querySelector(".wadah");
+      if (!banding) { w.innerHTML = '<div class="kartu">Belum ada file KIR lama. Klik <b>⤒ Bandingkan KIR lama (Excel)</b> di atas.</div>'; return; }
+      const namaLama = [...new Set(banding.baris.map((r) => r.ruangLama))];
+      const semua = hitungBanding();
+      const hit = {}; semua.forEach((u) => u.st.forEach((s) => (hit[s] = (hit[s] || 0) + 1)));
+      const isi = saringBanding ? semua.filter((u) => u.st.includes(saringBanding)) : semua;
+      const bisaUbah = SUMBER.some((s) => App.bolehTulis(s.modul));
+      const pakaiCentang = bisaUbah;
+      const rp = (n) => (n ? App.rp(Math.round(n)) : "");
+      let tb = isi.length ? "" : `<tr><td colspan="15" class="kosong">Tidak ada baris untuk saringan ini.</td></tr>`;
+      isi.forEach((u, i) => {
+        const r = u.r, c = u.c, b = c ? c.b : null;
+        const boleh = b && !b._kendaraan && App.bolehTulis(b._s.modul);
+        const kunci = b ? App.esc(b._s.koleksi + "|" + b.id) : "";
+        const nr = b ? (b._kendaraan ? "Kendaraan dinas" : namaRuangDari(b) || "Belum ditempatkan") : "";
+        const merah = u.st.some((s) => s === "tidak" || s === "ruang" || s === "kondisi");
+        tb += `<tr${merah ? ' class="minus"' : ""}>${pakaiCentang ? `<td class="aksi tengah">${boleh ? `<input type="checkbox" class="pilih-barang" value="${kunci}"${u.st.includes("ruang") ? ' data-ruang-beda="1"' : ""} aria-label="Pilih">` : ""}</td>` : ""}
+          <td>${i + 1}</td>
+          <td class="tengah">${r ? App.esc(r.no) + (r.jumlah > 1 ? ` <span class="kecil">(${u.ke}/${r.jumlah})</span>` : "") : ""}</td>
+          <td>${r ? `${App.esc(r.nama)}${r.merk ? "<br><span class=\"kecil\">" + App.esc(r.merk) + "</span>" : ""}` : ""}</td>
+          <td class="tengah">${r ? App.esc(r.tahun) : ""}</td>
+          <td class="nowrap">${r ? App.esc(r.kode) : ""}</td>
+          <td class="angka">${r ? rp(r.satuan) : ""}</td>
+          <td class="tengah">${r ? App.esc(u.kondisi) : ""}</td>
+          <td class="kecil">${r ? App.esc([r.ket, r.catatan && "Catatan: " + r.catatan].filter(Boolean).join(" · ")) : ""}</td>
+          <td>${b ? `${App.esc(c.x.nama)}${c.x.merk ? "<br><span class=\"kecil\">" + App.esc(c.x.merk) + "</span>" : ""}` : "—"}</td>
+          <td class="tengah">${b ? App.esc(c.x.register) : ""}</td>
+          <td>${App.esc(nr)}</td>
+          <td class="tengah">${b ? App.esc(c.x.kondisi) : ""}</td>
+          <td class="kecil">${b ? App.esc(b.pemakai || "") : ""}</td>
+          <td>${u.st.map((s) => HASIL[s]).join("<br>")}${u.s ? `<br><span class="kecil">cocok: ${App.esc(u.s.alasan.join(", "))}</span>` : ""}</td>
+          ${pakaiCentang ? `<td class="aksi">${boleh ? `<button class="tombol kecil-btn" data-ubah="${kunci}">Ubah</button>` : ""}</td>` : ""}</tr>`;
+      });
+      const opsiRuang = (pil) => `<option value="">— belum dipilih —</option>` + ruangan.map((x) => `<option value="${App.esc(x.id)}"${x.id === pil ? " selected" : ""}>${App.esc(labelRuang(x))}</option>`).join("");
+      const petaHtml = namaLama.map((n) => `<label class="kecil">“${App.esc(n)}” di KIR lama = <select class="peta-ruang-lama" data-nama="${App.esc(n)}">${opsiRuang(petaRuangLama[n])}</select></label>`).join(" ");
+      const chip = (k) => `<button type="button" class="tombol kecil-btn${saringBanding === k ? " utama" : ""}" data-saring-banding="${k}">${k ? HASIL[k] : "Semua"} (${App.rp(k ? hit[k] || 0 : semua.length)})</button>`;
+      const tujuanBelum = namaLama.some((n) => !petaRuangLama[n]);
+      const kolLebar = [3, 4, 14, 4, 9, 7, 6, 12, 13, 4, 10, 6, 8, 10];
+      w.innerHTML = `
+        <div class="kartu tak-cetak">
+          <div class="baris-alat" style="margin:0 0 6px"><b>📄 ${App.esc(banding.file)}</b> <span class="kecil">— ${App.rp(banding.baris.length)} baris, ${App.rp(banding.baris.reduce((s, r) => s + r.jumlah, 0))} unit. File hanya dibaca di perangkat ini, tidak diunggah.</span>
+            <button type="button" class="tombol kecil-btn" data-tutup-banding>✕ Tutup perbandingan</button></div>
+          <div class="baris-alat" style="margin:0 0 6px">${petaHtml}</div>
+          ${tujuanBelum ? '<div class="pita">👉 Pilih dulu <b>ruangan di aplikasi</b> yang sama dengan ruangan di KIR lama, supaya bisa diketahui barang mana yang <b>ruangannya beda</b> dan barang mana yang <b>ada di aplikasi tapi tidak di KIR lama</b>.</div>' : ""}
+          <div class="baris-alat" style="margin:0">${["", "cocok", "ruang", "kondisi", "tidak", "tambah", "kendaraan", "mirip"].filter((k) => !k || hit[k]).map(chip).join(" ")}</div>
+          <p class="kecil" style="margin:6px 0 0">KIR lama tidak punya nomor register, jadi dicocokkan dari <b>kode barang + tahun</b>, lalu merk, harga satuan, dan nama pemegang di keterangan.
+            Baris <b>≈ kecocokan lemah</b> sebaiknya dicek manual. Barang <b>🔁 ruangan beda</b>: klik <b>Centang semua yang ruangannya beda</b>, pilih ruangan tujuan, lalu <b>Pindahkan</b>. Kondisi bisa diperbaiki lewat tombol <b>Ubah</b>.</p>
+        </div>
+        ${bisaUbah && hit.ruang ? barPindahHtml("").replace("</b> <span", `</b> <button type="button" class="tombol kecil-btn" data-centang-beda>☑ Centang semua yang ruangannya beda (${App.rp(hit.ruang)})</button> <span`) : ""}
+        <div class="kartu dokumen-kir">
+          <div class="kir-judul">HASIL PERBANDINGAN KIR LAMA DENGAN DATA APLIKASI</div>
+          <table class="kir-kop"><tbody>
+            <tr><td>OPD</td><td>: ${App.esc(kop.opd || K.instansi || "")}</td><td></td><td></td></tr>
+            <tr><td>FILE KIR LAMA</td><td>: ${App.esc(banding.file)}</td><td></td><td></td></tr>
+            <tr><td>RUANGAN</td><td>: ${App.esc(namaLama.map((n) => n + " → " + (petaRuangLama[n] && petaRuang()[petaRuangLama[n]] ? labelRuang(petaRuang()[petaRuangLama[n]]) : "(belum dipilih)")).join("; "))}</td><td></td><td></td></tr>
+            <tr><td>TANGGAL PERIKSA</td><td>: ${App.esc(tglPanjang(tanggal))}</td><td></td><td></td></tr>
+            ${saringBanding ? `<tr><td>SARINGAN</td><td>: ${App.esc(HASIL[saringBanding].replace(/^\S+\s/, ""))}</td><td></td><td></td></tr>` : ""}
+            <tr><td>RINGKASAN</td><td>: ${App.esc(["cocok", "ruang", "kondisi", "tidak", "tambah", "kendaraan", "mirip"].filter((k) => hit[k]).map((k) => HASIL[k].replace(/^\S+\s/, "") + " " + hit[k]).join("; "))}</td><td></td><td></td></tr>
+          </tbody></table>
+          <div class="tabel-bungkus"><table class="kir-tabel" data-lebar="${kolLebar.join(",")}"><thead>
+            <tr>${pakaiCentang ? '<th class="aksi tengah" rowspan="2"><input type="checkbox" class="pilih-semua" title="Pilih semua" aria-label="Pilih semua"></th>' : ""}<th rowspan="2">No</th><th colspan="7">KIR LAMA</th><th colspan="5">DATA APLIKASI (KIB) SEKARANG</th><th rowspan="2">Hasil</th>${pakaiCentang ? '<th class="aksi" rowspan="2"></th>' : ""}</tr>
+            <tr><th>No</th><th>Nama / Merk</th><th>Tahun</th><th>Kode Barang</th><th>Harga Satuan (Rp)</th><th>Kondisi</th><th>Keterangan</th><th>Nama / Merk</th><th>Reg.</th><th>Ruangan</th><th>Kondisi</th><th>Pemakai</th></tr>
+          </thead><tbody>${tb}</tbody></table></div>
+        </div>`;
+    }
+
     // ---------- Kerangka halaman ----------
     function gambar() {
       const sel = el.querySelector(".pilih-ruang");
       sel.innerHTML = `<option value="">— Ringkasan semua ruangan —</option><option value="${SEMUA}"${pilih === SEMUA ? " selected" : ""}>📋 Semua barang (bisa diurutkan &amp; dicentang)</option>` +
         ruangan.map((r) => `<option value="${App.esc(r.id)}"${r.id === pilih ? " selected" : ""}>${App.esc(labelRuang(r))}${r.jenis === "Gudang" ? " (Gudang)" : ""}</option>`).join("") +
-        `<option value="${BELUM}"${pilih === BELUM ? " selected" : ""}>⚠ Belum ditempatkan</option>`;
+        `<option value="${BELUM}"${pilih === BELUM ? " selected" : ""}>⚠ Belum ditempatkan</option>` +
+        (banding ? `<option value="${BANDING}"${pilih === BANDING ? " selected" : ""}>⤒ Hasil bandingkan KIR lama</option>` : "");
+      if (pilih === BANDING && !banding) pilih = "";
       el.querySelectorAll(".hanya-kir").forEach((x) => (x.hidden = !pilih));
+      el.querySelectorAll(".hanya-satu-kir").forEach((x) => (x.hidden = !pilih || pilih === BANDING));
       // kop umum aplikasi tidak dipakai; KIR punya kop sendiri
       document.getElementById("kop-cetak").innerHTML = "";
-      if (pilih === SEMUA) gambarSemua(); else if (pilih) gambarKIR(); else gambarRingkasan();
+      if (pilih === BANDING) gambarBanding(); else if (pilih === SEMUA) gambarSemua(); else if (pilih) gambarKIR(); else gambarRingkasan();
     }
 
     el.innerHTML = `
@@ -472,12 +669,14 @@ App.daftarModul({
       <p class="ket">Barang KIB B dan KIB E per ruangan, termasuk <b>Gudang</b>. Pilih ruangan untuk melihat dan mencetak KIR-nya (ukuran F4 mendatar).</p>
       <div class="baris-alat">
         <select class="pilih-ruang"></select>
-        <label class="hanya-kir kecil">Tanggal TTD <input type="date" class="tgl-ttd" value="${tanggal}"></label>
+        <label class="hanya-satu-kir kecil">Tanggal TTD <input type="date" class="tgl-ttd" value="${tanggal}"></label>
         <label class="kecil" title="Bila tidak dicentang, laptop/notebook dan PC tidak ikut tampil, dicetak, maupun diunduh"><input type="checkbox" class="sertakan-laptop"${sertakanLaptop ? " checked" : ""}> 💻 Sertakan laptop &amp; PC</label>
         <button class="tombol hanya-kir" data-cetak>🖨 Cetak KIR</button>
         <button class="tombol hanya-kir" data-pdf>⤓ PDF</button>
         <button class="tombol hanya-kir" data-excel>⤓ Excel</button>
         <a class="tombol" href="#/ruangan" style="text-decoration:none">🚪 Daftar Ruangan</a>
+        <button class="tombol" data-banding-lama title="Pilih file Excel salinan KIR lama (hasil ketik dari scan/foto), lalu dicocokkan dengan data KIB di aplikasi">⤒ Bandingkan KIR lama (Excel)</button>
+        <input type="file" class="file-kir-lama" accept=".xlsx,.xls" hidden>
       </div>
       <div class="wadah"></div>`;
     el.querySelector(".pilih-ruang").onchange = (e) => {
@@ -493,7 +692,26 @@ App.daftarModul({
     el.querySelector(".tgl-ttd").onchange =(e) => { tanggal = e.target.value || tanggal; gambar(); };
     el.querySelector("[data-cetak]").onclick = () => window.print();
     // unduh langsung seperti cetakan
-    const namaKir = () => pilih === SEMUA ? "Daftar Barang Semua Ruangan" : "KIR " + ((pilih === BELUM ? { nama: "Belum ditempatkan" } : petaRuang()[pilih]) || {}).nama;
+    el.querySelector("[data-banding-lama]").onclick = () => el.querySelector(".file-kir-lama").click();
+    el.querySelector(".file-kir-lama").onchange = async (e) => {
+      const f = e.target.files[0]; e.target.value = "";
+      if (!f) return;
+      try {
+        App.toast("Membaca " + f.name + " …", 4000);
+        const baris = await bacaKirLama(f);
+        if (!baris.length) return App.toast("Tidak ditemukan tabel KIR di file ini. Pastikan ada baris judul kolom berisi “Nama Barang” dan “Kode Barang”.", 8000);
+        banding = { file: f.name, baris };
+        baris.forEach((r) => { if (!(r.ruangLama in petaRuangLama)) petaRuangLama[r.ruangLama] = tebakRuang(r.ruangLama); });
+        saringBanding = ""; pilih = BANDING;
+        gambar(); window.scrollTo(0, 0);
+        const t = el.querySelector(".tujuan-pindah"), satu = [...new Set(baris.map((r) => petaRuangLama[r.ruangLama]))];
+        if (t && satu.length === 1 && satu[0]) t.value = satu[0];
+      } catch (x) {
+        console.warn(x);
+        App.toast("Gagal membaca file: " + (x.message || x), 8000);
+      }
+    };
+    const namaKir = () => pilih === BANDING ? "Perbandingan KIR lama - " + String((banding || {}).file || "").replace(/\.\w+$/, "") : pilih === SEMUA ? "Daftar Barang Semua Ruangan" : "KIR " + ((pilih === BELUM ? { nama: "Belum ditempatkan" } : petaRuang()[pilih]) || {}).nama;
     el.querySelector("[data-pdf]").onclick = () => App.unduh("pdf", el.querySelector(".wadah"), namaKir());
     el.querySelector("[data-excel]").onclick = () => App.unduh("excel", el.querySelector(".wadah"), namaKir());
     el.querySelector(".wadah").onclick = (e) => {
@@ -503,6 +721,15 @@ App.daftarModul({
       if (ub) ubah(ub);
       if (e.target.hasAttribute("data-pindah")) pindahkan();
       if (e.target.hasAttribute("data-isi-ket")) isiKet();
+      const sb = e.target.closest("[data-saring-banding]");
+      if (sb) { saringBanding = sb.dataset.saringBanding; gambarJaga(); }
+      if (e.target.hasAttribute("data-tutup-banding")) { banding = null; saringBanding = ""; pilih = ""; gambar(); }
+      if (e.target.hasAttribute("data-centang-beda")) {
+        el.querySelectorAll(".wadah .pilih-barang").forEach((x) => (x.checked = x.dataset.ruangBeda === "1"));
+        const t = el.querySelector(".wadah .tujuan-pindah"), satu = [...new Set(banding.baris.map((r) => petaRuangLama[r.ruangLama]))];
+        if (t && !t.value && satu.length === 1 && satu[0]) t.value = satu[0];
+        hitungPilih();
+      }
       const th = e.target.closest("th[data-urut]");
       if (th) aturUrut(th.dataset.urut);
       const ft = e.target.closest("[data-foto]");
@@ -521,6 +748,7 @@ App.daftarModul({
       if (e.target.classList.contains("saring-kondisi")) { saring.kondisi = e.target.value; terapkanSaring(); }
       if (e.target.classList.contains("saring-ruang")) { saring.ruang = e.target.value; terapkanSaring(); }
       if (e.target.classList.contains("saring-sumber")) { saring.sumber = e.target.value; terapkanSaring(); }
+      if (e.target.classList.contains("peta-ruang-lama")) { petaRuangLama[e.target.dataset.nama] = e.target.value; gambarJaga(); }
     };
     el.querySelector(".wadah").oninput = (e) => {
       if (e.target.classList.contains("cari-semua")) { saring.cari = e.target.value.trim(); terapkanSaring(); }
