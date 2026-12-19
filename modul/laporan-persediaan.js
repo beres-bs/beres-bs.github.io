@@ -122,6 +122,13 @@ App.daftarModul({
     const jml = (rows, f) => rows.reduce((s, r) => s + r[f] * r.harga, 0);
     const jmlSisaK = (rows) => rows.reduce((s, r) => s + (r.kendali ? r.kendali.sisa * (r.kendali.h || r.harga) : 0), 0);
 
+    // FORMAT KOSONG: belum ada DPA / kontrak / input apa pun → tabel tetap dicetak, satu baris per rekening persediaan bernilai "-"
+    // kolKosong = jumlah kolom isian sesudah kolom uraian (colspan 3)
+    const barisKosong = (kolKosong, kecuali) => P.urutKelompok().filter((k) => !(kecuali && kecuali.has(k)))
+      .map((k, i) => `<tr><td class="tengah">${i + 1}</td><td colspan="3">${App.esc(rek[k] ? rek[k] + "  " : "")}${App.esc(k)}</td>${kolKosong}</tr>`).join("");
+    const strip = (j) => '<td class="angka">-</td>'.repeat(j);
+    const PITA_KOSONG = '<div class="pita tak-cetak">ℹ Belum ada data (DPA, kontrak, Barang Masuk / Keluar) untuk periode ini — yang tampil adalah <b>format kosong</b> dan tetap bisa dicetak / diunduh.</div>';
+
     const kepala = (judulUtama, p, info) => `
       <div class="ctk-judul">${App.esc(judulUtama)}<br>${App.esc(p.judul)}<br><span class="ctk-dasar">(Periode ${App.esc(p.rentang)})</span></div>
       <table class="ctk-info"><tbody>${info.map(([a, b]) => `<tr><td>${App.esc(a)}</td><td>: ${App.esc(b || "-")}</td></tr>`).join("")}</tbody></table>`;
@@ -164,7 +171,9 @@ App.daftarModul({
           <td></td><td class="angka">${n(jml(g.rows, "pakai"))}</td><td></td><td class="angka">${n(jml(g.rows, "sisa"))}</td><td></td>${kendali ? `<td></td><td></td><td></td><td class="angka">${n(jmlSisaK(g.rows))}</td><td></td>` : ""}</tr>`;
       });
       const nihilBln = subId ? [...new Set(NIHIL.filter((x) => x.kegiatan === subId && (x.tahun == null || x.tahun == T) && Number(x.bulan) >= p.dari && Number(x.bulan) <= p.sampai).map((x) => Number(x.bulan)))].sort((a, b) => a - b) : [];
-      if (!grup.length) tb = `<tr><td colspan="${nKol}" class="kosong">${nihilBln.length ? "<b>NIHIL</b> — tidak ada saldo, barang masuk maupun barang keluar pada periode ini." : "Tidak ada persediaan pada periode ini."}</td></tr>`;
+      const formatKosong = !grup.length && !nihilBln.length;
+      if (formatKosong) tb = barisKosong(strip(9) + "<td></td>" + (kendali ? strip(4) + "<td></td>" : ""), NIHIL_REK);
+      else if (!grup.length) tb = `<tr><td colspan="${nKol}" class="kosong"><b>NIHIL</b> — tidak ada saldo, barang masuk maupun barang keluar pada periode ini.</td></tr>`;
       tb += `<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="4" class="tengah">JUMLAH</td><td></td><td class="angka">${n(jml(semua, "awal"))}</td><td></td><td class="angka">${n(jml(semua, "beli"))}</td>
         <td></td><td class="angka">${n(jml(semua, "pakai"))}</td><td></td><td class="angka">${n(jml(semua, "sisa"))}</td><td></td>${kendali ? `<td></td><td></td><td></td><td class="angka">${n(jmlSisaK(semua))}</td><td></td>` : ""}</tr>`;
       const kN = kendali === "dpa" ? "DPA" : "Kontrak";
@@ -179,6 +188,7 @@ App.daftarModul({
           <tr class="ctk-nomor"><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7=5×6</th><th>8</th><th>9=5×8</th><th>10</th><th>11=5×10</th><th>12=6+8−10</th><th>13=5×12</th><th>14</th>
             ${kendali ? "<th>15</th><th>16</th><th>17=15−16</th><th>18=5×17</th><th>19</th>" : ""}</tr>
         </thead><tbody>${tb}</tbody></table>
+        ${formatKosong ? PITA_KOSONG : ""}
         ${subId && semua.length && !semua.some((r) => r.awal || r.beli || r.pakai || r.sisa) && !nihilBln.length ? `<div class="pita tak-cetak">⚠ Barang Masuk / Keluar sub-kegiatan ini belum diinput untuk periode ini — barang dari DPA / kontrak ditampilkan dengan nilai 0. Input di menu <a href="#/persediaan-sub">Persediaan per Sub-Kegiatan</a> (tab Barang Masuk / Barang Keluar), atau nyatakan Nihil.</div>` : ""}
         ${subId && !st.habisPakai && semua.some((r) => r.beli) && !D.keluar.some((k) => k.kegiatan === subId && Number(k.bulan) >= p.dari && Number(k.bulan) <= p.sampai)
           ? `<div class="pita tak-cetak">ℹ Barang Keluar (pemakaian) periode ini belum diisi, jadi saldo akhir masih sama dengan stok. Bila barang sudah dipakai, isi di <a href="#/persediaan-sub">Persediaan per Sub-Kegiatan</a> → tab 📤 Barang Keluar (tombol “⤓ Input dari Kontrak / DPA” mengisi sesuai stok).</div>` : ""}
@@ -216,11 +226,14 @@ App.daftarModul({
         const subsK = [...new Set(ls.filter((l) => l.awal || l.beli || l.pakai || l.sisa).map((l) => l.sub))];
         tA += `<tr><td class="tengah">${++no}</td><td>${App.esc(rek[k] || "")}</td><td>${App.esc(k)}</td>${kol(nilai(ls), tgt, sisaDari(null, k))}<td class="kecil">${App.esc(subsK.map((s) => P.labelSub(D, s)).join("; "))}</td></tr>`;
       });
+      const rekapKosong = !tA;
+      if (rekapKosong) kelompok.forEach((k) => (tA += `<tr><td class="tengah">${++no}</td><td>${App.esc(rek[k] || "")}</td><td>${App.esc(k)}</td>${kol(nilai([]), 0, 0)}<td></td></tr>`));
       tA += `<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="2" class="tengah">JUMLAH</td>${kol(all, nilaiTarget(null, null), sisaDari(null, null))}<td></td></tr>`;
       // per sub-kegiatan, dikelompokkan per bidang
       const perSub = {};
       lots.forEach((l) => (perSub[l.sub] = perSub[l.sub] || []).push(l));
-      const ids = subCakupan().map((k) => k.id).filter((id) => perSub[id] || nilaiTarget(id, null)).concat(perSub._tanpa ? ["_tanpa"] : []);
+      let ids = subCakupan().map((k) => k.id).filter((id) => perSub[id] || nilaiTarget(id, null)).concat(perSub._tanpa ? ["_tanpa"] : []);
+      if (!ids.length) ids = subCakupan().map((k) => k.id);   // format kosong: semua sub-kegiatan dengan nilai "-"
       const perBidang = {};
       ids.forEach((id) => { const b = id === "_tanpa" ? "Lainnya" : App.bidangSubKeg(D.petaKeg[id]); (perBidang[b] = perBidang[b] || []).push(id); });
       const ROM = ["I", "II", "III", "IV", "V", "VI", "VII"];
@@ -233,6 +246,7 @@ App.daftarModul({
       const kepKol = `<th>Saldo Awal (Rp)</th><th>Masuk (Rp)</th><th>Keluar (Rp)</th><th>Saldo Akhir (Rp)</th>${kendali ? `<th>Nilai ${kN} (Rp)</th><th>Sisa ${kN} belum dibeli (Rp)</th>` : ""}`;
       return `<section class="lembar-cetak" data-nama="Rekap">
         ${kepala("REKAPITULASI LAPORAN PERSEDIAAN BARANG PAKAI HABIS", p, infoOpd())}
+        ${rekapKosong ? PITA_KOSONG : ""}
         <p class="kecil"><b>A. Per Rekening / Kelompok Barang</b></p>
         <table class="ctk-tabel"><thead><tr><th>No</th><th>Kode Rekening</th><th>Kelompok Barang</th>${kepKol}<th>Sumber Sub Kegiatan</th></tr></thead><tbody>${tA}</tbody></table>
         <p class="kecil" style="margin-top:12px"><b>B. Per Bidang / Sub-Kegiatan</b></p>
@@ -253,7 +267,8 @@ App.daftarModul({
             <td class="angka">${n(r.sisa)}</td><td class="angka">${n(r.sisa * r.harga)}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
         });
       });
-      if (!no) tb += `<tr><td colspan="13" class="kosong">Saldo persediaan menurut buku per ${App.esc(p.tglAkhir)} nihil.</td></tr>`;
+      if (!grup.length) tb = barisKosong(strip(3) + "<td></td>".repeat(6));
+      else if (!no) tb += `<tr><td colspan="13" class="kosong">Saldo persediaan menurut buku per ${App.esc(p.tglAkhir)} nihil.</td></tr>`;
       tb += `<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="5" class="tengah">JUMLAH</td><td class="angka">${n(tot)}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
       return `<section class="lembar-cetak" data-nama="Stock Opname">
         <div class="ctk-judul">LAPORAN HASIL STOCK OPNAME BARANG PERSEDIAAN<br>PER ${App.esc(p.tglAkhir.toUpperCase())}</div>
@@ -274,7 +289,7 @@ App.daftarModul({
 
     function infoSub(id) {
       const k = D.petaKeg[id] || {};
-      return [["Nama Perangkat Daerah", kop.opd || K.instansi], ["Bidang", id === "_tanpa" ? "-" : App.bidangSubKeg(k)], ["Pengguna Barang", pj.pengguna.nama],
+      return [["Nama Perangkat Daerah", kop.opd || K.instansi], ["Bidang", id === "_kosong" ? (st.bidang ? P.labelBidang(st.bidang) : "-") : id === "_tanpa" ? "-" : App.bidangSubKeg(k)], ["Pengguna Barang", pj.pengguna.nama],
         ["Kuasa Pengguna Barang *)", kop.kuasaPenggunaBarang || "-"], ["Sub Kegiatan", labelSub(id)], ["PPTK / Penanggung Jawab", id === "_tanpa" ? "-" : pptkSub(id).nama]];
     }
     const infoOpd = () => [["Nama Perangkat Daerah", kop.opd || K.instansi], ["Pengguna Barang", pj.pengguna.nama], ["Kuasa Pengguna Barang *)", kop.kuasaPenggunaBarang || "-"]].concat(infoBidang());
@@ -292,12 +307,13 @@ App.daftarModul({
         const ada = new Set(lots.filter((l) => l.awal || l.beli || l.pakai || l.sisa).map((l) => l.sub));
         // sub-kegiatan dengan mutasi persediaan, ATAU yang sudah punya barang DPA / kontrak (walau Barang Masuk belum diinput)
         const ids = subCakupan().map((k) => k.id).filter((id) => ada.has(id) || D.barang.some((b) => P.targetBarang(D, b, id, "kontrak", BATAS) || P.targetBarang(D, b, id, "dpa", BATAS)));
-        return ids.concat(ada.has("_tanpa") ? ["_tanpa"] : []);
+        if (ada.has("_tanpa")) ids.push("_tanpa");
+        // belum ada data sama sekali → format kosong untuk semua sub-kegiatan; belum ada sub-kegiatan (DPA belum diunggah) → satu lembar kosong
+        return ids.length ? ids : subCakupan().length ? subCakupan().map((k) => k.id) : ["_kosong"];
       };
       if (st.cakupan === "sub") {
         const ids = subIds();
-        html = ids.map((id) => lembar(p, lots.filter((l) => l.sub === id), id, "LAPORAN PERSEDIAAN BARANG PAKAI HABIS PER SUB KEGIATAN", infoSub(id), id === "_tanpa" ? null : pptkSub(id))).join("")
-          || '<div class="pita">Belum ada persediaan / target pada periode ini.</div>';
+        html = ids.map((id) => lembar(p, lots.filter((l) => l.sub === id), id, "LAPORAN PERSEDIAAN BARANG PAKAI HABIS PER SUB KEGIATAN", infoSub(id), id === "_tanpa" ? null : pptkSub(id))).join("");
       } else if (st.cakupan === "kontrol") {
         const ids = subIds().filter((id) => id !== "_tanpa");
         html = ids.map((id) => App.htmlKontrolPersediaan(D, { sub: id, bulan: p.sampai, realisasi: REAL, penyedia: PNY, pejabat: pj, pptk: pptkSub(id), nihilRek: P.rekeningNihil(NR, id, T, p.sampai, p.sampai) }).html).join("")

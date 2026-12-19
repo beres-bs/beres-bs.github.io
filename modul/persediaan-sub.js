@@ -24,7 +24,7 @@ App.daftarModul({
       const [D, realisasi, penyedia, pj, ttd] = await Promise.all([P.muat(), App.db.semua("realisasi").catch(() => []), App.db.semua("penyedia").catch(() => []), P.pejabat(), App.db.semua("penandatangan").catch(() => [])]);
       const pptk = App.pptkDari(st.sub, { penandatangan: App.versiPada(ttd), kegiatan: D.kegiatan, kontrak: D.kontrak }) || {};
       const NR = await App.db.semua("nihilrek").catch(() => []);
-      const H = App.htmlKontrolPersediaan(D, { sub: st.sub, bulan: st.bulan, realisasi: realisasi.filter((r) => r.tahun == T), penyedia, pejabat: pj, pptk, nihilRek: P.rekeningNihil(NR, st.sub, T, Number(st.bulan), Number(st.bulan)) });
+      const H = App.htmlKontrolPersediaan(D, { sub: st.sub || "_kosong", bulan: st.bulan, realisasi: realisasi.filter((r) => r.tahun == T), penyedia, pejabat: pj, pptk, nihilRek: P.rekeningNihil(NR, st.sub, T, Number(st.bulan), Number(st.bulan)) });
       wadah.innerHTML = `<style>@page { size: 330mm 215mm; margin: 8mm 8mm; }</style>
         <div class="kartu tak-cetak"><div class="baris-alat"><button class="tombol utama" type="button" data-cetak-k>🖨 Cetak (F4)</button><button class="tombol" type="button" data-pdf-k>⤓ PDF</button><button class="tombol" type="button" data-excel-k>⤓ Excel</button>
           <span class="kecil">Kontrol s.d. bulan terpilih: pagu DPA per rekening, barang DPA vs kontrak / SP, pembelian (BAST), dan SPJ Fungsional. ⚠ = perlu dicek.</span></div></div>
@@ -54,7 +54,7 @@ App.daftarModul({
     async function gambar() {
       try { sessionStorage.setItem("transaksi_sub", JSON.stringify({ sub: st.sub, bulan: st.bulan })); sessionStorage.setItem("persediaan_sub_tab", JSON.stringify({ tab: st.tab })); } catch (e) {}
       el.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("utama", b.dataset.tab === st.tab));
-      if (!st.sub) { wadah.innerHTML = '<div class="pita">Belum ada sub-kegiatan TA ' + T + '. Admin perlu mengunggah Rekap Belanja DPA di Pusat Upload.</div>'; return; }
+      if (!st.sub && !["laporan", "kontrol"].includes(st.tab)) { wadah.innerHTML = '<div class="pita">Belum ada sub-kegiatan TA ' + T + '. Admin perlu mengunggah Rekap Belanja DPA di Pusat Upload. Format laporan kosong tetap bisa dicetak di tab 🖨 Cetak Laporan.</div>'; return; }
       wadah.innerHTML = '<p class="kecil">Memuat…</p>';
       try {
         if (st.tab === "kontrol") await tabKontrol(wadah);

@@ -56,9 +56,10 @@
     const excel = [[`KONTROL PERSEDIAAN TERHADAP DPA & KONTRAK/SP — ${k.kode || ""} ${k.nama || ""} — s.d. ${BLN[m - 1]} ${T}`], [],
       ["A. Per rekening belanja"], ["Kode rekening", "Uraian", "Pagu DPA rekening", "Nilai barang DPA", "Nilai kontrak / SP", "Pembelian (BAST) s.d.", "SPJ Fungsional s.d.", "Sisa pagu (pagu − SPJ)", "Status"]];
     let tA = "", tot = { pagu: 0, dpa: 0, k: 0, b: 0, f: 0 };
-    urut.forEach((g) => {
+    // belum ada barang DPA / kontrak / pembelian: format tetap tampil, semua rekening persediaan dengan nilai "-"
+    (urut.length ? urut : P.urutKelompok()).forEach((g) => {
       const kode = rekKel[g] || "";
-      const rs = grup[g];
+      const rs = grup[g] || [];
       const rd = rekDpa.find((r) => r.kode === kode);
       const pagu = rd ? Number(rd.jumlah) || 0 : null;
       const vD = rs.reduce((t, x) => t + nil(x.td), 0), vK = rs.reduce((t, x) => t + nil(x.tk), 0), vB = rs.reduce((t, x) => t + x.nilB, 0);
@@ -70,8 +71,8 @@
       if (o.nihilRek && o.nihilRek.has(g)) { st.length = 0; st.push("∅ NIHIL (ditetapkan Admin)"); }
       tot.pagu += pagu || 0; tot.dpa += vD; tot.k += vK; tot.b += vB; tot.f += fR || 0;
       tA += `<tr><td>${App.esc(kode)}</td><td>${App.esc(g)}</td><td class="angka">${pagu == null ? "-" : n(pagu)}</td><td class="angka">${n(vD)}</td><td class="angka">${n(vK)}</td><td class="angka">${n(vB)}</td>
-        <td class="angka">${fR == null ? "-" : n(fR)}</td><td class="angka">${pagu == null || fR == null ? "-" : n(pagu - fR)}</td><td class="kecil">${st.length ? (/NIHIL/.test(st[0]) ? App.esc(st[0]) : '<span style="color:var(--bahaya)">⚠ ' + App.esc(st.join("; ")) + "</span>") : "✅"}</td></tr>`;
-      excel.push([kode, g, pagu == null ? "" : pagu, vD, vK, vB, fR == null ? "" : fR, pagu == null || fR == null ? "" : pagu - fR, st.length ? st.join("; ") : "sesuai"]);
+        <td class="angka">${fR == null ? "-" : n(fR)}</td><td class="angka">${pagu == null || fR == null ? "-" : n(pagu - fR)}</td><td class="kecil">${st.length ? (/NIHIL/.test(st[0]) ? App.esc(st[0]) : '<span style="color:var(--bahaya)">⚠ ' + App.esc(st.join("; ")) + "</span>") : rs.length ? "✅" : "-"}</td></tr>`;
+      excel.push([kode, g, pagu == null ? "" : pagu, vD, vK, vB, fR == null ? "" : fR, pagu == null || fR == null ? "" : pagu - fR, st.length ? st.join("; ") : rs.length ? "sesuai" : ""]);
     });
     excel.push(["", "JUMLAH", tot.pagu, tot.dpa, tot.k, tot.b, fSub ? tot.f : "", fSub ? tot.pagu - tot.f : "", ""]);
 
@@ -121,7 +122,7 @@
       <table class="ctk-tabel"><thead>
         <tr><th rowspan="2">No</th><th rowspan="2">Nama barang</th><th rowspan="2">Satuan</th><th colspan="3">DPA</th><th colspan="4">Kontrak / SP</th><th colspan="3">Dibeli (BAST) s.d. ${App.esc(BLN[m - 1])}</th><th colspan="2">Sisa</th><th rowspan="2">Peringatan</th></tr>
         <tr><th>Vol</th><th>Harga</th><th>Nilai</th><th>Vol</th><th>Harga (+PPN)</th><th>Nilai</th><th>No. SP</th><th>Vol</th><th>Nilai</th><th>No. &amp; tgl BAST</th><th>Vol kontrak</th><th>Nilai DPA</th></tr></thead>
-        <tbody>${tB || '<tr><td colspan="16" class="kosong">-</td></tr>'}</tbody></table>
+        <tbody>${tB || "<tr>" + '<td class="tengah">-</td>'.repeat(16) + "</tr>"}</tbody></table>
       <p class="kecil" style="margin-top:10px"><b>C. Surat Pesanan / kontrak sub-kegiatan</b></p>
       <table class="ctk-tabel"><thead><tr><th>No</th><th>No. SP</th><th>Tanggal</th><th>Paket</th><th>Penyedia</th><th>Nilai awal</th><th>Nilai</th><th>Keterangan</th></tr></thead>
         <tbody>${tC || '<tr><td colspan="8" class="kosong">Belum ada kontrak / SP.</td></tr>'}</tbody></table>
