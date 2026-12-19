@@ -87,7 +87,7 @@
     const tinggiCat = (c) => { doc.setFontSize(c.tegas ? 8 : 6.5); return doc.splitTextToSize(pdfTeks(c.t), LEBAR).length * (c.tegas ? 3.6 : 3) + 2; };
     const tinggiTtd = (b, cats) => (cats || []).reduce((s, c) => s + tinggiCat(c), 0) + (b ? 6 + tinggiKolTtd(b) + 6 : 0);
     // catatan kaki: kecil, miring, warna samar · catatan dokumen (tegas): miring, hitam
-    const tulisCatatan = (c, y) => { doc.setFont("helvetica", "italic"); doc.setFontSize(c.tegas ? 8 : 6.5); doc.setTextColor(c.tegas ? 0 : 120); const l = doc.splitTextToSize(pdfTeks(c.t), LEBAR); doc.text(l, ML, y + 3); doc.setTextColor(0); return y + l.length * (c.tegas ? 3.6 : 3) + 2; };
+    const tulisCatatan = (c, y) => { doc.setFont("helvetica", "italic"); doc.setFontSize(c.tegas ? 8 : 6.5); doc.setTextColor(c.tegas ? 0 : 136); const l = doc.splitTextToSize(pdfTeks(c.t), LEBAR); doc.text(l, ML, y + 3); doc.setTextColor(0); return y + l.length * (c.tegas ? 3.6 : 3) + 2; };
     const tulisTtd = (b, y) => {
       y += 6;
       const lebarK = LEBAR / Math.max(3, b.kol.length), tb = tinggiBarisTtd(b);
@@ -156,7 +156,7 @@
     // kaki halaman: nama lembar (kiri) + "Halaman X dari Y" per lembar (kanan)
     rentang.forEach((r) => {
       for (let p = r.awal; p <= r.akhir; p++) {
-        doc.setPage(p); doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(70);
+        doc.setPage(p); doc.setFont("helvetica", "italic"); doc.setFontSize(6.5); doc.setTextColor(136);   // kecil, miring, samar
         doc.text(pdfTeks(r.label).slice(0, 150), ML, H - 6);
         doc.text(`Halaman ${p - r.awal + 1} dari ${r.akhir - r.awal + 1}`, W - MR, H - 6, { align: "right" });
         doc.setTextColor(0);
@@ -194,7 +194,7 @@
       const label = l.dataset.label || bersih((l.querySelector(".ctk-judul, .kir-judul") || {}).innerText || "").split("\n")[0];
       const ws = wb.addWorksheet(nm, { pageSetup: { paperSize: 14, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
         margins: { left: 0.4, right: 0.4, top: 0.45, bottom: 0.55, header: 0.2, footer: 0.25 } } });
-      ws.headerFooter.oddFooter = `&L&8${label.replace(/&/g, "&&")}&R&8Halaman &P dari &N`;
+      ws.headerFooter.oddFooter = `&L&"Arial,Italic"&7&K888888${label.replace(/&/g, "&&")}&R&"Arial,Italic"&7&K888888Halaman &P dari &N`;
       // lebar kolom dihitung lebih dulu (dipakai untuk label info & tinggi baris judul tabel)
       const lebarKol = new Array(C).fill(6);
       blok.filter((b) => b.j === "tabel").forEach((b) => {

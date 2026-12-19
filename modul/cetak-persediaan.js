@@ -102,7 +102,7 @@ App.daftarModul({
 
     el.innerHTML = `
       <style>@page { size: 330mm 215mm; margin: 5mm 10mm 6mm; }
-        @media print { .cetak-rr .ctk-judul { font-size: 12.5px; line-height: 1.3; margin: 0 0 4px; } .cetak-rr .ctk-info { margin-bottom: 4px; } .cetak-rr .ctk-info td { font-size: 11px; padding: 0 10px 0 0; } .cetak-rr .ctk-catatan { margin: 4px 0 6px; font-size: 10px; } .cetak-rr .ctk-ttd .ttd-ruang { height: 50px; } }</style>
+        @media print { .cetak-rr .ctk-judul { font-size: 12.5px; line-height: 1.3; margin: 0 0 4px; } .cetak-rr .ctk-info { margin-bottom: 4px; } .cetak-rr .ctk-info td { font-size: 11px; padding: 0 10px 0 0; } .cetak-rr .ctk-catatan { margin: 4px 0 6px; } .cetak-rr .ctk-ttd .ttd-ruang { height: 50px; } }</style>
       <h1>Cetak Rincian &amp; Rekap Persediaan</h1>
       <p class="ket">Daftar Barang Persediaan / Stock Opname format sama dengan file REKAP PERSEDIAAN. Kolom “Sumber Sub Kegiatan” hanya tampil di layar (tidak ikut dicetak / Excel). ${App.adalahAdmin() ? "Admin dapat mencetak seluruh OPD atau per bidang." : "Dicetak untuk bidang Anda (rekap & rincian seluruh OPD khusus Admin)."} Dicetak F4 mendatar.</p>
       <div class="kartu tak-cetak">

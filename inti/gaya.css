@@ -383,8 +383,8 @@ tr.grup-bidang td { background: #e6f2f0; font-size: 12px; padding: 5px 8px; }
 .pilih-utama input, .pilih-utama select { border: 2px solid var(--utama); background: #fff; font-weight: 600; }
 .pilih-utama select { padding: 6px 8px; }
 /* catatan kaki cetakan: kecil, miring, warna samar */
-.ctk-catatan { font-size: 9px; font-style: italic; color: #777; margin: 6px 0 12px; line-height: 1.35; }
-@media print { .ctk-catatan { font-size: 7.5pt; color: #777 !important; } }
+.ctk-catatan { font-size: 9px; font-style: italic; color: #888; margin: 6px 0 12px; line-height: 1.35; }
+@media print { .ctk-catatan, .ctk-catatan * { font-size: 6.5pt !important; font-weight: normal; color: #888 !important; } }
 .baris-klik { cursor: pointer; }
 td.merah { color: var(--bahaya); font-weight: bold; }
 tr.terbuka td { background: var(--utama-lembut); font-weight: bold; }
@@ -403,11 +403,11 @@ tr.dibuang td:last-child { opacity: 1; text-decoration: none; }
    SEMUA cetakan memakai kertas F4 (215 × 330 mm), bawaan mendatar. Menu laporan boleh menetapkan
    @page sendiri (tetap F4); dokumen surat (SPT, SPJ) nanti F4 tegak: size: 215mm 330mm. */
 @page { size: 330mm 215mm; margin: 8mm 10mm;
-  @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font-size: 8pt; font-family: Arial, sans-serif; color: #444; } }
+  @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font-size: 6.5pt; font-style: italic; font-family: Arial, sans-serif; color: #888; } }
 @media print {
   .sembunyi-cetak { display: none !important; }
   tbody.blok-akhir { break-inside: avoid; page-break-inside: avoid; }
-  td.sel-ttd { border: none !important; padding: 8px 0 0 !important; text-align: left; font-weight: normal; background: none !important; }
+  table tr td.sel-ttd { border: none !important; padding: 8px 0 0 !important; text-align: left; font-weight: normal; background: none !important; }
   td.sel-ttd .ttd, td.sel-ttd .ctk-ttd { margin-top: 10px; }
   .samping, .atas, .baris-alat, .tombol, .pita, td.aksi, th.aksi { display: none !important; }
   body { background: #fff; }

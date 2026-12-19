@@ -177,7 +177,7 @@ App.daftarModul({
       tb += `<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="4" class="tengah">JUMLAH</td><td></td><td class="angka">${n(jml(semua, "awal"))}</td><td></td><td class="angka">${n(jml(semua, "beli"))}</td>
         <td></td><td class="angka">${n(jml(semua, "pakai"))}</td><td></td><td class="angka">${n(jml(semua, "sisa"))}</td><td></td>${kendali ? `<td></td><td></td><td></td><td class="angka">${n(jmlSisaK(semua))}</td><td></td>` : ""}</tr>`;
       const kN = kendali === "dpa" ? "DPA" : "Kontrak";
-      return `<section class="lembar-cetak" data-nama="${App.esc((subId ? (D.petaKeg[subId] || {}).kode || "Sub" : "Rincian").slice(-14))}" data-label="${App.esc("Laporan Persediaan · " + (subId ? labelSub(subId) : "Rincian") + " · " + p.judul)}">
+      return `<section class="lembar-cetak" data-nama="${App.esc((subId ? (D.petaKeg[subId] || {}).kode || "Sub" : "Rincian").slice(-14))}" data-label="${App.esc(["Laporan Persediaan", subId ? labelSub(subId) : "Rincian", p.judul].filter(Boolean).join(" · "))}">
         ${kepala(judulUtama, p, info)}
         <table class="ctk-tabel"><thead>
           <tr><th rowspan="2">No</th><th rowspan="2">Kode Barang</th><th rowspan="2">Nama Barang</th><th rowspan="2">Satuan</th><th rowspan="2">Harga Satuan (Rp)<br><span style="font-weight:normal;font-size:9px">termasuk PPN</span></th>

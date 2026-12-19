@@ -460,7 +460,7 @@
     const label = terlihat.length === 1 ? terlihat[0].dataset.label || "" : "";
     const g = document.createElement("style");
     g.id = "gaya-kaki-cetak";
-    g.textContent = label ? `@page { @bottom-left { content: "${label.replace(/["\\]/g, "")}"; font-size: 8pt; font-family: Arial, sans-serif; color: #444; } }` : "";
+    g.textContent = label ? `@page { @bottom-left { content: "${label.replace(/["\\]/g, "")}"; font-size: 6.5pt; font-style: italic; font-family: Arial, sans-serif; color: #888; } }` : "";
     document.head.appendChild(g);
     pulihCetak.push(() => g.remove());
     terlihat.forEach((sec) => {
