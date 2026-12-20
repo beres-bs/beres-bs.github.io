@@ -27,7 +27,7 @@
     { key: "_masa", label: "Masa berlaku", tipe: "teks", hitung: (r) => App.teksMasaBerlaku(r) },
   ];
   // peran yang pada satu waktu hanya dijabat satu orang → masa jabatannya tidak boleh bertabrakan
-  const PERAN_TUNGGAL = ["Pengguna Anggaran", "Bendahara Pengeluaran", "Pengurus Barang"];
+  const PERAN_TUNGGAL = ["Pengguna Anggaran", "Bendahara Pengeluaran", "Pengurus Barang", "PPK-SKPD (Penatausahaan Keuangan)"];
   const normJab = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
   const kegDari = (p) => (Array.isArray(p.kegiatan) ? p.kegiatan : p.kegiatan ? [p.kegiatan] : []).map(String);
   // rentang masa jabatan; yang "Tidak aktif" tanpa tanggal sampai dianggap sudah tidak menjabat (tidak diperiksa)

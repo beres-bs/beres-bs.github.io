@@ -56,6 +56,7 @@ window.KONFIG = {
         "spj-kontrak",
         "spj-penyedia",
         "spj-ls",              // SPJ LS per sub-kegiatan: pilih kontrak → pencairan per termin → 12 berkas (Kwitansi, SP, BA, SPTJ/SPTJM, Ringkasan Kontrak, Pengantar)
+        "spj-laporan",         // Laporan SPJ Bulanan: SPJ Fungsional, Lap. Pengeluaran Kas & Buku Kas Bantu, Rincian per Objek, cocokkan SIPD
     ]},
 
     { judul: "Anggaran", ikon: "💰", modul: [
@@ -174,12 +175,20 @@ window.KONFIG = {
     "Bidang Penelitian dan Pengembangan",
     "Lainnya",
   ],
+  // Kode bidang di nomor surat SPJ (mis. 900/31/BAPB/Bappeda-Litbang/B.2/XII/2026)
+  kodeBidang: {
+    "Sekretariat": "B.1",
+    "Bidang Perencanaan, Pengendalian dan Evaluasi Pembangunan Daerah": "B.2",
+    "Bidang Perekonomian, SDA dan Infrastruktur": "B.3",
+    "Bidang Pemerintahan dan Pembangunan Manusia": "B.4",
+    "Bidang Penelitian dan Pengembangan": "B.5",
+  },
 
   // Pilihan isian yang dipakai di banyak menu (boleh ditambah)
   pilihan: {
     kondisi: ["Baik", "Kurang Baik", "Rusak Berat"],
     asalUsul: ["Pembelian", "Hibah", "Hasil Pembangunan", "Lainnya"],
-    peran: ["Pengguna Anggaran", "Kuasa Pengguna Anggaran", "PPK", "PPTK", "Bendahara Pengeluaran", "Pejabat Pengadaan", "PPHP / Pemeriksa", "Pengurus Barang", "Lainnya"],
+    peran: ["Pengguna Anggaran", "Kuasa Pengguna Anggaran", "PPK", "PPTK", "Bendahara Pengeluaran", "PPK-SKPD (Penatausahaan Keuangan)", "Pejabat Pengadaan", "PPHP / Pemeriksa", "Pengurus Barang", "Lainnya"],
     bank: ["Bank Bengkulu", "BRI", "BNI", "Mandiri", "BSI", "Lainnya"],
   },
 
