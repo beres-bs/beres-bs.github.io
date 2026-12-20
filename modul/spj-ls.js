@@ -615,7 +615,7 @@ App.daftarModul({
       }
       const x = konteks(p), mati = bisaTulis ? "" : " disabled", k = x.k;
       const rekList = rekDpa(k);
-      const inp = (key, label, o) => { o = o || {}; return `<label${o.lebar ? ' class="lebar"' : ""}>${label} <input data-isi="${key}"${o.tipe ? ` type="${o.tipe}"` : ""} value="${e(p[key] == null ? "" : p[key])}"${o.ph ? ` placeholder="${e(o.ph)}"` : ""}${o.list ? ` list="${o.list}"` : ""}${mati}></label>`; };
+      const inp = (key, label, o) => { o = o || {}; return `<label${o.lebar ? ' class="lebar"' : ""}>${label} <input data-isi="${key}"${o.tipe ? ` type="${o.tipe}"` : ""} value="${e(p[key] == null || p[key] === "" ? o.oto || "" : p[key])}"${o.oto != null ? ` data-oto="${e(o.oto)}"` : ""}${o.ph ? ` placeholder="${e(o.ph)}"` : ""}${o.list ? ` list="${o.list}"` : ""}${mati}></label>`; };
       const noPhJ = (j, ke) => noOto(p, j, j === "sp" ? tglSp(p) : ["sptj", "sptjm", "data"].includes(j) ? tglPernyataan(p) : p.tanggal, ke);
       const KS = kirimDari(p), nK = KS.length;
       const angkaV = (v) => (Number(v) ? String(v).replace(".", ",") : "");
@@ -650,10 +650,10 @@ App.daftarModul({
             ${inp("kodeBidang", "Kode bidang di nomor surat", { ph: (kodeBidOto(p) || "B.1 … B.5") + " (otomatis dari bidang sub-kegiatan)" })}
             ${inp("tglSpTermin", "Tanggal Surat Pesanan (termin)", { tipe: "date" })}${inp("noKwitansi", "Nomor Kwitansi (otomatis +1 dari nomor terakhir, bisa diubah; kosong = tulis tangan)", { ph: kwBerikut(p) ? "berikutnya: " + kwBerikut(p) : "isi nomor pertama, berikutnya otomatis +1" })}
           </div>
-          <details><summary class="kecil">Nomor surat terisi otomatis dari format + nomor berkas. Klik di sini bila ada yang perlu diketik lain (kosongkan = otomatis).</summary><div class="form-spj">
-            ${inp("noSpTermin", "Nomor Surat Pesanan (termin)", { ph: noPhJ("sp") })}${inp("noBap", "Nomor BA Pembayaran", { ph: noPhJ("bap") })}
-            ${inp("noSptj", "Nomor SPTJ Pengguna Anggaran", { ph: NO_SPTJ() + " (diisi tangan)" })}${inp("noSptjm", "Nomor SPTJM (SPP-LS)", { ph: noPhJ("sptjm") })}
-            ${inp("noDataKontrak", "Nomor Surat Pengantar Data Kontrak", { ph: noPhJ("data") })}
+          <details open><summary class="kecil">Nomor surat terisi otomatis dari format + nomor berkas (bisa diubah; dikosongkan = kembali otomatis).</summary><div class="form-spj">
+            ${inp("noSpTermin", "Nomor Surat Pesanan (otomatis, bisa diubah)", { oto: noPhJ("sp") })}${inp("noBap", "Nomor BA Pembayaran (otomatis, bisa diubah)", { oto: noPhJ("bap") })}
+            ${inp("noSptj", "Nomor SPTJ Pengguna Anggaran (titik-titik diisi tangan, bisa diubah)", { oto: NO_SPTJ() })}${inp("noSptjm", "Nomor SPTJM (otomatis, bisa diubah)", { oto: noPhJ("sptjm") })}
+            ${inp("noDataKontrak", "Nomor Surat Pengantar Data Kontrak (otomatis, bisa diubah)", { oto: noPhJ("data") })}
             <div class="kecil" style="align-self:end">Nomor BA Pemeriksaan & BA Serah Terima ada di bagian 3 (per pengiriman).</div>
           </div></details></details>
           <details open><summary><b>2. Anggaran & uraian</b></summary><div class="form-spj">
@@ -853,6 +853,7 @@ App.daftarModul({
       if (!p || !bisaTulis) return;
       if (d.isi) {
         let v = t.value.trim();
+        if (d.oto != null) { if (v === d.oto) v = ""; if (!v) t.value = d.oto; }   // nomor otomatis: sama / dikosongkan = tetap otomatis (tidak disimpan mati)
         if (d.isi === "termin") { v = Math.max(1, Math.round(Number(v) || 1)); t.value = v; }
         if (d.isi === "tanggal" && !v) { t.value = p.tanggal || hariIni; return; }
         if (d.isi === "laluManual") { const a = v.replace(/,\d*$/, "").replace(/\D/g, ""); v = a === "" ? "" : Number(a); t.value = a === "" ? "" : rp(v); }
