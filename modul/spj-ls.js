@@ -19,6 +19,7 @@ App.daftarModul({
     const ALAMAT = kop.alamatKantor || "Jalan Affan Bachsin Manna Kabupaten " + KAB;
     const TITIK = "..................";
     const bisaTulis = App.bolehTulis("spj-ls");
+    const bisaFmt = bisaTulis && !App.terbatas();   // format nomor berlaku semua bidang: Admin / operator yang tidak dibatasi bidang
     const hariIni = App.tglAcuan ? App.tglAcuan() : App.isoLokal();
     const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
     const ROM = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
@@ -44,7 +45,7 @@ App.daftarModul({
     const angkaDari = (s) => { const a = String(s || "").replace(/\./g, "").replace(",", "."); const n = Number(a); return isFinite(n) ? n : 0; };
 
     // ---------- data ----------
-    let kegiatan = [], kontrak = [], penyedia = [], pejabat = [], cair = [], gagalMuat = [], fmt = null;
+    let kegiatan = [], kontrak = [], penyedia = [], pejabat = [], cair = [], cairSemua = [], gagalMuat = [], fmt = null;
     const ID_FORMAT = "_format_" + T;
     async function muat() {
       gagalMuat = [];
@@ -55,6 +56,7 @@ App.daftarModul({
         .sort((a, b) => String(a.kode || "~").localeCompare(String(b.kode || "~"), "id", { numeric: true }));
       const bolehKeg = new Set(kegiatan.map((k) => k.id));
       kontrak = kontrak.filter((c) => (c.tahun == null || c.tahun == T) && c.kegiatan && bolehKeg.has(c.kegiatan));
+      cairSemua = cair.filter((p) => p.tahun == T && p.kegiatan);   // semua bidang: untuk nomor berkas / kwitansi berikutnya (tidak tampil)
       cair = cair.filter((p) => p.tahun == T && bolehKeg.has(p.kegiatan));
     }
     await muat();
@@ -185,7 +187,7 @@ App.daftarModul({
       if (daftarRekP(p)) { const rows = itemAktif(p).map((x) => Object.assign({ n: nilaiBaris(x.harga, x.vol, x.ppnTarif) }, x)); const kd = daftarRekP(p);
         p.rincianRek = kelompokRek(p, rows).map(([judulRek, isi]) => { const r = kd.find((y) => judulRek.startsWith(y.kode + " ")) || {}; return { kode: r.kode || "", nama: r.nama || "", jumlah: isi.reduce((s, x) => s + x.n.jml, 0) }; }); }
       else delete p.rincianRek;
-      try { const r = await App.db.simpan(KOL, p), i = cair.findIndex((x) => x.id === r.id); if (i < 0) cair.push(r); else cair[i] = r; return r; } catch (x) { gagal(x); return null; }
+      try { const r = await App.db.simpan(KOL, p), i = cair.findIndex((x) => x.id === r.id); if (i < 0) cair.push(r); else cair[i] = r; const j = cairSemua.findIndex((x) => x.id === r.id); if (j < 0) cairSemua.push(r); else cairSemua[j] = r; return r; } catch (x) { gagal(x); return null; }
     }
     let jam = null, tunda = null;
     const tandaSimpan = (t) => { const s = el.querySelector(".tanda-simpan"); if (s) s.textContent = t; };
@@ -259,10 +261,10 @@ App.daftarModul({
           <details class="kecil" style="margin:8px 0 0"><summary><b>⚙ Format nomor surat</b> — diketik sekali, berlaku semua sub-kegiatan TA ${T}: <code>${e(polaNomor())}</code></summary>
             <div class="form-spj">
               <label class="lebar">Format nomor ({no} = nomor berkas, {jenis} = kode dokumen, {bidang} = B.1–B.5, {bulan} = bulan Romawi, {tahun})
-                <input class="fmt-pola" value="${e(polaNomor())}"${bisaTulis ? "" : " disabled"}></label>
-              ${Object.keys(JENIS_AWAL).map((d) => `<label>Kode ${e(JENIS_LABEL[d])} <input class="fmt-jenis" data-dok="${d}" value="${e(kodeJenis(d))}" placeholder="(tanpa kode)"${bisaTulis ? "" : " disabled"}></label>`).join("")}
+                <input class="fmt-pola" value="${e(polaNomor())}"${bisaFmt ? "" : " disabled"}></label>
+              ${Object.keys(JENIS_AWAL).map((d) => `<label>Kode ${e(JENIS_LABEL[d])} <input class="fmt-jenis" data-dok="${d}" value="${e(kodeJenis(d))}" placeholder="(tanpa kode)"${bisaFmt ? "" : " disabled"}></label>`).join("")}
             </div>
-            ${bisaTulis ? '<button type="button" class="tombol kecil-btn utama" data-simpan-fmt>Simpan format</button> <button type="button" class="tombol kecil-btn" data-fmt-awal>↺ Format bawaan</button>' : ""}
+            ${bisaFmt ? '<button type="button" class="tombol kecil-btn utama" data-simpan-fmt>Simpan format</button> <button type="button" class="tombol kecil-btn" data-fmt-awal>↺ Format bawaan</button>' : bisaTulis ? '<span class="kecil">Format nomor hanya bisa diubah Admin (berlaku untuk semua bidang).</span>' : ""}
             <p style="margin:6px 0 0">Contoh hasil: <b class="fmt-contoh">${e(contohNomor())}</b><br>
             <b>Nomor berkas</b> = satu nomor urut untuk satu pencairan (semua suratnya memakai nomor itu dengan kode berbeda). Urutnya <b>per bidang</b> dalam satu tahun anggaran
             — karena kode bidang (B.2 dll.) ada di nomor, nomor per sub-kegiatan bisa kembar di bidang yang sama. Bila beberapa pengiriman: BA ke-1 = 31.1, ke-2 = 31.2.
@@ -304,14 +306,14 @@ App.daftarModul({
     const noOto = (p, dok, tgl, ke) => polaNo(p, dok, p.noBerkas ? String(p.noBerkas) + (ke ? "." + ke : "") : " ........ ", tgl);
     const noAtau = (v, p, dok, tgl, ke) => e(v || noOto(p, dok, tgl, ke));
     // nomor berkas berikutnya: terbesar di bidang yang sama (TA ini) + 1
-    const berkasBerikut = (p) => { const b = kodeBid(p), m = Math.max(0, ...cair.filter((x) => x.id !== p.id && x.kegiatan && kodeBid(x) === b).map((x) => parseInt(x.noBerkas, 10) || 0)); return m ? m + 1 : ""; };
+    const berkasBerikut = (p) => { const b = kodeBid(p), m = Math.max(0, ...cairSemua.filter((x) => x.id !== p.id && x.kegiatan && kodeBid(x) === b).map((x) => parseInt(x.noBerkas, 10) || 0)); return m ? m + 1 : ""; };
     // tanggal dokumen
     const tglSp = (p) => p.tglSpTermin || p.tanggal;
     const tglPernyataan = (p) => p.tglSurat || p.tanggal;
     /* Nomor kwitansi berikutnya: dari nomor kwitansi terbesar yang sudah diisi (tahun ini), bagian angka urutnya +1.
        Contoh "012" → "013", "15/KW/2026" → "16/KW/2026". Belum ada satu pun → kosong (diisi sendiri / tulis tangan). */
     function kwBerikut(p) {
-      const ada = cair.filter((x) => x.id !== p.id && String(x.tahun || T) === String(T) && String(x.noKwitansi || "").trim()).map((x) => String(x.noKwitansi).trim());
+      const ada = cairSemua.filter((x) => x.id !== p.id && String(x.tahun || T) === String(T) && String(x.noKwitansi || "").trim()).map((x) => String(x.noKwitansi).trim());
       if (!ada.length) return "";
       const bag = (s) => s.split("/"), urut = (s) => { const b = bag(s), c = b.map((y, i) => i).filter((i) => /^\d+$/.test(b[i].trim()) && !/^20\d\d$/.test(b[i].trim()));
         if (c.length > 1 && c[0] === 0 && ada.every((z) => bag(z)[0] === b[0])) c.shift();   // "900/…" = kode klasifikasi, bukan nomor urut
@@ -810,7 +812,7 @@ App.daftarModul({
       if ("cetak" in d) return window.print();
       if ("baru" in d) { const c = cariKontrak(d.baru); if (c) return baru(c); return; }
       if ("simpanFmt" in d || "fmtAwal" in d) {
-        if (!bisaTulis) return;
+        if (!bisaFmt) return;
         const awal = "fmtAwal" in d, pola = awal ? POLA_AWAL : (el.querySelector(".fmt-pola").value || "").trim() || POLA_AWAL;
         if (!/\{no\}/.test(pola)) return App.toast("Format harus memuat {no} (nomor berkas).", 6000);
         const jenis = {}; if (!awal) el.querySelectorAll(".fmt-jenis").forEach((i) => (jenis[i.dataset.dok] = i.value.trim()));
@@ -836,7 +838,7 @@ App.daftarModul({
       if ("hapusCair" in d) {
         if (!confirm("Hapus pencairan Termin ke-" + p.termin + " ini?\n\nData kontrak tidak ikut terhapus.")) return;
         clearTimeout(jam); tunda = null;
-        try { await App.db.hapus(KOL, p.id); cair = cair.filter((x) => x.id !== p.id); return pindah(sub, ""); } catch (x) { gagal(x); }
+        try { await App.db.hapus(KOL, p.id); cair = cair.filter((x) => x.id !== p.id); cairSemua = cairSemua.filter((x) => x.id !== p.id); return pindah(sub, ""); } catch (x) { gagal(x); }
       }
     };
     akar.onchange = (ev) => {
