@@ -77,6 +77,17 @@ App.daftarModul({
       if (!nilai) return { tarif: calon[0] };
       return { tarif: calon.sort((a, b) => Math.abs(jml(bebas) + jml(kena) * (1 + a) - nilai) - Math.abs(jml(bebas) + jml(kena) * (1 + b) - nilai))[0] };
     }
+    /* Nilai kontrak: c.nilai; bila kosong (mis. yang di-upload hanya adendum, atau adendum jadwal saja) →
+       nilai adendum terakhir → nilai awal → jumlah rincian barang + PPN. { nilai, dari } (dari "" = tersimpan) */
+    function nilaiKontrak(c) {
+      if (!c) return { nilai: 0, dari: "" };
+      if (Number(c.nilai)) return { nilai: Number(c.nilai), dari: "" };
+      const ad = (c.riwayatAdendum || []).filter((r) => Number(r.nilai)).pop();
+      if (ad) return { nilai: Number(ad.nilai), dari: "nilai adendum " + (ad.no || "").split("-").pop() };
+      if (Number(c.nilaiAwal)) return { nilai: Number(c.nilaiAwal), dari: "nilai SP awal" };
+      const s = ((c.rincian || [])).reduce((t, x, i) => t + nilaiBaris(x.harga, x.jumlah, ppnDariKontrak(c, i)).jml, 0);
+      return { nilai: s, dari: s ? "dihitung dari rincian barang + PPN" : "" };
+    }
     const ppnDariKontrak = (c, i) => { const t = tarifPpnKontrak(c), r = ((c && c.rincian) || [])[i] || {}; return t.semua ? t.tarif : /\d/.test(r.ppn || "") ? t.tarif : 0; };
     const ppnTarif = (p, i) => { const it = (p.items || [])[i] || {}; return it.ppnTarif != null ? Number(it.ppnTarif) || 0 : ppnDariKontrak(cariKontrak(p.kontrak), i); };
     // nilai satu baris barang: DPP (vol × harga), PPN, jumlah
@@ -194,10 +205,10 @@ App.daftarModul({
         let tb = "", tN = 0, tC = 0;
         ks.forEach((c, i) => {
           // termin lama yang dibuat di luar aplikasi: pakai "Nilai dibayar s.d. termin lalu" yang diisi manual
-          const list = cairKontrak(c.id), sudah = list.reduce((s, x) => (x.laluManual === 0 || x.laluManual ? Number(x.laluManual) : s) + bruto(x), 0), nil = Number(c.nilai) || 0, pny = cariPny(c.penyedia);
+          const list = cairKontrak(c.id), sudah = list.reduce((s, x) => (x.laluManual === 0 || x.laluManual ? Number(x.laluManual) : s) + bruto(x), 0), nk = nilaiKontrak(c), nil = nk.nilai, pny = cariPny(c.penyedia);
           tN += nil; tC += sudah;
           tb += `<tr class="ctk-tebal"><td class="tengah">${i + 1}</td><td><b>${e(c.paket || "(tanpa nama paket)")}</b><div class="kecil">${e(c.noSp || "(tanpa No. SP)")}${c.tglSp ? " · " + e(tglPanjang(c.tglSp)) : ""}${c.noAdendum ? " · Adendum " + e(c.noAdendum) : ""}</div></td>
-            <td>${e(pny.nama || "-")}</td><td class="angka">${rp(nil)}</td><td class="angka">${rp(sudah)}</td><td class="angka${nil - sudah < 0 ? " merah" : ""}">${rp(nil - sudah)}</td><td class="tengah">${nil ? persen(sudah / nil * 100) : "-"}</td>
+            <td>${e(pny.nama || "-")}</td><td class="angka">${nil ? rp(nil) : '<span class="merah" title="Nilai kontrak belum ada">belum ada</span>'}${nk.dari ? `<div class="kecil tak-cetak" style="font-weight:normal" title="Nilai kontrak di menu Kontrak kosong">⚠ ${e(nk.dari)}</div>` : ""}</td><td class="angka">${rp(sudah)}</td><td class="angka${nil - sudah < 0 ? " merah" : ""}">${rp(nil - sudah)}</td><td class="tengah">${nil ? persen(sudah / nil * 100) : "-"}</td>
             <td class="aksi">${bisaTulis ? `<button type="button" class="tombol kecil-btn utama" data-baru="${e(c.id)}">＋ Pencairan baru</button>` : ""}</td></tr>`;
           list.forEach((p) => {
             tb += `<tr class="baris-klik" data-buka="${e(p.id)}" title="Klik untuk membuka berkas SPJ LS"><td></td><td>↳ Termin ke-${e(p.termin)} · ${e(tglPanjang(p.tanggal))}</td><td class="kecil">${e(itemAktif(p).map((x) => rp(x.vol) + " " + (x.satuan || "")).join(", ") || "volume belum diisi")}</td>
@@ -244,7 +255,7 @@ App.daftarModul({
       const pb = pejabatPada(["Pengurus Barang"], tgl) || {};
       // PPK-SKPD = Pejabat Penatausahaan Keuangan (peran tersendiri di Penandatangan; data lama: peran PPK/Lainnya dengan jabatan "…Penatausahaan…")
       const ppkSkpd = pejabatPada(["PPK-SKPD (Penatausahaan Keuangan)"], tgl) || pejabatPada(["PPK", "Lainnya"], tgl, (x) => /penatausahaan/i.test(x.jabatan || "")) || {};
-      const b = bruto(p), l = lalu(p), nil = Number(c.nilai) || 0;
+      const b = bruto(p), l = lalu(p), nil = nilaiKontrak(c).nilai;
       return { c, k, pny, pa, pptk, ppkKom, bend, pb, ppkSkpd, b, l, nil, pj: pajakDari(p, b), net: b - totPajak(p, b) };
     }
     // kode bidang di nomor surat (config kodeBidang: Sekretariat B.1, P2EPD B.2, PSI B.3, PPM B.4, Litbang B.5); bisa diganti per pencairan
