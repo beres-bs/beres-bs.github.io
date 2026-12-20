@@ -28,7 +28,7 @@ App.daftarModul({
     // tampilan "Semua barang" (semua ruangan sekaligus)
     const KOLOM_SEMUA = [["No", 3], ["Ruangan", 12, "ruangan"], ["Nama Barang / Jenis Barang", 18, "nama"], ["Merk / Model", 10, "merk"], ["No. Seri Pabrik", 8, "seri"],
       ["Tahun", 4, "tahun"], ["No. Kode Barang", 10, "kode"], ["Register", 5, "register"], ["Jumlah", 4, "jumlah"], ["Harga Perolehan (Rp)", 8, "harga"], ["Kondisi", 6, "kondisi"], ["Keterangan (dari KIB)", 0, "ket", true], ["Ket", 12, "ketKir"]];
-    const BELUM = "_belum", SEMUA = "_semua", BANDING = "_banding";
+    const BELUM = "_belum", SEMUA = "_semua", BANDING = "_banding", RUSAK = "_rusak";
     const URUT_KONDISI = ["Baik", "Kurang Baik", "Rusak Berat"];
 
     let ruangan = [], barang = [], pejabat = [], nKendaraan = 0, kendaraan = [], nBaris = {};
@@ -111,7 +111,7 @@ App.daftarModul({
 
     let pilih = "";
     try { pilih = sessionStorage.getItem("kir_ruangan") || ""; } catch (e) {}
-    if (pilih && pilih !== BELUM && pilih !== SEMUA && !ruangan.some((r) => r.id === pilih)) pilih = "";   // BANDING juga kembali ke ringkasan (file KIR lama tidak disimpan)
+    if (pilih && pilih !== BELUM && pilih !== SEMUA && pilih !== RUSAK && !ruangan.some((r) => r.id === pilih)) pilih = "";   // BANDING juga kembali ke ringkasan (file KIR lama tidak disimpan)
     // urutan tabel (klik judul kolom): bawaan No. Kode Barang + Register naik
     let urut = { k: "kode", arah: 1 };
     try { urut = Object.assign(urut, JSON.parse(sessionStorage.getItem("kir_urut") || "{}")); } catch (e) {}
@@ -233,7 +233,8 @@ App.daftarModul({
       if (nIkut) html = `<div class="pita tak-cetak">👤 ${App.rp(nIkut)} laptop / kendaraan berpemegang otomatis ditempatkan di <b>ruangan bidang pemegangnya</b> (kolom Bidang di <a href="#/ruangan">Daftar Ruangan</a> dan bidang pegawai). Bila ruangannya lain, ubah lewat <b>Ubah</b> atau <b>Pindahkan</b> — setelah itu barang tetap di ruangan pilihan Anda.</div>` + html;
       html = asalJumlah(tot.n) + pitaLaptop(barang) + html;
       el.querySelector(".wadah").innerHTML = `<div class="kartu"><div class="baris-alat" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Ringkasan per ruangan</h2>
-        <button class="tombol" data-buka="${SEMUA}" title="Semua barang dalam satu tabel: cari, saring, urutkan, centang & pindahkan">📋 Lihat semua barang</button></div>${html}</div>`;
+        <button class="tombol" data-buka="${SEMUA}" title="Semua barang dalam satu tabel: cari, saring, urutkan, centang & pindahkan">📋 Lihat semua barang</button>
+        <button class="tombol" data-buka="${RUSAK}" title="Daftar barang kondisi Rusak Berat semua ruangan, siap cetak">🗑 Barang Rusak Berat (${App.rp(daftarRusak().length)})</button></div>${html}</div>`;
     }
 
     // ---------- KIR satu ruangan ----------
@@ -384,7 +385,7 @@ App.daftarModul({
     // ---------- Ubah ruangan / kondisi / keterangan ----------
     async function ubah(kunci) {
       const [kol, id] = kunci.split("|");
-      const b = barang.find((x) => x._s.koleksi === kol && x.id === id);
+      const b = cariBarang(kol, id);
       if (!b) return;
       // barang berpemegang: pilihan "ikuti bidang pemegang" (bawaan bila ruangannya belum diatur manual)
       const ik = ikut[b.id], IKUT = ik ? "👤 Ikuti bidang pemegang — " + (petaRuang()[ik.ruang] ? labelRuang(petaRuang()[ik.ruang]) : ik.bidang) : "";
@@ -688,10 +689,125 @@ App.daftarModul({
         </div>`;
     }
 
+    // ---------- Barang Rusak Berat → daftar usulan penghapusan (KIB B termasuk laptop & kendaraan, KIB E; semua ruangan) ----------
+    // Barang yang tidak dicentang tetap terlihat di layar tetapi tidak ikut cetak / PDF / Excel (pilihan diingat di perangkat ini).
+    const semuaBarang = () => barang.concat((sertakanKendaraan ? [] : kendaraan).map((r) => Object.assign({}, r, { _s: SUMBER[0], _kend: true })));
+    const cariBarang = (kol, id) => semuaBarang().find((x) => x._s.koleksi === kol && x.id === id);
+    const daftarRusak = () => semuaBarang().filter((b) => b.kondisi === "Rusak Berat").sort(bandingKode);
+    let takUsul = new Set();
+    try { takUsul = new Set(JSON.parse(localStorage.getItem("beres_hapus_kecuali") || "[]")); } catch (e) {}
+    const saringRusak = { cari: "", ruang: "", jenis: "" };
+    let lampiranFoto = false;
+    const kunciB = (b) => b._s.koleksi + "|" + b.id;
+    const KOLOM_RUSAK = [["No", 3], ["Kode Barang", 10], ["Register", 5], ["Nama Barang", 16], ["Merk / Type", 12], ["No. Polisi / No. Seri", 10], ["Tahun Perolehan", 5], ["Jumlah", 4], ["Harga Perolehan (Rp)", 9], ["Kondisi", 6], ["Ruangan / Lokasi", 10], ["Keterangan", 10]];
+
+    function gambarRusak() {
+      const isi = daftarRusak(), bisaUbah = SUMBER.some((s) => App.bolehTulis(s.modul));
+      const kepala = cariPejabat(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"]), pengurus = cariPejabat(["Pengurus Barang"]);
+      const tb = isi.map((b) => {
+        const x = barisKIR(b), k = App.esc(kunciB(b)), nr = namaRuangDari(b), nf = petaFoto[b.id] || 0, boleh = App.bolehTulis(b._s.modul);
+        const lokasi = nr || (b._kend ? "Kendaraan dinas" : "Belum ditempatkan");
+        const ket = [b.pemakai ? "Pemegang: " + b.pemakai : "", x.ketKir].filter(Boolean).join("; ");
+        const seri = [b.noPolisi, x.seri].filter(Boolean).join(" / ");
+        return `<tr data-kunci="${k}" data-ruang="${App.esc(ruangDari(b))}" data-jenis="${b._kend ? "kend" : b._s.koleksi}" data-j="${x.jumlah}" data-h="${x.harga}" data-cari="${App.esc([x.kode, x.register, x.nama, x.merk, seri, x.tahun, lokasi, ket].join(" ").toLowerCase())}">
+          <td class="aksi tengah"><input type="checkbox" class="ikut-usul" aria-label="Usulkan ${App.esc(x.nama)}"${takUsul.has(kunciB(b)) ? "" : " checked"}></td>
+          <td class="tengah no"></td><td class="kecil">${App.esc(x.kode)}</td><td class="tengah">${App.esc(x.register)}</td><td>${App.esc(x.nama)}</td><td>${App.esc(x.merk)}</td><td>${App.esc(seri)}</td><td class="tengah">${App.esc(x.tahun)}</td>
+          <td class="angka">${App.rp(x.jumlah)}</td><td class="angka">${App.rp(x.harga)}</td><td class="tengah">${App.esc(x.kondisi)}</td><td>${App.esc(lokasi)}</td><td>${App.esc(ket)}</td>
+          <td class="aksi">${App.foto ? `<button type="button" class="tombol kecil-btn tombol-foto${nf ? " ada" : ""}" data-foto="${k}" title="${nf ? nf + " foto" : "Belum ada foto"}">📷${nf ? " " + nf : ""}</button> ` : ""}${boleh ? `<button class="tombol kecil-btn" data-ubah="${k}">Ubah</button>` : ""}</td></tr>`;
+      }).join("") || '<tr><td colspan="14" class="kosong">Tidak ada barang berkondisi Rusak Berat.</td></tr>';
+      const ruangAda = new Set(isi.map(ruangDari));
+      const opsiRuang = ruangan.filter((r) => ruangAda.has(r.id)).map((r) => [r.id, labelRuang(r)]).concat(ruangAda.has(BELUM) ? [[BELUM, "Belum ditempatkan"]] : []);
+      if (saringRusak.ruang && !ruangAda.has(saringRusak.ruang)) saringRusak.ruang = "";
+      const opsi = (arr, v) => arr.map(([a, l]) => `<option value="${App.esc(a)}"${a === v ? " selected" : ""}>${App.esc(l)}</option>`).join("");
+      const ttd = (atas, jabatan, o) => `<div class="ttd-kol"><div>${atas}</div><div>${App.esc(jabatan)}</div><div class="ttd-ruang"></div><div class="ttd-nama">${App.esc(o.nama || "(..................................)")}</div><div>${o.nip ? "NIP. " + App.esc(o.nip) : "NIP. .................................."}</div></div>`;
+      const opd = kop.opd || K.instansi || "";
+      el.querySelector(".wadah").innerHTML = `
+        <div class="kartu tak-cetak">
+          <div class="baris-alat" style="margin:0">
+            <input type="search" class="cari-rusak" placeholder="🔍 Cari nama, merk, kode, pemegang…" value="${App.esc(saringRusak.cari)}" style="min-width:240px;flex:1">
+            <label class="kecil">Jenis <select class="jenis-rusak">${opsi([["", "Semua"], ["kib_b", "KIB B (selain kendaraan)"], ["kend", "Kendaraan dinas"], ["kib_e", "KIB E"]], saringRusak.jenis)}</select></label>
+            <label class="kecil">Ruangan <select class="ruang-rusak">${opsi([["", "Semua ruangan"]].concat(opsiRuang), saringRusak.ruang)}</select></label>
+            <button type="button" class="tombol kecil-btn" data-usul-semua="1">☑ Usulkan semua</button>
+            <button type="button" class="tombol kecil-btn" data-usul-semua="0">☐ Kosongkan</button>
+            ${App.foto ? `<label class="kecil"><input type="checkbox" class="pakai-lampiran"${lampiranFoto ? " checked" : ""}> 📷 Sertakan lampiran foto saat dicetak</label>` : ""}
+          </div>
+          <p class="kecil" style="margin:6px 0 0"><span class="hitung-rusak"></span> Hapus centang pada barang yang <b>tidak</b> ikut diusulkan. Daftar ini diambil dari kondisi <b>Rusak Berat</b> di KIB B dan KIB E, dan tidak menghapus data KIB apa pun.</p>
+        </div>
+        <section class="lembar-cetak" data-nama="Rusak Berat" data-label="Daftar Usulan Penghapusan Barang Rusak Berat">
+          <div class="ctk-judul">DAFTAR BARANG MILIK DAERAH KONDISI RUSAK BERAT<br>YANG DIUSULKAN UNTUK PENGHAPUSAN</div>
+          <table class="ctk-info"><tbody>
+            <tr><td>Provinsi</td><td>: ${App.esc(kop.provinsi || "")}</td></tr>
+            <tr><td>Kabupaten</td><td>: ${App.esc(kop.kabupaten || "")}</td></tr>
+            <tr><td>Nama Perangkat Daerah</td><td>: ${App.esc(opd)}</td></tr>
+            <tr><td>Keadaan per</td><td>: ${App.esc(tglPanjang(tanggal))}</td></tr>
+            <tr class="info-ruang"><td>Ruangan</td><td class="isi-ruang"></td></tr>
+          </tbody></table>
+          <div class="tabel-bungkus"><table class="ctk-tabel tabel-rusak" data-lebar="${KOLOM_RUSAK.map((k) => k[1]).join(",")}"><thead>
+            <tr><th class="aksi">Usulkan</th>${KOLOM_RUSAK.map((k) => `<th style="width:${k[1]}%">${k[0]}</th>`).join("")}<th class="aksi"></th></tr>
+            <tr class="ctk-nomor"><th class="aksi"></th>${KOLOM_RUSAK.map((k, i) => `<th>${i + 1}</th>`).join("")}<th class="aksi"></th></tr>
+          </thead><tbody>${tb}
+            <tr class="ctk-tebal ctk-jumlah"><td class="aksi"></td><td></td><td colspan="6" class="tengah">JUMLAH</td><td class="angka tot-j"></td><td class="angka tot-h"></td><td></td><td></td><td></td><td class="aksi"></td></tr>
+          </tbody></table></div>
+          <div class="ttd ctk-ttd">${ttd("Mengetahui,", kepala.jabatan || "Kepala OPD", kepala)}<div class="ttd-kol"></div>${ttd(App.esc(kop.kota || "") + ", " + App.esc(tglPanjang(tanggal)), pengurus.jabatan || "Pengurus Barang Pengguna", pengurus)}</div>
+        </section>`;
+      terapkanRusak();
+      if (lampiranFoto) muatLampiran();
+    }
+    // saringan & centang tanpa menggambar ulang; nomor, jumlah, dan lampiran foto ikut menyesuaikan
+    function terapkanRusak() {
+      const w = el.querySelector(".wadah"), t = w.querySelector(".tabel-rusak");
+      if (!t) return;
+      const kataCari = saringRusak.cari.toLowerCase().split(/\s+/).filter(Boolean), ikut = new Set();
+      let n = 0, j = 0, h = 0, semua = 0;
+      t.querySelectorAll("tr[data-kunci]").forEach((r) => {
+        const d = r.dataset, ada = kataCari.every((k) => d.cari.includes(k)) && (!saringRusak.ruang || d.ruang === saringRusak.ruang) && (!saringRusak.jenis || d.jenis === saringRusak.jenis);
+        const usul = r.querySelector(".ikut-usul").checked;
+        r.style.display = ada ? "" : "none";
+        r.style.opacity = usul ? "" : ".45";
+        r.classList.toggle("tak-cetak", !usul);
+        if (ada) semua++;
+        if (ada && usul) { n++; j += Number(d.j) || 0; h += Number(d.h) || 0; ikut.add(d.kunci); }
+        r.querySelector("td.no").textContent = ada && usul ? n : "–";
+      });
+      t.querySelector(".tot-j").textContent = App.rp(j); t.querySelector(".tot-h").textContent = App.rp(h);
+      w.querySelector(".hitung-rusak").innerHTML = `<b>${App.rp(n)} dari ${App.rp(semua)} barang diusulkan</b>, nilai perolehan Rp ${App.rp(h)}.`;
+      const ir = w.querySelector(".info-ruang"); ir.style.display = saringRusak.ruang ? "" : "none";
+      ir.querySelector(".isi-ruang").textContent = ": " + (saringRusak.ruang === BELUM ? "Belum ditempatkan" : saringRusak.ruang ? labelRuang(petaRuang()[saringRusak.ruang]) : "");
+      w.querySelectorAll(".lampiran-foto figure").forEach((f) => { f.style.display = ikut.has(f.dataset.kunci) ? "" : "none"; });
+      const lf = w.querySelector(".lampiran-foto"); if (lf) lf.classList.toggle("tak-cetak", ![...lf.querySelectorAll("figure")].some((f) => f.style.display !== "none"));
+    }
+    // lampiran foto (hanya lewat 🖨 Cetak): foto ukuran kecil 400 px, cukup untuk lampiran dan ringan dimuat
+    let giliranFoto = 0;
+    async function muatLampiran() {
+      const w = el.querySelector(".wadah"), giliran = ++giliranFoto;
+      const lama = w.querySelector(".lampiran-foto"); if (lama) lama.remove();
+      const peta = Object.fromEntries(daftarRusak().map((b) => [b.id, b]));
+      const info = (await App.foto.semuaInfo()).filter((f) => peta[f.barangId]);
+      if (!info.length) { App.toast("Belum ada foto untuk barang Rusak Berat. Tambahkan lewat tombol 📷 di tiap baris.", 5000); return; }
+      App.toast("Memuat foto…", 3000);
+      const gbr = await Promise.all(info.map(async (f) => ({ f, src: await App.foto.gambar(f.id, true).catch(() => "") })));
+      if (giliran !== giliranFoto || !lampiranFoto || pilih !== RUSAK) return;
+      const urutan = Object.keys(peta);
+      gbr.sort((a, b) => urutan.indexOf(a.f.barangId) - urutan.indexOf(b.f.barangId));
+      const d = document.createElement("div");
+      d.className = "kartu lampiran-foto";
+      d.innerHTML = '<div class="ctk-judul">LAMPIRAN FOTO BARANG RUSAK BERAT YANG DIUSULKAN UNTUK PENGHAPUSAN</div><div class="kisi-foto">' + gbr.filter((g) => g.src).map(({ f, src }) => {
+        const b = peta[f.barangId];
+        return `<figure data-kunci="${App.esc(kunciB(b))}"><img src="${src}" alt="Foto ${App.esc(b.nama || "")}"><figcaption><b>${App.esc(b.nama || "")}</b><br>${App.esc([b.kode, b.register && "Reg. " + b.register].filter(Boolean).join(" · "))}<br>${App.esc([b.merk, b.tahun].filter(Boolean).join(" · "))}</figcaption></figure>`;
+      }).join("") + "</div>";
+      w.appendChild(d);
+      terapkanRusak();
+    }
+    function simpanUsul() {
+      el.querySelectorAll(".tabel-rusak tr[data-kunci]").forEach((r) => (r.querySelector(".ikut-usul").checked ? takUsul.delete(r.dataset.kunci) : takUsul.add(r.dataset.kunci)));
+      try { localStorage.setItem("beres_hapus_kecuali", JSON.stringify([...takUsul])); } catch (e) {}
+      terapkanRusak();
+    }
+
     // ---------- Kerangka halaman ----------
     function gambar() {
       const sel = el.querySelector(".pilih-ruang");
-      sel.innerHTML = `<option value="">— Ringkasan semua ruangan —</option><option value="${SEMUA}"${pilih === SEMUA ? " selected" : ""}>📋 Semua barang (bisa diurutkan &amp; dicentang)</option>` +
+      sel.innerHTML = `<option value="">— Ringkasan semua ruangan —</option><option value="${SEMUA}"${pilih === SEMUA ? " selected" : ""}>📋 Semua barang (bisa diurutkan &amp; dicentang)</option><option value="${RUSAK}"${pilih === RUSAK ? " selected" : ""}>🗑 Barang Rusak Berat — usulan penghapusan</option>` +
         ruangan.map((r) => `<option value="${App.esc(r.id)}"${r.id === pilih ? " selected" : ""}>${App.esc(labelRuang(r))}${r.jenis === "Gudang" ? " (Gudang)" : ""}</option>`).join("") +
         `<option value="${BELUM}"${pilih === BELUM ? " selected" : ""}>⚠ Belum ditempatkan</option>` +
         (banding ? `<option value="${BANDING}"${pilih === BANDING ? " selected" : ""}>⤒ Hasil bandingkan KIR lama</option>` : "");
@@ -700,7 +816,7 @@ App.daftarModul({
       el.querySelectorAll(".hanya-satu-kir").forEach((x) => (x.hidden = !pilih || pilih === BANDING));
       // kop umum aplikasi tidak dipakai; KIR punya kop sendiri
       document.getElementById("kop-cetak").innerHTML = "";
-      if (pilih === BANDING) gambarBanding(); else if (pilih === SEMUA) gambarSemua(); else if (pilih) gambarKIR(); else gambarRingkasan();
+      if (pilih === BANDING) gambarBanding(); else if (pilih === RUSAK) gambarRusak(); else if (pilih === SEMUA) gambarSemua(); else if (pilih) gambarKIR(); else gambarRingkasan();
     }
 
     el.innerHTML = `
@@ -758,7 +874,7 @@ App.daftarModul({
         App.toast("Gagal membaca file: " + (x.message || x), 8000);
       }
     };
-    const namaKir = () => pilih === BANDING ? "Perbandingan KIR lama - " + String((banding || {}).file || "").replace(/\.\w+$/, "") : pilih === SEMUA ? "Daftar Barang Semua Ruangan" : "KIR " + ((pilih === BELUM ? { nama: "Belum ditempatkan" } : petaRuang()[pilih]) || {}).nama;
+    const namaKir = () => pilih === RUSAK ? "Usulan Penghapusan Barang Rusak Berat" : pilih === BANDING ? "Perbandingan KIR lama - " + String((banding || {}).file || "").replace(/\.\w+$/, "") : pilih === SEMUA ? "Daftar Barang Semua Ruangan" : "KIR " + ((pilih === BELUM ? { nama: "Belum ditempatkan" } : petaRuang()[pilih]) || {}).nama;
     el.querySelector("[data-pdf]").onclick = () => App.unduh("pdf", el.querySelector(".wadah"), namaKir());
     el.querySelector("[data-excel]").onclick = () => App.unduh("excel", el.querySelector(".wadah"), namaKir());
     el.querySelector(".wadah").onclick = (e) => {
@@ -777,12 +893,14 @@ App.daftarModul({
         if (t && !t.value && satu.length === 1 && satu[0]) t.value = satu[0];
         hitungPilih();
       }
+      const us = e.target.closest("[data-usul-semua]");
+      if (us) { el.querySelectorAll(".tabel-rusak tr[data-kunci]").forEach((r) => { if (r.style.display !== "none") r.querySelector(".ikut-usul").checked = us.dataset.usulSemua === "1"; }); simpanUsul(); }
       const th = e.target.closest("th[data-urut]");
       if (th) aturUrut(th.dataset.urut);
       const ft = e.target.closest("[data-foto]");
       if (ft) {
         const [kol, id] = ft.dataset.foto.split("|");
-        const b = barang.find((x) => x._s.koleksi === kol && x.id === id);
+        const b = cariBarang(kol, id);
         if (b) {
           const asli = tanpaBantu(Object.assign({}, b));
           App.foto.buka(kol, asli, { boleh: App.bolehTulis(b._s.modul), setelah: async () => { petaFoto = await App.foto.peta(); gambar(); } });
@@ -795,9 +913,14 @@ App.daftarModul({
       if (e.target.classList.contains("saring-kondisi")) { saring.kondisi = e.target.value; terapkanSaring(); }
       if (e.target.classList.contains("saring-ruang")) { saring.ruang = e.target.value; terapkanSaring(); }
       if (e.target.classList.contains("saring-sumber")) { saring.sumber = e.target.value; terapkanSaring(); }
+      if (e.target.classList.contains("ikut-usul")) simpanUsul();
+      if (e.target.classList.contains("jenis-rusak")) { saringRusak.jenis = e.target.value; terapkanRusak(); }
+      if (e.target.classList.contains("ruang-rusak")) { saringRusak.ruang = e.target.value; terapkanRusak(); }
+      if (e.target.classList.contains("pakai-lampiran")) { lampiranFoto = e.target.checked; if (lampiranFoto) muatLampiran(); else { const l = el.querySelector(".lampiran-foto"); if (l) l.remove(); } }
       if (e.target.classList.contains("peta-ruang-lama")) { petaRuangLama[e.target.dataset.nama] = e.target.value; gambarJaga(); }
     };
     el.querySelector(".wadah").oninput = (e) => {
+      if (e.target.classList.contains("cari-rusak")) { saringRusak.cari = e.target.value.trim(); terapkanRusak(); }
       if (e.target.classList.contains("cari-semua")) { saring.cari = e.target.value.trim(); terapkanSaring(); }
     };
     gambar();
