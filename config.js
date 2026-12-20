@@ -86,6 +86,7 @@ window.KONFIG = {
             "kib-d",
             "kib-e",
             "kib-f",
+            "penghapusan",         // Penghapusan Barang: calon (Rusak Berat) → usulan + surat Word → proses → SK (tidak menghapus data KIB)
         ]},
     ]},
 

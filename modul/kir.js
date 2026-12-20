@@ -234,7 +234,7 @@ App.daftarModul({
       html = asalJumlah(tot.n) + pitaLaptop(barang) + html;
       el.querySelector(".wadah").innerHTML = `<div class="kartu"><div class="baris-alat" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Ringkasan per ruangan</h2>
         <button class="tombol" data-buka="${SEMUA}" title="Semua barang dalam satu tabel: cari, saring, urutkan, centang & pindahkan">📋 Lihat semua barang</button>
-        <button class="tombol" data-buka="${RUSAK}" title="Daftar barang kondisi Rusak Berat semua ruangan, siap cetak">🗑 Barang Rusak Berat (${App.rp(daftarRusak().length)})</button></div>${html}</div>`;
+        ${App.bolehLihat("penghapusan") ? `<a class="tombol" href="#/penghapusan" style="text-decoration:none" title="Menu Penghapusan Barang: calon, usulan & surat, proses, sudah dihapus">🗑 Barang Rusak Berat (${App.rp(daftarRusak().length)}) → Penghapusan</a>` : `<button class="tombol" data-buka="${RUSAK}" title="Daftar barang kondisi Rusak Berat semua ruangan, siap cetak">🗑 Barang Rusak Berat (${App.rp(daftarRusak().length)})</button>`}</div>${html}</div>`;
     }
 
     // ---------- KIR satu ruangan ----------
