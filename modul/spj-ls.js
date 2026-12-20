@@ -623,8 +623,8 @@ App.daftarModul({
           ${nK > 1 ? `<td class="angka vol-tot" data-i="${i}">${rp(it.vol)}</td>` : ""}<td class="angka sisa-akhir" data-i="${i}"></td><td class="angka jml-item" data-i="${i}"></td><td class="angka sisa-rp" data-i="${i}"></td></tr>`; }).join("")
         || `<tr><td colspan="${11 + nK}" class="kosong">Kontrak ini belum punya rincian barang.</td></tr>`;
       const barisKirim = KS.map((k, ki) => `<tr><td class="tengah" style="white-space:nowrap">${ki + 1}${bisaTulis && nK > 1 ? ` <button type="button" class="tombol kecil-btn bahaya" data-hapus-kirim="${ki}" title="Hapus pengiriman ke-${ki + 1}">✕ Hapus</button>` : ""}</td><td><input type="date" data-kt="${ki}" value="${e(k.tanggal || "")}"${mati}></td>
-        <td><input data-kn="${ki}:noBapb" value="${e(k.noBapb || "")}" placeholder="${e(noOto(p, "bapb", k.tanggal || p.tanggal, nK > 1 ? ki + 1 : 0))}" style="width:100%;min-width:260px"${mati}></td>
-        <td><input data-kn="${ki}:noBasthp" value="${e(k.noBasthp || "")}" placeholder="${e(noOto(p, "basthp", k.tanggal || p.tanggal, nK > 1 ? ki + 1 : 0))}" style="width:100%;min-width:260px"${mati}></td>
+        <td><input data-kn="${ki}:noBapb" value="${e(k.noBapb || noOto(p, "bapb", k.tanggal || p.tanggal, nK > 1 ? ki + 1 : 0))}" data-oto="${e(noOto(p, "bapb", k.tanggal || p.tanggal, nK > 1 ? ki + 1 : 0))}" style="width:100%;min-width:260px"${mati}></td>
+        <td><input data-kn="${ki}:noBasthp" value="${e(k.noBasthp || noOto(p, "basthp", k.tanggal || p.tanggal, nK > 1 ? ki + 1 : 0))}" data-oto="${e(noOto(p, "basthp", k.tanggal || p.tanggal, nK > 1 ? ki + 1 : 0))}" style="width:100%;min-width:260px"${mati}></td>
         <td class="angka kirim-jml" data-k="${ki}"></td></tr>`).join("");
       const barisPajak = (p.pajak || []).map((t, i) => `<tr><td><input data-pj="${i}" data-f="nama" value="${e(t.nama)}" style="width:100%"${mati}></td><td><input data-pj="${i}" data-f="tarif" inputmode="decimal" value="${String(t.tarif).replace(".", ",")}" style="width:70px;text-align:right"${mati}> %</td>
         <td><select data-pj="${i}" data-f="dasar"${mati}><option value="bruto"${t.dasar !== "dpp" ? " selected" : ""}>dari nilai bruto</option><option value="dpp"${t.dasar === "dpp" ? " selected" : ""}>dari DPP (nilai × 100/111)</option></select></td>
@@ -667,7 +667,7 @@ App.daftarModul({
             <div class="tabel-bungkus"><table><thead><tr><th>No</th><th>Barang / Spesifikasi</th><th>Satuan</th><th class="angka">Harga (Rp)</th><th>PPN</th><th class="angka">Volume kontrak</th><th class="angka">Sisa sebelum termin ini</th>
               ${KS.map((k, ki) => `<th>${nK > 1 ? "Pengiriman " + (ki + 1) : "Volume termin ini"}<div class="kecil">${e(k.tanggal ? tglPanjang(k.tanggal) : "")}</div></th>`).join("")}${nK > 1 ? '<th class="angka">Jumlah volume</th>' : ""}<th class="angka">Sisa setelah termin ini</th><th class="angka">Jumlah + PPN (Rp)</th><th class="angka">Nilai sisa + PPN (Rp)</th></tr></thead>
               <tbody>${barisItem}</tbody><tfoot><tr class="total"><td></td><td colspan="${7 + nK + (nK > 1 ? 1 : 0)}">Jumlah termin ini (bruto, termasuk PPN) · nilai sisa kontrak</td><td class="angka tot-bruto"></td><td class="angka tot-sisa"></td></tr></tfoot></table></div>
-            <div class="tabel-bungkus" style="margin-top:8px"><table><thead><tr><th>Pengiriman</th><th>Tanggal pemeriksaan & serah terima</th><th>Nomor BA Pemeriksaan (kosong = otomatis)</th><th>Nomor BA Serah Terima (kosong = otomatis)</th><th class="angka">Nilai (Rp)</th></tr></thead><tbody>${barisKirim}</tbody></table></div></details>
+            <div class="tabel-bungkus" style="margin-top:8px"><table><thead><tr><th>Pengiriman</th><th>Tanggal pemeriksaan & serah terima</th><th>Nomor BA Pemeriksaan (otomatis, bisa diubah)</th><th>Nomor BA Serah Terima (otomatis, bisa diubah)</th><th class="angka">Nilai (Rp)</th></tr></thead><tbody>${barisKirim}</tbody></table></div></details>
           <details open><summary><b>4. Pajak & pembayaran</b></summary>
             <div class="tabel-bungkus"><table><thead><tr><th>Pajak</th><th>Tarif</th><th>Dasar</th><th class="angka">Jumlah (Rp)</th><th></th></tr></thead><tbody>${barisPajak || '<tr><td colspan="5" class="kosong">Belum ada pajak.</td></tr>'}</tbody>
               <tfoot><tr class="total"><td colspan="3">Jumlah diterima penyedia</td><td class="angka tot-net"></td><td></td></tr></tfoot></table></div>
@@ -862,7 +862,8 @@ App.daftarModul({
       }
       if (d.kv != null) { const [ki, i] = d.kv.split(":").map(Number), n = angkaDari(t.value), ks = pastikanKirim(p); (ks[ki].vol = ks[ki].vol || [])[i] = n > 0 ? n : 0; t.value = n > 0 ? String(n).replace(".", ",") : ""; sinkronVol(p); nantiSimpan(p); return segarkan(); }
       if (d.kt != null) { const ks = pastikanKirim(p); if (!t.value) { t.value = ks[Number(d.kt)].tanggal || ""; return; } ks[Number(d.kt)].tanggal = t.value; nantiSimpan(p); return gambar(); }
-      if (d.kn != null) { const [ki, f] = d.kn.split(":"), ks = pastikanKirim(p); ks[Number(ki)][f] = t.value.trim(); nantiSimpan(p); return segarkan(); }
+      // nomor BA per pengiriman: tampil nomor otomatis; disimpan hanya bila diketik lain (dikosongkan / sama = kembali otomatis)
+      if (d.kn != null) { const [ki, f] = d.kn.split(":"), ks = pastikanKirim(p), v = t.value.trim(); ks[Number(ki)][f] = v === (d.oto || "") ? "" : v; if (!v) t.value = d.oto || ""; nantiSimpan(p); return segarkan(); }
       if (d.pj != null) { const r = p.pajak[Number(d.pj)]; r[d.f] = d.f === "tarif" ? angkaDari(t.value) : t.value.trim(); nantiSimpan(p); return segarkan(); }
     };
     gambar();
