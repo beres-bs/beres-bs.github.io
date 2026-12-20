@@ -23,6 +23,7 @@ App.daftarModul({
     const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
     const ROM = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
     const tglPanjang = (iso) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "");
+    const tglPendek = (iso) => (iso ? iso.slice(8, 10) + "-" + iso.slice(5, 7) + "-" + iso.slice(0, 4) : "");
     const tglAtauTitik = (iso) => (iso ? tglPanjang(iso) : "........ " + TITIK);
     const eb = (s) => e(s).replace(/\n/g, "<br>");
     // ---------- terbilang ----------
@@ -133,12 +134,36 @@ App.daftarModul({
       daftar.forEach((r) => { const s = kata(r.nama).filter((w) => cari.has(w)).length; if (s > skor) { skor = s; best = r; } });
       return best ? { kode: best.kode, nama: best.nama } : daftar.length === 1 ? { kode: daftar[0].kode, nama: daftar[0].nama } : { kode: "", nama: "" };
     }
+    // "A", "A dan B", "A, B dan C"
+    const gabungDan = (a) => (a.length < 2 ? a[0] || "" : a.slice(0, -1).join(", ") + " dan " + a[a.length - 1]);
+    /* Rekening per barang (rincian SP tidak memuat rekening): tiap barang dicocokkan ke rekening DPA sub-kegiatan;
+       kontrak gabungan (mis. cetak + ATK + kertas) → beberapa rekening. Hasil: { kode, nama, uraian, daftar } */
+    function rekGabung(c) {
+      const daftar = rekDpa(cariKeg(c.kegiatan)), umum = tebakRek(c), pakai = [];
+      if (!c.rekening && daftar.length > 1) (c.rincian || []).forEach((it) => {
+        const cari = new Set(kata(it.nama)); let best = null, skor = 0;
+        daftar.forEach((r) => { const s = kata(r.nama).filter((w) => cari.has(w)).length; if (s > skor) { skor = s; best = r; } });
+        const r = best || (umum.kode ? umum : null); if (r && !pakai.some((y) => y.kode === r.kode)) pakai.push({ kode: r.kode, nama: r.nama });
+      });
+      if (!pakai.length && umum.kode) pakai.push(umum);
+      return { kode: pakai.map((r) => r.kode).join(", "), nama: pakai.map((r) => r.nama).join(", "), uraian: uraianGabung(pakai.map((r) => r.nama)), daftar: pakai };
+    }
+    /* uraian dari beberapa nama rekening: awalan yang sama ditulis sekali, mis.
+       "Belanja Alat/Bahan untuk Kegiatan Kantor-Kertas dan Cover, Bahan Cetak dan Alat Tulis Kantor" */
+    function uraianGabung(nama) {
+      if (nama.length < 2) return nama[0] || "";
+      const awal = nama[0].includes("-") ? nama[0].slice(0, nama[0].lastIndexOf("-") + 1) : "";
+      if (awal && nama.every((n) => n.startsWith(awal))) return awal + gabungDan(nama.map((n) => n.slice(awal.length)));
+      return gabungDan(nama);
+    }
+    // jenis belanja dari kode rekening (5.1.02.01 barang pakai habis, 5.1.02.02 jasa, 5.1.02.03 pemeliharaan, 5.2 modal)
+    const jenisDariRek = (kode) => (/^5\.1\.02\.02/.test(kode) ? "Belanja Jasa" : /^5\.1\.02\.03/.test(kode) ? "Belanja Pemeliharaan" : /^5\.2/.test(kode) ? "Belanja Modal" : "Belanja Bahan Habis Pakai");
     const PRESET = [["PHR / PB1 10%", 10, "bruto"], ["PPh 21 2,5%", 2.5, "bruto"], ["PPN 11%", 11, "dpp"], ["PPh 22 1,5%", 1.5, "dpp"], ["PPh 23 2%", 2, "dpp"]];
     const pajakAwal = (teks) => (/makan|minum|konsumsi|catering|katering/i.test(teks) ? [PRESET[0], PRESET[1]] : []).map(([nama, tarif, dasar]) => ({ nama, tarif, dasar }));
 
     // ---------- tampilan: status ----------
-    let sub = "", buka = "";
-    try { sub = sessionStorage.getItem("spjls_sub") || ""; buka = sessionStorage.getItem("spjls_buka") || ""; } catch (x) {}
+    let sub = "", buka = "", rekap = false;
+    try { sub = sessionStorage.getItem("spjls_sub") || ""; buka = sessionStorage.getItem("spjls_buka") || ""; rekap = sessionStorage.getItem("spjls_rekap") === "1"; } catch (x) {}
     if (sub && !kegiatan.some((k) => k.id === sub)) sub = "";
     if (buka && !cariCair(buka)) buka = "";
     // Surat Pengantar pengesahan SPJ dibuat per sub-kegiatan per bulan → menu Laporan SPJ Bulanan
@@ -156,6 +181,10 @@ App.daftarModul({
     const gagal = (x) => { console.error(x); App.toast("Gagal menyimpan: " + (x.message || x), 7000); };
     async function simpanP(p) {
       sinkronVol(p); p.bruto = bruto(p); p.pajakJml = pajakDari(p, p.bruto);   // dipakai menu Laporan SPJ Bulanan
+      // rekening gabungan: nilai (termasuk PPN) per rekening → Laporan SPJ dipecah per objek belanja
+      if (daftarRekP(p)) { const rows = itemAktif(p).map((x) => Object.assign({ n: nilaiBaris(x.harga, x.vol, x.ppnTarif) }, x)); const kd = daftarRekP(p);
+        p.rincianRek = kelompokRek(p, rows).map(([judulRek, isi]) => { const r = kd.find((y) => judulRek.startsWith(y.kode + " ")) || {}; return { kode: r.kode || "", nama: r.nama || "", jumlah: isi.reduce((s, x) => s + x.n.jml, 0) }; }); }
+      else delete p.rincianRek;
       try { const r = await App.db.simpan(KOL, p), i = cair.findIndex((x) => x.id === r.id); if (i < 0) cair.push(r); else cair[i] = r; return r; } catch (x) { gagal(x); return null; }
     }
     let jam = null, tunda = null;
@@ -171,7 +200,7 @@ App.daftarModul({
     async function baru(c) {
       const lain = cairKontrak(c.id), prev = lain[lain.length - 1] || null;
       const akhir = cair.slice().sort((a, b) => String(a._waktu || a.tanggal || "").localeCompare(String(b._waktu || b.tanggal || ""))).pop() || {};
-      const k = cariKeg(c.kegiatan), rek = prev ? { kode: prev.rekKode, nama: prev.rekNama } : tebakRek(c);
+      const k = cariKeg(c.kegiatan), rek = prev ? { kode: prev.rekKode, nama: prev.rekNama, uraian: prev.uraian } : rekGabung(c);
       let bapbTtd = "ppkPptk"; try { bapbTtd = localStorage.getItem("beres_spjls_bapb2") || "ppkPptk"; } catch (x) {}   // bawaan: draf BA (PPK dibantu PPTK)
       const p = {
         tahun: T, kegiatan: c.kegiatan, kontrak: c.id, status: "Draf",
@@ -181,8 +210,8 @@ App.daftarModul({
         pajak: prev ? (prev.pajak || []).map((x) => Object.assign({}, x)) : pajakAwal([rek.nama, c.paket].concat((c.rincian || []).map((x) => x.nama)).join(" "))
           .concat((c.rincian || []).some((x, i) => ppnDariKontrak(c, i) > 0) ? [{ nama: "PPN 11%", tarif: 11, dasar: "dpp" }] : []),
         dpaNo: prev ? prev.dpaNo || "" : akhir.dpaNo || "", dpaTgl: prev ? prev.dpaTgl || "" : akhir.dpaTgl || "",
-        rekKode: rek.kode || "", rekNama: rek.nama || "", uraian: (prev && prev.uraian) || rek.nama || c.paket || "",
-        jenisBelanja: (prev && prev.jenisBelanja) || "Belanja Bahan Habis Pakai",
+        rekKode: rek.kode || "", rekNama: rek.nama || "", uraian: rek.uraian || rek.nama || c.paket || "",
+        jenisBelanja: (prev && prev.jenisBelanja) || jenisDariRek(rek.kode || ""),
         program: (prev && prev.program) || k.program || "", kegiatanNama: (prev && prev.kegiatanNama) || k.kegiatan || "",
         bapbTtd,
       };
@@ -225,7 +254,7 @@ App.daftarModul({
       }
       return `<div class="kartu tak-cetak"><div class="baris-alat" style="margin:0">
           <label style="flex:1;min-width:280px">Sub-kegiatan <select class="pilih-sub" style="width:100%"><option value="">— pilih sub-kegiatan —</option>${opsi}</select></label>
-          ${sub ? '<button type="button" class="tombol" data-cetak>🖨 Cetak daftar</button>' : ""}</div>
+          ${sub ? '<button type="button" class="tombol" data-cetak>🖨 Cetak daftar</button>' : ""}<button type="button" class="tombol" data-rekap="1" title="Semua nomor surat SPJ LS TA ini, per bidang">📋 Rekap nomor surat</button></div>
           <details class="kecil" style="margin:8px 0 0"><summary><b>⚙ Format nomor surat</b> — diketik sekali, berlaku semua sub-kegiatan TA ${T}: <code>${e(polaNomor())}</code></summary>
             <div class="form-spj">
               <label class="lebar">Format nomor ({no} = nomor berkas, {jenis} = kode dokumen, {bidang} = B.1–B.5, {bulan} = bulan Romawi, {tahun})
@@ -299,16 +328,29 @@ App.daftarModul({
     const judul = (t, no) => `<div class="judul-surat">${t}</div>${no != null ? `<div class="nomor-surat">Nomor : ${no}</div>` : ""}`;
     // tabel barang: kolom PPN per barang muncul bila ada barang kena PPN (Ringkasan Kontrak: selalu)
     const pctPpn = (t) => (Math.round(t * 10000) / 100).toLocaleString("id-ID") + "%";
+    /* rekening gabungan: "k1, k2" + "Belanja A, Belanja B" → barang dikelompokkan per rekening (dicocokkan dari nama barang);
+       nomor urut barang tetap berlanjut. rekening = teks rekTeks(p) atau objek p (punya rekKode/rekNama). */
+    const daftarRekP = (p) => { const kd = String(p.rekKode || "").split(/\s*,\s*/).filter(Boolean), nm = String(p.rekNama || "").split(/\s*,\s*(?=Belanja)/i).filter(Boolean);
+      return kd.length > 1 && kd.length === nm.length ? kd.map((k, i) => ({ kode: k, nama: nm[i] })) : null; };
+    function kelompokRek(rekening, rows) {
+      const banyak = rekening && typeof rekening === "object" ? daftarRekP(rekening) : null;
+      rows.forEach((x, i) => (x._no = i + 1));
+      if (!banyak) { const t = rekening && typeof rekening === "object" ? rekTeks(rekening) : rekening; return [[t || "", rows]]; }
+      const grup = banyak.map((r) => [r.kode + " " + r.nama, [], new Set(kata(r.nama))]);
+      rows.forEach((x) => { const w = kata(x.nama); let bi = 0, bs = 0; grup.forEach((g, gi) => { const s = w.filter((y) => g[2].has(y)).length; if (s > bs) { bs = s; bi = gi; } }); grup[bi][1].push(x); });
+      let n = 0; const hasil = grup.filter((g) => g[1].length).map((g) => [g[0], g[1]]); hasil.forEach((g) => g[1].forEach((x) => (x._no = ++n)));
+      return hasil;
+    }
     const tabelBarang = (rekening, items, paksaPpn) => {
       const rows = items.map((x) => Object.assign({ n: nilaiBaris(x.harga, x.vol, x.ppnTarif) }, x)), adaPpn = paksaPpn || rows.some((x) => x.n.ppn);
       const tot = (k) => rows.reduce((s, x) => s + x.n[k], 0), kol = adaPpn ? 8 : 6;
       return `<table class="tabel-surat"><thead><tr><th style="width:5%">No</th><th>Jenis Barang dan Spesifikasi</th><th style="width:8%">Volume</th><th style="width:9%">Satuan</th><th style="width:${adaPpn ? 12 : 15}%">Harga Satuan (Rp)</th><th style="width:${adaPpn ? 13 : 16}%">Jumlah (Rp)</th>${adaPpn ? '<th style="width:11%">PPN (Rp)</th><th style="width:13%">Jumlah + PPN (Rp)</th>' : ""}</tr></thead><tbody>
-        ${rekening ? `<tr><td></td><td colspan="${kol - 1}"><b>${e(rekening)}</b></td></tr>` : ""}
-        ${rows.map((x, i) => `<tr><td class="tengah">${i + 1}.</td><td>${eb(x.nama)}</td><td class="tengah">${rp(x.vol)}</td><td class="tengah">${e(x.satuan || "")}</td><td class="angka">${rp(x.harga)}</td><td class="angka">${rp(x.n.dpp)}</td>${adaPpn ? `<td class="angka">${x.n.ppn ? rp(x.n.ppn) + `<div class="kecil-ppn">${pctPpn(x.ppnTarif)}</div>` : "-"}</td><td class="angka">${rp(x.n.jml)}</td>` : ""}</tr>`).join("")}
+        ${kelompokRek(rekening, rows).map(([judulRek, isi]) => `${judulRek ? `<tr><td></td><td colspan="${kol - 1}"><b>${e(judulRek)}</b></td></tr>` : ""}
+        ${isi.map((x) => `<tr><td class="tengah">${x._no}.</td><td>${eb(x.nama)}</td><td class="tengah">${rp(x.vol)}</td><td class="tengah">${e(x.satuan || "")}</td><td class="angka">${rp(x.harga)}</td><td class="angka">${rp(x.n.dpp)}</td>${adaPpn ? `<td class="angka">${x.n.ppn ? rp(x.n.ppn) + `<div class="kecil-ppn">${pctPpn(x.ppnTarif)}</div>` : "-"}</td><td class="angka">${rp(x.n.jml)}</td>` : ""}</tr>`).join("")}`).join("")}
         <tr><td colspan="5" class="tengah"><b>TOTAL</b></td><td class="angka"><b>${rp(tot("dpp"))}</b></td>${adaPpn ? `<td class="angka"><b>${rp(tot("ppn"))}</b></td><td class="angka"><b>${rp(tot("jml"))}</b></td>` : ""}</tr></tbody></table>`;
     };
-    const tabelTermin = (p) => tabelBarang(rekTeks(p), itemAktif(p));
-    const tabelKirim = (p, k) => tabelBarang(rekTeks(p), itemKirim(p, k));
+    const tabelTermin = (p) => tabelBarang(p, itemAktif(p));
+    const tabelKirim = (p, k) => tabelBarang(p, itemKirim(p, k));
     const kirimTeks = (p, k) => `termin ke-${e(p.termin)}${banyakKirim(p) ? ", pengiriman ke-" + k.ke : ""}`;
     const daftarTglKirim = (p) => kirimAktif(p).map((k) => tglAtauTitik(k.tanggal)).join("; ");
     const ol = (arr) => `<ol>${arr.map((x) => `<li>${x}</li>`).join("")}</ol>`;
@@ -455,7 +497,7 @@ App.daftarModul({
         <table class="tanpa-garis data-abjad">${[["Nomor dan tanggal DPA", e(p.dpaNo || TITIK) + " Tanggal " + e(tglAtauTitik(p.dpaTgl))], ["Kode dan Nama Sub Kegiatan", e(x.k.kode || "") + " " + e(subTeks(x))], ["Kode dan Nama Rekening Belanja", e(rekTeks(p) || TITIK)],
           ["Nomor dan Tanggal SP / Kontrak", spTeks(x) + (x.c.noAdendum ? "<br>Adendum " + e(x.c.noAdendum) + (x.c.tglAdendum ? " Tanggal " + e(tglPanjang(x.c.tglAdendum)) : "") : "")], ["Nama Perusahaan", e(x.pny.nama || TITIK)], ["NPWP Perusahaan", e(x.pny.npwp || TITIK)],
           ["Alamat Perusahaan", e(x.pny.alamat || TITIK)], ["Nilai SP / Kontrak", "Rp. " + rpStrip(x.nil)], ["Uraian dan volume pekerjaan", ""]].map(([a, b], i) => `<tr><td class="no-p">${i + 1}.</td><td class="lbl-r">${a}</td><td class="tt-p">:</td><td>${b}</td></tr>`).join("")}</table>
-        ${tabelBarang(rekTeks(p), items, true)}
+        ${tabelBarang(p, items, true)}
         <table class="tanpa-garis data-abjad">${[["Cara pembayaran", `SP2D LS melalui Badan Keuangan Daerah Kabupaten ${e(KAB)} kepada ${e(x.pny.bank || TITIK)} Nomor Rekening ${e(x.pny.rekening || TITIK)} a.n. <b>${e(x.pny.atasNama || x.pny.direktur || TITIK)}</b>`],
           ["Jangka Waktu Pelaksanaan", e(tglAtauTitik(x.c.tglSp)) + (waktu ? " s.d. " + e(waktu) : "")], ["Tanggal Penyelesaian Pekerjaan", e(waktu || TITIK)], ["Jangka waktu pemeliharaan", "-"],
           ["Ketentuan Sanksi", `1/1000 (satu perseribu) dari Rp. ${rpStrip(x.nil)} dan setinggi-tingginya 5% (lima persen) untuk setiap hari keterlambatan.`]].map(([a, b], i) => `<tr><td class="no-p">${i + 10}.</td><td class="lbl-r">${a}</td><td class="tt-p">:</td><td>${b}</td></tr>`).join("")}</table>
@@ -517,7 +559,9 @@ App.daftarModul({
       if (bisaTulis) {
         let ubah = false;
         const c0 = cariKontrak(p.kontrak);
-        if (c0 && !p.rekKode) { const r = tebakRek(c0); if (r.kode) { p.rekKode = r.kode; p.rekNama = r.nama || ""; if (!p.uraian) p.uraian = r.nama || ""; ubah = true; } }
+        if (c0 && !p.rekKode) { const r = rekGabung(c0); if (r.kode) { p.rekKode = r.kode; p.rekNama = r.nama || ""; if (!p.uraian || p.uraian === c0.paket) p.uraian = r.uraian; ubah = true; } }
+        // uraian lama = nama paket (mis. "A MM Koordinasi Penyusunan") → ganti dengan nama rekening belanja
+        if (c0 && p.rekNama && (!p.uraian || p.uraian === c0.paket)) { const r = rekGabung(c0); p.uraian = p.rekKode === r.kode ? r.uraian : uraianGabung(p.rekNama.split(/\s*,\s*(?=Belanja)/)); ubah = true; }
         if (p.rekKode && !p.rekNama) { const r = rekDpa(cariKeg(p.kegiatan)).find((y) => y.kode === p.rekKode); if (r && r.nama) { p.rekNama = r.nama; ubah = true; } }
         if (c0) (p.items || []).forEach((it, i) => { if (it.ppnTarif == null) { it.ppnTarif = ppnDariKontrak(c0, i); ubah = true; } });
         if (ubah) nantiSimpan(p);
@@ -533,10 +577,10 @@ App.daftarModul({
           ${KS.map((k, ki) => `<td><input data-kv="${ki}:${i}" inputmode="decimal" style="width:70px;text-align:right" value="${angkaV((k.vol || [])[i])}" aria-label="Volume pengiriman ${ki + 1}"${mati}></td>`).join("")}
           ${nK > 1 ? `<td class="angka vol-tot" data-i="${i}">${rp(it.vol)}</td>` : ""}<td class="angka sisa-akhir" data-i="${i}"></td><td class="angka jml-item" data-i="${i}"></td></tr>`; }).join("")
         || `<tr><td colspan="${10 + nK}" class="kosong">Kontrak ini belum punya rincian barang.</td></tr>`;
-      const barisKirim = KS.map((k, ki) => `<tr><td class="tengah">${ki + 1}</td><td><input type="date" data-kt="${ki}" value="${e(k.tanggal || "")}"${mati}></td>
+      const barisKirim = KS.map((k, ki) => `<tr><td class="tengah" style="white-space:nowrap">${ki + 1}${bisaTulis && nK > 1 ? ` <button type="button" class="tombol kecil-btn bahaya" data-hapus-kirim="${ki}" title="Hapus pengiriman ke-${ki + 1}">✕ Hapus</button>` : ""}</td><td><input type="date" data-kt="${ki}" value="${e(k.tanggal || "")}"${mati}></td>
         <td><input data-kn="${ki}:noBapb" value="${e(k.noBapb || "")}" placeholder="${e(noOto(p, "bapb", k.tanggal || p.tanggal, nK > 1 ? ki + 1 : 0))}" style="width:100%;min-width:260px"${mati}></td>
         <td><input data-kn="${ki}:noBasthp" value="${e(k.noBasthp || "")}" placeholder="${e(noOto(p, "basthp", k.tanggal || p.tanggal, nK > 1 ? ki + 1 : 0))}" style="width:100%;min-width:260px"${mati}></td>
-        <td class="angka kirim-jml" data-k="${ki}"></td><td>${bisaTulis && nK > 1 ? `<button type="button" class="tombol kecil-btn bahaya" data-hapus-kirim="${ki}" title="Hapus pengiriman ini">✕</button>` : ""}</td></tr>`).join("");
+        <td class="angka kirim-jml" data-k="${ki}"></td></tr>`).join("");
       const barisPajak = (p.pajak || []).map((t, i) => `<tr><td><input data-pj="${i}" data-f="nama" value="${e(t.nama)}" style="width:100%"${mati}></td><td><input data-pj="${i}" data-f="tarif" inputmode="decimal" value="${String(t.tarif).replace(".", ",")}" style="width:70px;text-align:right"${mati}> %</td>
         <td><select data-pj="${i}" data-f="dasar"${mati}><option value="bruto"${t.dasar !== "dpp" ? " selected" : ""}>dari nilai bruto</option><option value="dpp"${t.dasar === "dpp" ? " selected" : ""}>dari DPP (nilai × 100/111)</option></select></td>
         <td class="angka pj-jml" data-i="${i}"></td><td>${bisaTulis ? `<button type="button" class="tombol kecil-btn bahaya" data-hapus-pj="${i}" title="Hapus pajak ini">✕</button>` : ""}</td></tr>`).join("");
@@ -578,7 +622,7 @@ App.daftarModul({
             <div class="tabel-bungkus"><table><thead><tr><th>No</th><th>Barang / Spesifikasi</th><th>Satuan</th><th class="angka">Harga (Rp)</th><th>PPN</th><th class="angka">Volume kontrak</th><th class="angka">Sisa sebelum termin ini</th>
               ${KS.map((k, ki) => `<th>${nK > 1 ? "Pengiriman " + (ki + 1) : "Volume termin ini"}<div class="kecil">${e(k.tanggal ? tglPanjang(k.tanggal) : "")}</div></th>`).join("")}${nK > 1 ? '<th class="angka">Jumlah volume</th>' : ""}<th class="angka">Sisa setelah termin ini</th><th class="angka">Jumlah + PPN (Rp)</th></tr></thead>
               <tbody>${barisItem}</tbody><tfoot><tr class="total"><td></td><td colspan="${8 + nK + (nK > 1 ? 1 : 0)}">Jumlah termin ini (bruto, termasuk PPN)</td><td class="angka tot-bruto"></td></tr></tfoot></table></div>
-            <div class="tabel-bungkus" style="margin-top:8px"><table><thead><tr><th>Pengiriman</th><th>Tanggal pemeriksaan & serah terima</th><th>Nomor BA Pemeriksaan (kosong = otomatis)</th><th>Nomor BA Serah Terima (kosong = otomatis)</th><th class="angka">Nilai (Rp)</th><th></th></tr></thead><tbody>${barisKirim}</tbody></table></div></details>
+            <div class="tabel-bungkus" style="margin-top:8px"><table><thead><tr><th>Pengiriman</th><th>Tanggal pemeriksaan & serah terima</th><th>Nomor BA Pemeriksaan (kosong = otomatis)</th><th>Nomor BA Serah Terima (kosong = otomatis)</th><th class="angka">Nilai (Rp)</th></tr></thead><tbody>${barisKirim}</tbody></table></div></details>
           <details open><summary><b>4. Pajak & pembayaran</b></summary>
             <div class="tabel-bungkus"><table><thead><tr><th>Pajak</th><th>Tarif</th><th>Dasar</th><th class="angka">Jumlah (Rp)</th><th></th></tr></thead><tbody>${barisPajak || '<tr><td colspan="5" class="kosong">Belum ada pajak.</td></tr>'}</tbody>
               <tfoot><tr class="total"><td colspan="3">Jumlah diterima penyedia</td><td class="angka tot-net"></td><td></td></tr></tfoot></table></div>
@@ -617,11 +661,56 @@ App.daftarModul({
     // =====================================================================
     //  kerangka & pengendali
     // =====================================================================
+    /* REKAP NOMOR SURAT: semua pencairan TA ini, per bidang, urut nomor berkas; semua nomor surat tiap berkas.
+       Cek: nomor berkas kosong, kembar (bidang sama), dan nomor yang terlewat. */
+    function gambarRekap() {
+      const semua = cair.filter((x) => x.kontrak && x.kegiatan);
+      const grup = {};
+      semua.forEach((p) => { const b = kodeBid(p); (grup[b] = grup[b] || []).push(p); });
+      const kunciB = Object.keys(grup).sort((a, b) => a.localeCompare(b, "id", { numeric: true }));
+      const nB = (p) => parseInt(p.noBerkas, 10) || 0, putus = (s) => String(s).replace(/\//g, "/<wbr>");   // nomor panjang pindah baris di "/"
+      const peringatan = [];
+      let no = 0, tb = "";
+      kunciB.forEach((b) => {
+        const daftar = grup[b].sort((x, y) => (nB(x) || 1e9) - (nB(y) || 1e9) || String(x.tanggal || "").localeCompare(String(y.tanggal || "")));
+        const nama = Object.keys(K.kodeBidang || {}).find((n) => K.kodeBidang[n] === b) || "";
+        const angka = daftar.map(nB).filter(Boolean), hit = {};
+        angka.forEach((n) => (hit[n] = (hit[n] || 0) + 1));
+        const kembar = Object.keys(hit).filter((n) => hit[n] > 1);
+        const lewat = []; if (angka.length) for (let n = Math.min(...angka); n <= Math.max(...angka); n++) if (!hit[n]) lewat.push(n);
+        if (kembar.length) peringatan.push(`<b>${e(b)}</b>: nomor berkas <b>kembar</b> ${kembar.join(", ")}`);
+        if (lewat.length) peringatan.push(`<b>${e(b)}</b>: nomor terlewat ${lewat.slice(0, 20).join(", ")}${lewat.length > 20 ? " …" : ""} (mungkin dipakai surat lain di luar aplikasi)`);
+        const kosong = daftar.filter((p) => !nB(p)).length; if (kosong) peringatan.push(`<b>${e(b)}</b>: ${kosong} pencairan belum punya nomor berkas`);
+        tb += `<tr class="ctk-tebal grup-bidang"><td colspan="11">${e(b)}${nama ? " — " + e(nama) : ""} (${daftar.length} berkas)</td></tr>`;
+        daftar.forEach((p) => {
+          const c = cariKontrak(p.kontrak) || {}, kg = cariKeg(p.kegiatan), ks = kirimAktif(p), ke = banyakKirim(p);
+          const baNo = (dok, f) => ks.map((k) => `${putus(noAtau(k[f], p, dok, k.tanggal || p.tanggal, ke ? k.ke : 0))}<div class="kecil">${e(tglPendek(k.tanggal || p.tanggal))}</div>`).join("");
+          const tanda = hit[nB(p)] > 1 || !nB(p) ? ' style="background:#fdecea"' : "";
+          tb += `<tr class="baris-klik" data-buka="${e(p.id)}" data-sub="${e(p.kegiatan)}" title="Klik untuk membuka berkas"${tanda}><td class="tengah">${++no}</td><td class="tengah"><b>${e(p.noBerkas || "-")}</b></td><td>${e(tglPendek(p.tanggal))}</td>
+            <td>${e(c.paket || "")} · Termin ke-${e(p.termin)}<div class="kecil">${e(kg.kode || "")} ${e(kg.nama || "")}</div></td>
+            <td>${putus(noAtau(p.noSpTermin, p, "sp", tglSp(p)))}</td><td>${baNo("bapb", "noBapb")}</td><td>${baNo("basthp", "noBasthp")}</td>
+            <td>${putus(noAtau(p.noBap, p, "bap", p.tanggal))}</td><td>${putus(noAtau(p.noSptjm, p, "sptjm", tglPernyataan(p)))}</td><td>${putus(noAtau(p.noDataKontrak, p, "data", tglPernyataan(p)))}</td><td class="tengah">${e(p.status || "Draf")}</td></tr>`;
+        });
+      });
+      if (!semua.length) tb = '<tr><td colspan="11" class="kosong">Belum ada pencairan SPJ LS di tahun anggaran ini.</td></tr>';
+      return `<div class="kartu tak-cetak"><div class="baris-alat" style="margin:0">
+          <button type="button" class="tombol" data-rekap="0">← Daftar kontrak</button><b>Rekap nomor surat SPJ LS · TA ${T}</b><span style="flex:1"></span>
+          <button type="button" class="tombol" data-cetak>🖨 Cetak (F4 lanskap)</button></div>
+          <p class="kecil" style="margin:6px 0 0">Semua sub-kegiatan, dikelompokkan <b>per bidang</b> dan diurutkan menurut <b>nomor berkas</b>. Klik baris untuk membuka berkasnya.
+          Nomor SPTJ Pengguna Anggaran tidak masuk rekap karena diisi tangan.</p>
+          ${peringatan.length ? `<div class="pita" style="margin:8px 0 0"><b>Perlu dicek:</b><ul style="margin:4px 0 0 18px;padding:0">${peringatan.map((s) => "<li>" + s + "</li>").join("")}</ul></div>` : semua.length ? '<div class="pita" style="margin:8px 0 0">✅ Tidak ada nomor berkas yang kembar atau terlewat.</div>' : ""}</div>
+        <section class="lembar-cetak lanskap" data-nama="Rekap Nomor Surat SPJ LS">
+          <div class="ctk-judul">REKAP NOMOR SURAT SPJ LS<br>TAHUN ANGGARAN ${T}</div>
+          <div class="tabel-bungkus"><table class="ctk-tabel rekap-no"><thead><tr><th style="width:3%">No</th><th style="width:5%">No. Berkas</th><th style="width:7%">Tgl BA Bayar</th><th style="width:17%">Paket · Termin / Sub Kegiatan</th>
+            <th>Surat Pesanan</th><th>BA Pemeriksaan</th><th>BA Serah Terima</th><th>BA Pembayaran</th><th>SPTJM (SPP-LS)</th><th>Pengantar Data Kontrak</th><th style="width:5%">Status</th></tr></thead>
+          <tbody>${tb}</tbody></table></div></section>`;
+    }
+
     function gambar() {
       document.getElementById("kop-cetak").innerHTML = "";
       const p = buka && cariCair(buka);
       const w = el.querySelector(".wadah");
-      w.innerHTML = (gagalMuat.length ? `<div class="pita">⚠ Sebagian data gagal dimuat (${e(gagalMuat.join(", "))}). Periksa internet, lalu muat ulang halaman.</div>` : "") + (p ? gambarDetail(p) : gambarDaftar());
+      w.innerHTML = (gagalMuat.length ? `<div class="pita">⚠ Sebagian data gagal dimuat (${e(gagalMuat.join(", "))}). Periksa internet, lalu muat ulang halaman.</div>` : "") + (p ? gambarDetail(p) : rekap ? gambarRekap() : gambarDaftar());
       if (p) segarkan();
     }
     el.innerHTML = `<style>
@@ -630,6 +719,7 @@ App.daftarModul({
         .spj-akar .surat { font-family: Arial, sans-serif; font-size: 13px; line-height: 1.45; max-width: 860px; margin-left: auto; margin-right: auto; color: #000; }
         .spj-akar .surat.lanskap { max-width: 1250px; }
         .spj-akar .surat p { margin: 7px 0; text-align: justify; } .spj-akar .surat p.kanan { text-align: right; } .spj-akar .surat p.tengah { text-align: center; } .spj-akar .surat p.tujuan { text-align: left; margin: 10px 0; }
+        .spj-akar .rekap-no td, .spj-akar .rekap-no th { font-size: 11px; vertical-align: top; } .spj-akar .rekap-no td { overflow-wrap: normal; } .spj-akar .rekap-no tr.grup-bidang td { background: #eef3f8; }
         .spj-akar .judul-surat { text-align: center; font-weight: bold; margin: 6px 0 0; text-decoration: underline; } .spj-akar .nomor-surat { text-align: center; margin: 0 0 12px; }
         .spj-akar .surat table.tanpa-garis { width: auto; background: transparent; border-collapse: collapse; }
         .spj-akar .surat .tanpa-garis td { border: 0 !important; padding: 1px 6px 1px 0; vertical-align: top; font-size: inherit; background: transparent !important; }
@@ -667,7 +757,8 @@ App.daftarModul({
     akar.onclick = async (ev) => {
       const t = ev.target.closest("button, tr[data-buka]"); if (!t || t.disabled) return;
       const d = t.dataset, p = cariCair(buka);
-      if ("buka" in d && !ev.target.closest("a")) return pindah(sub, d.buka);
+      if ("rekap" in d) { rekap = d.rekap === "1"; try { sessionStorage.setItem("spjls_rekap", rekap ? "1" : ""); } catch (x) {} return pindah(sub, ""); }
+      if ("buka" in d && !ev.target.closest("a")) { if (d.sub) { rekap = false; try { sessionStorage.setItem("spjls_rekap", ""); } catch (x) {} } return pindah(d.sub || sub, d.buka); }
       if ("kembali" in d) return pindah(sub, "");
       if ("cetak" in d) return window.print();
       if ("baru" in d) { const c = cariKontrak(d.baru); if (c) return baru(c); return; }

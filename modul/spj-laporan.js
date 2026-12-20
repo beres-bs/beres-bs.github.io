@@ -55,8 +55,20 @@ App.daftarModul({
       return Object.assign({ id: "ls_" + p.id, asal: p.id, otomatis: true, kegiatan: p.kegiatan, tanggal: p.tglCair, noBukti: p.noSp2d || "", jenis: "LS", rekKode: p.rekKode || "", rekNama: p.rekNama || "",
         uraian: `${p.uraian || c.paket || "Pembayaran LS"} Termin ke-${p.termin}`, jumlah: b }, t);
     }
+    // rekening gabungan (p.rincianRek dari menu SPJ LS): satu baris per rekening, pajak dibagi sebanding nilai
+    function dariLsPecah(p) {
+      const t = dariLs(p), rr = (p.rincianRek || []).filter((r) => r.kode && Number(r.jumlah));
+      if (rr.length < 2) return [t];
+      const tot = rr.reduce((s, r) => s + Number(r.jumlah), 0) || 1, kunci = ["jumlah", "ppn", "pph21", "pph22", "pph23", "phr"], sisa = {};
+      kunci.forEach((k) => (sisa[k] = t[k] || 0));
+      return rr.map((r, i) => {
+        const x = Object.assign({}, t, { id: t.id + "_" + i, rekKode: r.kode, rekNama: r.nama, uraian: `${r.nama} Termin ke-${p.termin}`, uraianBerkas: t.uraian });
+        kunci.forEach((k) => { const v = i === rr.length - 1 ? sisa[k] : Math.round((t[k] || 0) * Number(r.jumlah) / tot); x[k] = v; sisa[k] -= v; });
+        return x;
+      });
+    }
     const lsCair = () => cair.filter((p) => p.kegiatan === sub && p.status === "Sudah cair");
-    const transaksi = () => lsCair().filter((p) => p.tglCair).map(dariLs).concat(kas.filter((x) => x.kegiatan === sub && x.tipe !== "pengantar"))
+    const transaksi = () => [].concat(...lsCair().filter((p) => p.tglCair).map(dariLsPecah)).concat(kas.filter((x) => x.kegiatan === sub && x.tipe !== "pengantar"))
       .filter((x) => String(x.tanggal || "").slice(0, 4) === String(T))
       .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")) || String(a.noBukti || "").localeCompare(String(b.noBukti || ""), "id", { numeric: true }));
     const blnDari = (x) => Number(String(x.tanggal || "").slice(5, 7)) || 0;
@@ -204,8 +216,9 @@ App.daftarModul({
     function lapPengantar(tr, d, k) {
       const ini = tr.filter((x) => blnDari(x) === bulan), bln = BULAN[bulan - 1] + " " + T, pg = dataPengantar();
       const baris = [];
-      ini.filter((x) => x.otomatis).forEach((x) => { const c = kontrak.find((y) => y.id === (cair.find((p) => p.id === x.asal) || {}).kontrak) || {};
-        baris.push(`Surat Pertanggungjawaban (SPJ) LS ${e(x.uraian)}${c.noSp ? ", Surat Pesanan Nomor " + e(c.noSp) : ""}`); });
+      const sudah = new Set();   // rekening gabungan = beberapa baris transaksi, tetapi satu berkas SPJ
+      ini.filter((x) => x.otomatis && !sudah.has(x.asal) && sudah.add(x.asal)).forEach((x) => { const p = cair.find((q) => q.id === x.asal) || {}, c = kontrak.find((y) => y.id === p.kontrak) || {};
+        baris.push(`Surat Pertanggungjawaban (SPJ) LS ${e(x.uraianBerkas || x.uraian)}${c.noSp ? ", Surat Pesanan Nomor " + e(c.noSp) : ""}`); });
       const lsLain = ini.filter((x) => x.jenis === "LS" && !x.otomatis), lsg = ini.filter((x) => x.jenis === "LSG"), gu = ini.filter((x) => x.jenis === "GU");
       if (lsLain.length) baris.push(`SPJ LS Barang dan Jasa lainnya bulan ${bln} (${lsLain.length} bukti)`);
       if (lsg.length) baris.push(`SPJ LS Gaji / Honorarium bulan ${bln} (${lsg.length} bukti)`);
