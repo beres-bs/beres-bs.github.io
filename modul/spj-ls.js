@@ -150,7 +150,7 @@ App.daftarModul({
     let dokPilih = {};
     try { dokPilih = JSON.parse(localStorage.getItem("beres_spjls_dok") || "{}"); } catch (x) {}
     const dokAktif = (k) => dokPilih[k] !== false;
-    const TTD_BA = { lama: "Pengurus Barang + Mengetahui PPTK (format lama)", ppk: "PA selaku PPK + Penyedia (draf baru)", ppkPptk: "PA selaku PPK, dibantu PPTK + Penyedia" };
+    const TTD_BA = { ppkPptk: "PA selaku PPK, dibantu PPTK + Penyedia (draf perbaikan)", ppk: "PA selaku PPK + Penyedia (tanpa PPTK)", lama: "Pengurus Barang + Mengetahui PPTK (format lama)" };
 
     // ---------- simpan ----------
     const gagal = (x) => { console.error(x); App.toast("Gagal menyimpan: " + (x.message || x), 7000); };
@@ -172,7 +172,7 @@ App.daftarModul({
       const lain = cairKontrak(c.id), prev = lain[lain.length - 1] || null;
       const akhir = cair.slice().sort((a, b) => String(a._waktu || a.tanggal || "").localeCompare(String(b._waktu || b.tanggal || ""))).pop() || {};
       const k = cariKeg(c.kegiatan), rek = prev ? { kode: prev.rekKode, nama: prev.rekNama } : tebakRek(c);
-      let bapbTtd = "lama"; try { bapbTtd = localStorage.getItem("beres_spjls_bapb") || "lama"; } catch (x) {}
+      let bapbTtd = "ppkPptk"; try { bapbTtd = localStorage.getItem("beres_spjls_bapb2") || "ppkPptk"; } catch (x) {}   // bawaan: draf BA (PPK dibantu PPTK)
       const p = {
         tahun: T, kegiatan: c.kegiatan, kontrak: c.id, status: "Draf",
         termin: lain.reduce((m, x) => Math.max(m, Number(x.termin) || 0), 0) + 1, tanggal: hariIni, tglSurat: "",
@@ -184,7 +184,7 @@ App.daftarModul({
         rekKode: rek.kode || "", rekNama: rek.nama || "", uraian: (prev && prev.uraian) || rek.nama || c.paket || "",
         jenisBelanja: (prev && prev.jenisBelanja) || "Belanja Bahan Habis Pakai",
         program: (prev && prev.program) || k.program || "", kegiatanNama: (prev && prev.kegiatanNama) || k.kegiatan || "",
-        bapbTtd: (prev && prev.bapbTtd) || bapbTtd,
+        bapbTtd,
       };
       p.noBerkas = berkasBerikut(p);
       if (!(c.rincian || []).length) App.toast("Kontrak ini belum punya rincian barang. Isi dulu rinciannya di menu Kontrak & Pencairan (klik barisnya).", 7000);
@@ -352,18 +352,19 @@ App.daftarModul({
 
       bapb: (p, x, k) => {
         k = k || kirimAktif(p)[0]; const tgl = k.tanggal || p.tanggal, ke = banyakKirim(p) ? k.ke : 0;
-        const v = p.bapbTtd || "lama", lama = v === "lama";
+        const v = p.bapbTtd || "ppkPptk", lama = v === "lama";
         const paRows = [["Nama", e(x.ppkKom.nama || TITIK)], ["Jabatan", x.ppkKom.peran === "PPK" ? "Pejabat Pembuat Komitmen" : "Pengguna Anggaran selaku Pejabat Pembuat Komitmen"], ["Alamat", e(ALAMAT)]];
         const pbRows = [["Nama", e(x.pb.nama || TITIK)], ["Jabatan", e(x.pb.jabatan || "Pengurus Barang Pengguna " + SING + " " + KAB)], ["Alamat", e(ALAMAT)]];
         const dasar = `Surat Pesanan Nomor ${spTeks(x)}${adTeks(x)} tentang ${e(p.jenisBelanja || "")} “${e(p.uraian || "")}” pada Sub Kegiatan ${e(subTeks(x))}`;
         return `<section class="lembar-cetak surat">${kopS()}
         ${judul("BERITA ACARA PEMERIKSAAN BARANG", noAtau(k.noBapb, p, "bapb", tgl, ke))}
         <p>Pada hari ini ${e(hariTgl(tgl))}, kami yang bertanda tangan di bawah ini:</p>
-        ${lama ? pihak(1, rowsPny(x), "PIHAK PERTAMA") + pihak(2, pbRows, "PIHAK KEDUA") : pihak(1, paRows, "PIHAK KESATU") + pihak(2, rowsPny(x), "PIHAK KEDUA")}
+        ${lama ? pihak(1, rowsPny(x), "PIHAK PERTAMA") + pihak(2, pbRows, "PIHAK KEDUA") : pihak(0, paRows, "PIHAK KESATU") + "<div style=\"height:6px\"></div>" + pihak(0, rowsPny(x), "PIHAK KEDUA")}
         ${lama ? `<p>Sehubungan dengan ${dasar}, Pihak Pertama dan Pihak Kedua sepakat melakukan pemeriksaan barang ${kirimTeks(p, k)} yang telah dikirim oleh Pihak Pertama dengan rincian sebagai berikut:</p>
           ${daftarNo([["1.", "PIHAK PERTAMA menyerahkan berupa barang kepada PIHAK KEDUA dengan uraian sebagai berikut:"]])}${tabelKirim(p, k)}${daftarNo([["2.", "Setelah PIHAK KEDUA melakukan pemeriksaan barang dengan saksama, kemudian menyimpulkan bahwa barang diserahterimakan oleh penyedia dalam kondisi baik, lengkap dan sesuai dengan ketentuan yang termuat dalam surat pesanan tersebut dan peraturan yang berlaku."]])}`
-          : `<p>Berdasarkan ${dasar}, PIHAK KESATU telah melakukan pemeriksaan atas barang ${kirimTeks(p, k)} yang dikirim oleh PIHAK KEDUA.</p>
-          ${daftarNo([["1.", "PIHAK KEDUA menyerahkan barang kepada PIHAK KESATU untuk diperiksa, dengan uraian sebagai berikut:"]])}${tabelKirim(p, k)}${daftarNo([["2.", `Setelah PIHAK KESATU${v === "ppkPptk" ? ", dibantu oleh Pejabat Pelaksana Teknis Kegiatan (PPTK)," : ""} memeriksa barang tersebut, jumlah dan spesifikasinya sesuai dengan Surat Pesanan, dalam kondisi baik dan lengkap, sehingga dapat dilanjutkan dengan serah terima hasil pekerjaan.`]])}`}
+          : `<p>Berdasarkan Surat Pesanan Nomor: ${spTeks(x)}${adTeks(x)} tentang ${e(p.uraian || p.jenisBelanja || "")} pada Sub Kegiatan ${e(subTeks(x))}, PIHAK KESATU telah melakukan pemeriksaan atas barang yang dikirim oleh PIHAK KEDUA${banyakKirim(p) ? " (pengiriman ke-" + k.ke + ")" : ""}.</p>
+          <p>PIHAK KEDUA menyerahkan barang kepada PIHAK KESATU untuk diperiksa, dengan uraian sebagai berikut:</p>${tabelKirim(p, k)}
+          <p>Setelah PIHAK KESATU${v === "ppkPptk" ? ", dibantu oleh Pejabat Pelaksana Teknis Kegiatan (PPTK)," : ""} memeriksa barang tersebut, jumlah dan spesifikasinya sesuai dengan Surat Pesanan, dalam kondisi baik dan lengkap, sehingga dapat dilanjutkan dengan serah terima hasil pekerjaan.</p>`}
         <p>Demikian berita acara ini kami buat dengan sebenarnya dan untuk dapat dipergunakan sebagaimana mestinya.</p>
         <p class="kanan kecil-ttd">${e(KOTA)}, tanggal seperti tersebut di atas</p>
         ${lama ? ttd([colPj(x.pptk, "Mengetahui,<br>PPTK"), colPj(x.pb, "PIHAK KEDUA<br>Pengurus Barang Pengguna"), colPny(x, "PIHAK PERTAMA<br>" + e(x.pny.nama || ""))])
@@ -499,7 +500,7 @@ App.daftarModul({
       const kurangPny = [["direktur", "nama pimpinan"], ["alamat", "alamat"], ["npwp", "NPWP"], ["bank", "bank"], ["rekening", "nomor rekening"]].filter(([k]) => !x.pny[k]).map((y) => y[1]);
       if (!x.pny.nama) a.push('Penyedia kontrak ini belum dipilih (menu <a href="#/spj-kontrak">Kontrak & Pencairan</a>).');
       else if (kurangPny.length) a.push(`Data penyedia <b>${e(x.pny.nama)}</b> belum lengkap: ${kurangPny.join(", ")} (menu <a href="#/spj-penyedia">Penyedia</a>).`);
-      const kurangPj = [[x.pa, "Pengguna Anggaran"], [x.pptk, "PPTK sub-kegiatan ini"], [x.bend, "Bendahara Pengeluaran"]].concat(dokAktif("lengkap") ? [[x.ppkSkpd, "PPK-SKPD (Penatausahaan Keuangan)"]] : [], dokAktif("bapb") && (p.bapbTtd || "lama") === "lama" ? [[x.pb, "Pengurus Barang"]] : []).filter(([o]) => !o.nama).map((y) => y[1]);
+      const kurangPj = [[x.pa, "Pengguna Anggaran"], [x.pptk, "PPTK sub-kegiatan ini"], [x.bend, "Bendahara Pengeluaran"]].concat(dokAktif("lengkap") ? [[x.ppkSkpd, "PPK-SKPD (Penatausahaan Keuangan)"]] : [], dokAktif("bapb") && (p.bapbTtd || "ppkPptk") === "lama" ? [[x.pb, "Pengurus Barang"]] : []).filter(([o]) => !o.nama).map((y) => y[1]);
       if (kurangPj.length) a.push(`Penandatangan belum ada: ${kurangPj.join(", ")} (menu <a href="#/spj-penandatangan">Penandatangan</a>).`);
       if (!p.rekKode) a.push("Kode rekening belanja belum diisi.");
       if (p.status === "Sudah cair" && !p.tglCair) a.push('Status <b>Sudah cair</b> tetapi <b>Tanggal SP2D</b> belum diisi — pencairan ini belum masuk <a href="#/spj-laporan">Laporan SPJ Bulanan</a>.');
@@ -589,7 +590,7 @@ App.daftarModul({
           <details open><summary><b>5. Berkas yang dicetak</b></summary>
             <div class="pilih-dok">${DOK.map(([kd, l], i) => `<label><input type="checkbox" class="pilih-dok-cek" data-dok="${kd}"${dokAktif(kd) ? " checked" : ""}> ${i + 1}. ${e(l)}</label>`).join("")}</div>
             <div class="baris-alat" style="margin:6px 0 0"><button type="button" class="tombol kecil-btn" data-semua-dok="1">☑ Semua</button><button type="button" class="tombol kecil-btn" data-semua-dok="0">☐ Kosongkan</button>
-              <label class="kecil">Penandatangan BA Pemeriksaan Barang <select data-isi="bapbTtd"${mati}>${Object.entries(TTD_BA).map(([kd, l]) => `<option value="${kd}"${kd === (p.bapbTtd || "lama") ? " selected" : ""}>${e(l)}</option>`).join("")}</select></label></div></details>
+              <label class="kecil">Penandatangan BA Pemeriksaan Barang <select data-isi="bapbTtd"${mati}>${Object.entries(TTD_BA).map(([kd, l]) => `<option value="${kd}"${kd === (p.bapbTtd || "ppkPptk") ? " selected" : ""}>${e(l)}</option>`).join("")}</select></label></div></details>
           <div class="pita" style="margin:10px 0 0"><b>Periksa dulu:</b><ul class="periksa" style="margin:4px 0 0 18px;padding:0"></ul></div>
         </div>
         <div class="pratinjau"></div>`;
@@ -711,7 +712,7 @@ App.daftarModul({
         if (d.isi === "tanggal" && !v) { t.value = p.tanggal || hariIni; return; }
         if (d.isi === "laluManual") { const a = v.replace(/,\d*$/, "").replace(/\D/g, ""); v = a === "" ? "" : Number(a); t.value = a === "" ? "" : rp(v); }
         if (d.isi === "rekKode") { const r = rekDpa(cariKeg(p.kegiatan)).find((y) => y.kode === v); if (r && !p.rekNama) { p.rekNama = r.nama; const n = el.querySelector('[data-isi="rekNama"]'); if (n) n.value = r.nama; } }
-        if (d.isi === "bapbTtd") try { localStorage.setItem("beres_spjls_bapb", v); } catch (x) {}
+        if (d.isi === "bapbTtd") try { localStorage.setItem("beres_spjls_bapb2", v); } catch (x) {}
         p[d.isi] = v;
         nantiSimpan(p);
         return ["status", "termin", "kodeBidang", "noBerkas", "tanggal", "tglSpTermin", "tglSurat"].includes(d.isi) ? gambar() : segarkan();
