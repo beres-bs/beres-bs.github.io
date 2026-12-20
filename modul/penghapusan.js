@@ -84,7 +84,11 @@ App.daftarModul({
     const pilihan = new Set(), saring = { cari: "", sumber: "", tempat: "" };
 
     // ---------- Tab 1: Calon ----------
-    const KOLOM = [["No", 3], ["Kode Barang", 10], ["Register", 5], ["Nama Barang", 13], ["Merk / Type", 9], ["No. Polisi / No. Seri", 8], ["Tahun", 4], ["Jumlah", 4], ["Harga Perolehan (Rp)", 9], ["Kondisi", 6], ["Tempat", 12], ["Pemegang", 9, 1], ["Keterangan", 14]];   // [judul, lebar %, 1 = tampil di layar saja, tidak dicetak]
+    // [judul, lebar %, 1 = tampil di layar saja, tidak dicetak]. Tempat & Pemegang tidak pernah dicetak; Keterangan sesuai pilihan.
+    let cetakKet = localStorage.getItem("beres_hps_cetak_ket") !== "0";
+    const tdKet = () => cetakKet ? "" : ' class="tak-cetak"';
+    const pilihKet = () => `<label class="kecil" title="Kolom Tempat dan Pemegang tidak pernah ikut dicetak"><input type="checkbox" class="cetak-ket"${cetakKet ? " checked" : ""}> Cetak kolom Keterangan</label>`;
+    const KOLOM = () => [["No", 3], ["Kode Barang", 10], ["Register", 5], ["Nama Barang", 15], ["Merk / Type", 10], ["No. Polisi / No. Seri", 9], ["Tahun", 4], ["Jumlah", 4], ["Harga Perolehan (Rp)", 10], ["Kondisi", 7], ["Tempat", 12, 1], ["Pemegang", 9, 1], ["Keterangan", 16, cetakKet ? 0 : 1]];
     const selBarang = (d) => `<td class="kecil">${e(d.kode)}</td><td class="tengah">${e(d.register)}</td><td>${e(d.nama)}</td><td>${e(d.merk)}</td><td>${e(d.seri)}</td><td class="tengah">${e(d.tahun)}</td><td class="angka">${App.rp(d.jumlah)}</td><td class="angka">${App.rp(d.harga)}</td>`;
     const kepalaDok = (judul) => `<div class="ctk-judul">${judul}</div><table class="ctk-info"><tbody>
         <tr><td>Kabupaten</td><td>: ${e(KAB)}</td></tr><tr><td>Nama Perangkat Daerah</td><td>: ${e(OPD)}</td></tr><tr><td>Keadaan per</td><td>: ${e(tglPanjang(hariIni))}</td></tr></tbody></table>`;
@@ -108,7 +112,7 @@ App.daftarModul({
         const nf = petaFoto[b.id] || 0;
         return `<tr data-kunci="${e(b.kunci)}" data-jenis="${b.kend ? "kend" : b.kol}" data-tempat="${e(b.tempat)}" data-j="${b.jumlah}" data-h="${b.harga}" data-cari="${e([b.kode, b.register, b.nama, b.merk, b.seri, b.tahun, b.tempat, b.pemegang, b.ket].join(" ").toLowerCase())}">
           <td class="aksi tengah"><input type="checkbox" class="pilih-calon" aria-label="Pilih ${e(b.nama)}"${pilihan.has(b.kunci) ? " checked" : ""}></td>
-          <td class="tengah no"></td>${selBarang(b)}<td class="tengah">${e(b.kondisi)}</td><td>${e(b.tempat)}</td><td${TC}>${e(b.pemegang)}</td><td>${e(b.ket)}</td>
+          <td class="tengah no"></td>${selBarang(b)}<td class="tengah">${e(b.kondisi)}</td><td${TC}>${e(b.tempat)}</td><td${TC}>${e(b.pemegang)}</td><td${tdKet()}>${e(b.ket)}</td>
           <td class="aksi">${App.foto ? `<button type="button" class="tombol kecil-btn tombol-foto${nf ? " ada" : ""}" data-foto="${e(b.kunci)}" title="${nf ? nf + " foto" : "Belum ada foto"}">📷${nf ? " " + nf : ""}</button> ` : ""}${App.bolehTulis(b.modul) ? `<button type="button" class="tombol kecil-btn" data-ubah-barang="${e(b.kunci)}">Ubah</button>` : ""}</td></tr>`;
       }).join("") || `<tr><td class="aksi"></td><td colspan="13" class="kosong">${diusul ? "Semua barang Rusak Berat sudah masuk usulan (lihat tab Usulan)." : "Tidak ada barang berkondisi Rusak Berat di KIB B, C, D, dan E."}</td><td class="aksi"></td></tr>`;
       return `
@@ -123,14 +127,14 @@ App.daftarModul({
           <div class="baris-alat" style="margin:8px 0 0">
             ${bisaTulis ? '<button type="button" class="tombol utama" data-buat-usulan disabled>＋ Buat usulan</button>' : ""}
             <button type="button" class="tombol" data-cetak>🖨 Cetak daftar</button><button type="button" class="tombol" data-pdf>⤓ PDF</button><button type="button" class="tombol" data-excel>⤓ Excel</button>
-            <span class="kecil hitung-calon"></span>
+            ${pilihKet()}<span class="kecil hitung-calon"></span>
           </div>
           <p class="kecil" style="margin:6px 0 0">Daftar ini otomatis dari kondisi <b>Rusak Berat</b> di KIB.${diusul ? ` <b>${App.rp(diusul)} barang</b> lain sudah masuk usulan, jadi tidak tampil lagi di sini.` : ""}</p>
         </div>
         <section class="lembar-cetak" data-nama="Rusak Berat" data-label="Daftar Barang Rusak Berat">
           ${kepalaDok("DAFTAR BARANG MILIK DAERAH KONDISI RUSAK BERAT<br>CALON USULAN PENGHAPUSAN")}
-          <div class="tabel-bungkus"><table class="ctk-tabel tabel-calon" data-lebar="${lebarCetak(KOLOM)}">${kepalaTabel(KOLOM, "Pilih", true)}<tbody>${tb}
-            <tr class="ctk-tebal ctk-jumlah"><td class="aksi"></td><td></td><td colspan="6" class="tengah">JUMLAH</td><td class="angka tot-j"></td><td class="angka tot-h"></td><td></td><td></td><td${TC}></td><td></td><td class="aksi"></td></tr></tbody></table></div>
+          <div class="tabel-bungkus"><table class="ctk-tabel tabel-calon" data-lebar="${lebarCetak(KOLOM())}">${kepalaTabel(KOLOM(), "Pilih", true)}<tbody>${tb}
+            <tr class="ctk-tebal ctk-jumlah"><td class="aksi"></td><td></td><td colspan="6" class="tengah">JUMLAH</td><td class="angka tot-j"></td><td class="angka tot-h"></td><td></td><td${TC}></td><td${TC}></td><td${tdKet()}></td><td class="aksi"></td></tr></tbody></table></div>
           ${ttdDok()}
         </section>`;
     }
@@ -265,6 +269,7 @@ App.daftarModul({
           <div class="baris-alat" style="margin:8px 0 0">
             ${s2 ? "" : `<label class="kecil"><input type="checkbox" data-isi="pernyataan"${u.pernyataan ? " checked" : ""}${mati}> Sertakan Surat Pernyataan</label>`}
             ${App.foto ? `<label class="kecil"><input type="checkbox" class="sertakan-foto"${sertakanFoto ? " checked" : ""}> 📷 Sertakan lembar foto barang</label>` : ""}
+            ${pilihKet()}
           </div>
           <div class="pita" style="margin:8px 0 0"><b>Periksa dulu:</b><ul class="periksa" style="margin:4px 0 0 18px;padding:0"></ul></div>
           <details style="margin-top:10px" open><summary><b>Daftar barang (${App.rp(u.daftar.length)} baris)</b> — nilai buku, pemegang, tempat, dan keterangan bisa diperbaiki di sini</summary>
@@ -306,8 +311,8 @@ App.daftarModul({
           <p>Barang tersebut telah ${jual ? "dijual dan diserahterimakan kepada pembeli" : "dimusnahkan"}, sehingga sudah tidak berada dalam penguasaan ${selaku}. Sehubungan dengan hal tersebut, kami mohon kiranya dapat diterbitkan Keputusan Penghapusan atas barang dimaksud dari ${dbp} dan Daftar Barang Milik Daerah.</p>`;
       const tujuan = s2 ? `Sekretaris Daerah Kabupaten ${e(KAB)}<br>selaku Pengelola Barang` : `Bupati ${e(KAB)}<br>melalui Sekretaris Daerah selaku Pengelola Barang`;
       const adaBuku = u.daftar.some((d) => d.nilaiBuku === 0 || d.nilaiBuku), totBuku = u.daftar.reduce((s, d) => s + (Number(d.nilaiBuku) || 0), 0);
-      const tb = u.daftar.map((d, i) => `<tr><td class="tengah">${i + 1}</td>${selBarang(d).replace('class="kecil"', "")}<td class="angka">${d.nilaiBuku === 0 || d.nilaiBuku ? App.rp(d.nilaiBuku) : ""}</td><td class="tengah">${e(d.kondisi)}</td><td>${e(d.tempat)}</td><td>${e(d.ket)}</td></tr>`).join("");   // pemegang sengaja tidak dicetak
-      const kol = [["No", 3], ["Kode Barang", 10], ["Register", 5], ["Nama Barang", 13], ["Merk / Type", 9], ["No. Polisi / No. Seri", 8], ["Tahun", 4], ["Jumlah", 4], ["Nilai Perolehan (Rp)", 8], ["Nilai Buku (Rp)", 8], ["Kondisi", 6], ["Tempat", 10], ["Keterangan", 12]];
+      const tb = u.daftar.map((d, i) => `<tr><td class="tengah">${i + 1}</td>${selBarang(d).replace('class="kecil"', "")}<td class="angka">${d.nilaiBuku === 0 || d.nilaiBuku ? App.rp(d.nilaiBuku) : ""}</td><td class="tengah">${e(d.kondisi)}</td>${cetakKet ? `<td>${e(d.ket)}</td>` : ""}</tr>`).join("");   // tempat & pemegang sengaja tidak dicetak; keterangan sesuai pilihan
+      const kol = [["No", 3], ["Kode Barang", 11], ["Register", 6], ["Nama Barang", 15], ["Merk / Type", 11], ["No. Polisi / No. Seri", 10], ["Tahun", 5], ["Jumlah", 5], ["Nilai Perolehan (Rp)", 10], ["Nilai Buku (Rp)", 9], ["Kondisi", 7]].concat(cetakKet ? [["Keterangan", 14]] : []);
       return `<section class="lembar-cetak surat">
           ${App.kopSurat()}
           <p class="kanan">${kota}, ${tgl}</p>
@@ -337,7 +342,7 @@ App.daftarModul({
           <div class="lampiran-kepala"><div>LAMPIRAN SURAT</div><div>NOMOR : ${no}</div><div>TANGGAL : ${tgl.toUpperCase()}</div></div>
           <div class="judul-surat" style="text-decoration:none">DAFTAR BARANG MILIK DAERAH YANG ${judul}<br>PADA ${e(OPD.toUpperCase())} KABUPATEN ${e(KAB.toUpperCase())}</div>
           <table class="tabel-surat"><thead><tr>${kol.map(([a, l]) => `<th style="width:${l}%">${a}</th>`).join("")}</tr></thead>
-            <tbody>${tb}<tr><td></td><td colspan="6" class="tengah"><b>JUMLAH</b></td><td class="angka"><b>${App.rp(n)}</b></td><td class="angka"><b>${App.rp(h)}</b></td><td class="angka"><b>${adaBuku ? App.rp(totBuku) : ""}</b></td><td></td><td></td><td></td></tr></tbody></table>
+            <tbody>${tb}<tr><td></td><td colspan="6" class="tengah"><b>JUMLAH</b></td><td class="angka"><b>${App.rp(n)}</b></td><td class="angka"><b>${App.rp(h)}</b></td><td class="angka"><b>${adaBuku ? App.rp(totBuku) : ""}</b></td><td></td>${cetakKet ? "<td></td>" : ""}</tr></tbody></table>
           ${tabelTtd(ttd("&nbsp;", "Pengurus Barang Pengguna", pb), ttdK(kota + ", " + tgl))}
         </section>
         <div class="tempat-foto"></div>`;
@@ -441,17 +446,17 @@ App.daftarModul({
     }
 
     // ---------- Tab 4: Sudah dihapus ----------
-    const KOLOM_ARSIP = [["No", 3], ["Kode Barang", 10], ["Register", 5], ["Nama Barang", 12], ["Merk / Type", 8], ["No. Polisi / No. Seri", 8], ["Tahun", 4], ["Jumlah", 4], ["Harga Perolehan (Rp)", 8], ["Tempat Terakhir", 10], ["Pemegang Terakhir", 8, 1], ["Cara", 7], ["Nomor & Tanggal SK", 10], ["Keterangan", 10]];
+    const KOLOM_ARSIP = () => [["No", 3], ["Kode Barang", 10], ["Register", 5], ["Nama Barang", 13], ["Merk / Type", 9], ["No. Polisi / No. Seri", 9], ["Tahun", 4], ["Jumlah", 4], ["Harga Perolehan (Rp)", 9], ["Tempat Terakhir", 10, 1], ["Pemegang Terakhir", 8, 1], ["Cara", 7], ["Nomor & Tanggal SK", 12], ["Keterangan", 12, cetakKet ? 0 : 1]];
     function gambarArsip() {
       const list = usulan.filter((u) => !u.batal && u.tahap >= 4).sort((a, b) => String(b.tglSk || "").localeCompare(String(a.tglSk || ""))).flatMap((u) => u.daftar.map((d) => ({ u, d })));
       const ada = new Set(barang.map((b) => b.kunci)), masih = list.filter((x) => ada.has(x.d.kunci)).length;
-      const tb = list.map(({ u, d }, i) => `<tr><td class="tengah">${i + 1}</td>${selBarang(d)}<td>${e(d.tempat)}</td><td${TC}>${e(d.pemegang)}</td><td>${e(u.jenis === "musnah" ? "Dimusnahkan" : u.cara === "Dijual tanpa lelang" ? "Dijual" : "Dilelang")}</td><td>${e(u.noSk || "")}<br>${e(tglPanjang(u.tglSk))}</td><td>${e(d.ket)}</td>
+      const tb = list.map(({ u, d }, i) => `<tr><td class="tengah">${i + 1}</td>${selBarang(d)}<td${TC}>${e(d.tempat)}</td><td${TC}>${e(d.pemegang)}</td><td>${e(u.jenis === "musnah" ? "Dimusnahkan" : u.cara === "Dijual tanpa lelang" ? "Dijual" : "Dilelang")}</td><td>${e(u.noSk || "")}<br>${e(tglPanjang(u.tglSk))}</td><td${tdKet()}>${e(d.ket)}</td>
         <td class="aksi">${ada.has(d.kunci) ? '<span class="lencana hps-1">Masih ada di KIB</span>' : '<span class="lencana hps-4">Sudah keluar dari KIB</span>'}</td></tr>`).join("") || `<tr><td colspan="14" class="kosong">Belum ada barang yang SK penghapusannya terbit.</td><td class="aksi"></td></tr>`;
-      return `<div class="kartu tak-cetak"><div class="baris-alat" style="margin:0"><button type="button" class="tombol" data-cetak>🖨 Cetak</button><button type="button" class="tombol" data-pdf>⤓ PDF</button><button type="button" class="tombol" data-excel>⤓ Excel</button></div>
+      return `<div class="kartu tak-cetak"><div class="baris-alat" style="margin:0"><button type="button" class="tombol" data-cetak>🖨 Cetak</button><button type="button" class="tombol" data-pdf>⤓ PDF</button><button type="button" class="tombol" data-excel>⤓ Excel</button>${pilihKet()}</div>
           ${masih ? `<div class="pita" style="margin:8px 0 0"><b>${App.rp(masih)} barang masih ada di KIB.</b> Setelah bidang aset mengeluarkannya dari aplikasi BMD, unggah KIB terbaru di menu Impor.</div>` : ""}</div>
         <section class="lembar-cetak" data-nama="Sudah dihapus" data-label="Daftar Barang yang Sudah Dihapus">${kepalaDok("DAFTAR BARANG MILIK DAERAH YANG SUDAH DIHAPUSKAN")}
-          <div class="tabel-bungkus"><table class="ctk-tabel" data-lebar="${lebarCetak(KOLOM_ARSIP)}">${kepalaTabel(KOLOM_ARSIP, "", true)}<tbody>${tb}
-            <tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="6" class="tengah">JUMLAH</td><td class="angka">${App.rp(list.reduce((s, x) => s + (Number(x.d.jumlah) || 1), 0))}</td><td class="angka">${App.rp(list.reduce((s, x) => s + (Number(x.d.harga) || 0), 0))}</td><td></td><td${TC}></td><td></td><td></td><td></td><td class="aksi"></td></tr></tbody></table></div>${ttdDok()}</section>`;
+          <div class="tabel-bungkus"><table class="ctk-tabel" data-lebar="${lebarCetak(KOLOM_ARSIP())}">${kepalaTabel(KOLOM_ARSIP(), "", true)}<tbody>${tb}
+            <tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="6" class="tengah">JUMLAH</td><td class="angka">${App.rp(list.reduce((s, x) => s + (Number(x.d.jumlah) || 1), 0))}</td><td class="angka">${App.rp(list.reduce((s, x) => s + (Number(x.d.harga) || 0), 0))}</td><td${TC}></td><td${TC}></td><td></td><td></td><td${tdKet()}></td><td class="aksi"></td></tr></tbody></table></div>${ttdDok()}</section>`;
     }
 
     // ---------- kerangka ----------
@@ -519,6 +524,7 @@ App.daftarModul({
       if (c.contains("saring-sumber")) { saring.sumber = t.value; return terapkanCalon(); }
       if (c.contains("saring-tempat")) { saring.tempat = t.value; return terapkanCalon(); }
       if (c.contains("sertakan-foto")) { sertakanFoto = t.checked; return segarkanSurat(); }
+      if (c.contains("cetak-ket")) { cetakKet = t.checked; localStorage.setItem("beres_hps_cetak_ket", cetakKet ? "1" : "0"); return gambar(); }
       if (!u || !bisaTulis) return;
       if (d.isi) {
         if (/^tgl/.test(d.isi) && !t.value) { t.value = u[d.isi] || hariIni; return; }
