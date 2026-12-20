@@ -28,7 +28,7 @@ App.daftarModul({
     // tampilan "Semua barang" (semua ruangan sekaligus)
     const KOLOM_SEMUA = [["No", 3], ["Ruangan", 12, "ruangan"], ["Nama Barang / Jenis Barang", 18, "nama"], ["Merk / Model", 10, "merk"], ["No. Seri Pabrik", 8, "seri"],
       ["Tahun", 4, "tahun"], ["No. Kode Barang", 10, "kode"], ["Register", 5, "register"], ["Jumlah", 4, "jumlah"], ["Harga Perolehan (Rp)", 8, "harga"], ["Kondisi", 6, "kondisi"], ["Keterangan (dari KIB)", 0, "ket", true], ["Ket", 12, "ketKir"]];
-    const BELUM = "_belum", SEMUA = "_semua", BANDING = "_banding", RUSAK = "_rusak";
+    const BELUM = "_belum", SEMUA = "_semua", BANDING = "_banding", RUSAK = "_rusak", USULAN = "_usulan";
     const URUT_KONDISI = ["Baik", "Kurang Baik", "Rusak Berat"];
 
     let ruangan = [], barang = [], pejabat = [], nKendaraan = 0, kendaraan = [], nBaris = {};
@@ -238,9 +238,9 @@ App.daftarModul({
     }
 
     // ---------- KIR satu ruangan ----------
-    function cariPejabat(peranList) {
+    function cariPejabat(peranList, tgl) {
       // pejabat & isiannya (nama, gelar, jabatan) yang berlaku pada Tanggal TTD
-      const p = App.versiPada(pejabat, tanggal).find((x) => x.aktif !== "Tidak aktif" && peranList.includes(x.peran));
+      const p = App.versiPada(pejabat, tgl || tanggal).find((x) => x.aktif !== "Tidak aktif" && peranList.includes(x.peran));
       return p || { jabatan: "", nama: "", nip: "" };
     }
     const tglPanjang = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
@@ -701,14 +701,16 @@ App.daftarModul({
     const kunciB = (b) => b._s.koleksi + "|" + b.id;
     const KOLOM_RUSAK = [["No", 3], ["Kode Barang", 10], ["Register", 5], ["Nama Barang", 16], ["Merk / Type", 12], ["No. Polisi / No. Seri", 10], ["Tahun Perolehan", 5], ["Jumlah", 4], ["Harga Perolehan (Rp)", 9], ["Kondisi", 6], ["Ruangan / Lokasi", 10], ["Keterangan", 10]];
 
+    function dataRusak(b) {
+      const x = barisKIR(b);
+      return { x, lokasi: namaRuangDari(b) || (b._kend ? "Kendaraan dinas" : "Belum ditempatkan"),
+        ket: [b.pemakai ? "Pemegang: " + b.pemakai : "", x.ketKir].filter(Boolean).join("; "), seri: [b.noPolisi, x.seri].filter(Boolean).join(" / ") };
+    }
     function gambarRusak() {
       const isi = daftarRusak(), bisaUbah = SUMBER.some((s) => App.bolehTulis(s.modul));
       const kepala = cariPejabat(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"]), pengurus = cariPejabat(["Pengurus Barang"]);
       const tb = isi.map((b) => {
-        const x = barisKIR(b), k = App.esc(kunciB(b)), nr = namaRuangDari(b), nf = petaFoto[b.id] || 0, boleh = App.bolehTulis(b._s.modul);
-        const lokasi = nr || (b._kend ? "Kendaraan dinas" : "Belum ditempatkan");
-        const ket = [b.pemakai ? "Pemegang: " + b.pemakai : "", x.ketKir].filter(Boolean).join("; ");
-        const seri = [b.noPolisi, x.seri].filter(Boolean).join(" / ");
+        const { x, lokasi, ket, seri } = dataRusak(b), k = App.esc(kunciB(b)), nf = petaFoto[b.id] || 0, boleh = App.bolehTulis(b._s.modul);
         return `<tr data-kunci="${k}" data-ruang="${App.esc(ruangDari(b))}" data-jenis="${b._kend ? "kend" : b._s.koleksi}" data-j="${x.jumlah}" data-h="${x.harga}" data-cari="${App.esc([x.kode, x.register, x.nama, x.merk, seri, x.tahun, lokasi, ket].join(" ").toLowerCase())}">
           <td class="aksi tengah"><input type="checkbox" class="ikut-usul" aria-label="Usulkan ${App.esc(x.nama)}"${takUsul.has(kunciB(b)) ? "" : " checked"}></td>
           <td class="tengah no"></td><td class="kecil">${App.esc(x.kode)}</td><td class="tengah">${App.esc(x.register)}</td><td>${App.esc(x.nama)}</td><td>${App.esc(x.merk)}</td><td>${App.esc(seri)}</td><td class="tengah">${App.esc(x.tahun)}</td>
@@ -729,6 +731,7 @@ App.daftarModul({
             <label class="kecil">Ruangan <select class="ruang-rusak">${opsi([["", "Semua ruangan"]].concat(opsiRuang), saringRusak.ruang)}</select></label>
             <button type="button" class="tombol kecil-btn" data-usul-semua="1">☑ Usulkan semua</button>
             <button type="button" class="tombol kecil-btn" data-usul-semua="0">☐ Kosongkan</button>
+            <button type="button" class="tombol utama" data-buat-surat title="Surat usulan penjualan / pemusnahan / penghapusan berkop resmi + lampiran daftar barang yang dicentang">✉ Buat Surat Usulan (Word)</button>
             ${App.foto ? `<label class="kecil"><input type="checkbox" class="pakai-lampiran"${lampiranFoto ? " checked" : ""}> 📷 Sertakan lampiran foto saat dicetak</label>` : ""}
           </div>
           <p class="kecil" style="margin:6px 0 0"><span class="hitung-rusak"></span> Hapus centang pada barang yang <b>tidak</b> ikut diusulkan. Daftar ini diambil dari kondisi <b>Rusak Berat</b> di KIB B dan KIB E, dan tidak menghapus data KIB apa pun.</p>
@@ -804,19 +807,209 @@ App.daftarModul({
       terapkanRusak();
     }
 
+    // ---------- Surat usulan (berkop, Word & cetak): penjualan/lelang, pemusnahan, penghapusan ----------
+    // Dasar: Permendagri 19/2016 jo. 7/2024 — Ps 356 (usul jual oleh Pengguna Barang), Ps 424 (usul musnah + surat pernyataan + foto),
+    // Ps 357 (2) & 427 (3): usul PENGHAPUSAN diajukan setelah barang dijual / dimusnahkan.
+    const ATURAN = "Peraturan Menteri Dalam Negeri Nomor 19 Tahun 2016 tentang Pedoman Pengelolaan Barang Milik Daerah sebagaimana telah diubah dengan Peraturan Menteri Dalam Negeri Nomor 7 Tahun 2024";
+    const KAB = kop.kabupaten || "", TITIK = "........................";
+    const JENIS_SURAT = {
+      jual: { label: "1a. Usulan penjualan / lelang (barang masih ada nilainya)", hal: "Usulan Penjualan Barang Milik Daerah", judul: "DIUSULKAN UNTUK DIJUAL",
+        alasan: ["Aspek teknis: barang dalam kondisi rusak berat dan tidak digunakan lagi untuk penyelenggaraan tugas dan fungsi;", "Aspek ekonomis: biaya perbaikan dan pemeliharaan tidak sebanding dengan manfaatnya, sehingga lebih menguntungkan bagi daerah apabila dijual;", "Aspek yuridis: barang tercatat dalam Daftar Barang Pengguna dan tidak dalam sengketa."] },
+      musnah: { label: "1b. Permohonan pemusnahan (barang tidak bisa dipakai / dijual lagi)", hal: "Permohonan Pemusnahan Barang Milik Daerah", judul: "DIUSULKAN UNTUK DIMUSNAHKAN",
+        alasan: ["Barang dalam kondisi rusak berat dan tidak dapat digunakan lagi;", "Barang tidak dapat dimanfaatkan oleh pihak lain;", "Barang tidak dapat dipindahtangankan karena sudah tidak mempunyai nilai ekonomis."] },
+      hapusJual: { label: "2a. Usulan penghapusan SETELAH dijual / dilelang", hal: "Usulan Penghapusan Barang Milik Daerah", judul: "DIUSULKAN UNTUK DIHAPUSKAN",
+        dasar: "Risalah Lelang Nomor " + TITIK + " tanggal " + TITIK + " dan Berita Acara Serah Terima Nomor " + TITIK + " tanggal " + TITIK },
+      hapusMusnah: { label: "2b. Usulan penghapusan SETELAH dimusnahkan", hal: "Usulan Penghapusan Barang Milik Daerah", judul: "DIUSULKAN UNTUK DIHAPUSKAN",
+        dasar: "Berita Acara Pemusnahan Nomor " + TITIK + " tanggal " + TITIK },
+    };
+    const TEMBUSAN_AWAL = "Inspektur Kabupaten " + KAB + "\nKepala Badan Pengelolaan Keuangan dan Aset Daerah Kabupaten " + KAB;
+    let usul = [], surat = { jenis: "jual", no: "", tgl: tanggal, alasan: {}, dasar: {}, tembusan: TEMBUSAN_AWAL, pernyataan: true, foto: false };
+    try { surat = Object.assign(surat, JSON.parse(localStorage.getItem("beres_surat_usulan") || "{}"), { tgl: tanggal }); } catch (e) {}
+    if (!JENIS_SURAT[surat.jenis]) surat.jenis = "jual";
+    const simpanSurat = () => { try { localStorage.setItem("beres_surat_usulan", JSON.stringify(Object.assign({}, surat, { tgl: undefined }))); } catch (e) {} };
+    const terbilang = (n) => {
+      const A = ["", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", "sepuluh", "sebelas"];
+      const t = (x) => x < 12 ? A[x] : x < 20 ? t(x - 10) + " belas" : x < 100 ? t(Math.floor(x / 10)) + " puluh " + t(x % 10) : x < 200 ? "seratus " + t(x - 100)
+        : x < 1000 ? t(Math.floor(x / 100)) + " ratus " + t(x % 100) : x < 2000 ? "seribu " + t(x - 1000) : x < 1e6 ? t(Math.floor(x / 1000)) + " ribu " + t(x % 1000) : String(x);
+      return t(n).replace(/\s+/g, " ").trim() || "nol";
+    };
+    const barisTeks = (s) => String(s || "").split(/\n/).map((x) => x.trim()).filter(Boolean);
+    const barangUsul = () => { const k = new Set(usul); return daftarRusak().filter((b) => k.has(kunciB(b))); };
+
+    function isiSurat() {
+      const J = JENIS_SURAT[surat.jenis], e = App.esc, isi = barangUsul(), awal = surat.jenis === "jual" || surat.jenis === "musnah";
+      const kp = cariPejabat(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"], surat.tgl), pb = cariPejabat(["Pengurus Barang"], surat.tgl);
+      const opd = kop.opd || K.instansi || "", tgl = e(tglPanjang(surat.tgl)), no = e(surat.no || TITIK);
+      const selaku = kp.peran === "Kuasa Pengguna Anggaran" ? "Kuasa Pengguna Barang" : "Pengguna Barang";
+      const dbp = "Daftar Barang " + selaku.replace(/ Barang$/, "");
+      const jab = kp.jabatan || "Kepala " + opd + " Kabupaten " + KAB;
+      const bar = isi.map((b) => Object.assign({ b }, dataRusak(b)));
+      const jml = bar.reduce((s, r) => s + r.x.jumlah, 0), nilai = bar.reduce((s, r) => s + r.x.harga, 0);
+      const banyak = `${App.rp(jml)} (${terbilang(jml)}) barang dengan jumlah nilai perolehan Rp${App.rp(nilai)},00`;
+      const adaKend = isi.some((b) => b._kend), pakaiPernyataan = awal && surat.pernyataan;
+      const ttd = (atas, jabatanHtml, o) => [`<td>${atas ? atas + "<br>" : ""}${jabatanHtml}</td>`, `<td><div class="ruang-ttd"></div><b><u>${e(o.nama || TITIK)}</u></b><br>${o.pangkat ? e(o.pangkat) + "<br>" : ""}NIP. ${e(o.nip || TITIK)}</td>`];
+      const ttdKepala = (atas) => ttd(atas, App.jabatanHtml(jab + " selaku " + selaku, 44), kp);
+      const kosong = ['<td class="kosong-ttd"></td>', '<td class="kosong-ttd"></td>'];
+      const tabelTtd = (a, b) => `<table class="ttd-surat tanpa-garis"><tr>${a[0]}${b[0]}</tr><tr>${a[1]}${b[1]}</tr></table>`;   // dua baris → nama kiri & kanan sejajar
+      const baris = (a, b) => `<tr><td>${a}</td><td>:</td><td>${b}</td></tr>`;
+      const lampiran = ["Daftar barang yang diusulkan"];
+      if (pakaiPernyataan) lampiran.push("Surat pernyataan " + selaku);
+      if (awal) lampiran.push("Foto barang");
+      if (adaKend) lampiran.push("Fotokopi bukti kepemilikan kendaraan (BPKB / STNK)");
+      if (!awal) lampiran.push(surat.jenis === "hapusJual" ? "Fotokopi Risalah Lelang dan Berita Acara Serah Terima" : "Fotokopi surat persetujuan Bupati dan Berita Acara Pemusnahan");
+      const asal = `pada ${e(opd)} Kabupaten ${e(KAB)}`;
+      const badan = awal
+        ? `<p>Dalam rangka tertib pengelolaan Barang Milik Daerah dan berdasarkan ${surat.jenis === "jual" ? "Pasal 356" : "Pasal 424"} ${ATURAN}, bersama ini kami mengajukan ${surat.jenis === "jual" ? "usulan penjualan" : "permohonan pemusnahan"} Barang Milik Daerah ${asal} sebanyak <b>${banyak}</b>, dengan rincian sebagaimana terlampir.</p>
+          <p>Adapun pertimbangan dan alasan usulan ini adalah sebagai berikut:</p>
+          <ol>${barisTeks(surat.alasan[surat.jenis] || J.alasan.join("\n")).map((x) => `<li>${e(x)}</li>`).join("")}</ol>
+          <p>Sehubungan dengan hal tersebut, kami mohon kiranya Bapak/Ibu berkenan memberikan persetujuan ${surat.jenis === "jual" ? "penjualan secara lelang" : "pemusnahan"} atas barang dimaksud sesuai dengan ketentuan peraturan perundang-undangan. Setelah ${surat.jenis === "jual" ? "penjualan dan serah terima barang" : "pemusnahan"} dilaksanakan, kami akan mengajukan usulan penghapusannya dari ${dbp}.</p>`
+        : `<p>Menindaklanjuti ${e(surat.dasar[surat.jenis] || J.dasar)}, dan berdasarkan ${surat.jenis === "hapusJual" ? "Pasal 357 ayat (2)" : "Pasal 427 ayat (3)"} ${ATURAN}, bersama ini kami mengajukan usulan penghapusan Barang Milik Daerah ${asal} sebanyak <b>${banyak}</b>, dengan rincian sebagaimana terlampir.</p>
+          <p>Barang tersebut telah ${surat.jenis === "hapusJual" ? "dijual dan diserahterimakan kepada pembeli" : "dimusnahkan"}, sehingga sudah tidak berada dalam penguasaan ${selaku}. Sehubungan dengan hal tersebut, kami mohon kiranya dapat diterbitkan Keputusan Penghapusan atas barang dimaksud dari ${dbp} dan Daftar Barang Milik Daerah.</p>`;
+      const tujuan = awal ? `Bupati ${e(KAB)}<br>melalui Sekretaris Daerah selaku Pengelola Barang` : `Sekretaris Daerah Kabupaten ${e(KAB)}<br>selaku Pengelola Barang`;
+      const tb = bar.map((r, i) => `<tr><td class="tengah">${i + 1}</td><td>${e(r.x.kode)}</td><td class="tengah">${e(r.x.register)}</td><td>${e(r.x.nama)}</td><td>${e(r.x.merk)}</td><td>${e(r.seri)}</td><td class="tengah">${e(r.x.tahun)}</td><td class="angka">${App.rp(r.x.jumlah)}</td><td class="angka">${App.rp(r.x.harga)}</td><td></td><td class="tengah">${e(r.x.kondisi)}</td><td>${e(r.lokasi)}</td><td>${e(r.x.ketKir || "")}</td></tr>`).join("");
+      return `<section class="lembar-cetak surat">
+          ${App.kopSurat()}
+          <p class="kanan">${e(kop.kota || "")}, ${tgl}</p>
+          <table class="data-pihak tanpa-garis">${baris("Nomor", no)}${baris("Sifat", "Penting")}${baris("Lampiran", "1 (satu) berkas")}${baris("Hal", "<b>" + J.hal + "</b>")}</table>
+          <p class="tujuan">Kepada Yth.<br>${tujuan}<br>di ${e(kop.kota || "Tempat")}</p>
+          ${badan}
+          <p>Sebagai bahan pertimbangan, bersama surat ini kami lampirkan:</p>
+          <ol>${lampiran.map((x, i) => `<li>${e(x)}${i === lampiran.length - 1 ? "." : ";"}</li>`).join("")}</ol>
+          <p>Demikian disampaikan, atas perhatian dan persetujuannya diucapkan terima kasih.</p>
+          ${tabelTtd(kosong, ttdKepala(""))}
+          ${barisTeks(surat.tembusan).length ? `<div class="tembusan"><p>Tembusan disampaikan kepada Yth.:</p><ol>${barisTeks(surat.tembusan).map((x) => `<li>${e(x)}</li>`).join("")}</ol></div>` : ""}
+        </section>
+        ${pakaiPernyataan ? `<section class="lembar-cetak surat">
+          ${App.kopSurat()}
+          <div class="judul-surat">SURAT PERNYATAAN</div>
+          <p>Yang bertanda tangan di bawah ini:</p>
+          <table class="data-pihak tanpa-garis">${baris("Nama", "<b>" + e(kp.nama || TITIK) + "</b>")}${baris("NIP", e(kp.nip || TITIK))}${kp.pangkat ? baris("Pangkat / Gol.", e(kp.pangkat)) : ""}${baris("Jabatan", e(jab) + " selaku " + selaku)}</table>
+          <p>Dengan ini menyatakan dengan sebenarnya bahwa Barang Milik Daerah ${asal} sebanyak <b>${banyak}</b>, sebagaimana tercantum dalam lampiran surat Nomor ${no} tanggal ${tgl}:</p>
+          <ol><li>benar tercatat dalam ${dbp} ${asal};</li>
+            <li>${surat.jenis === "jual" ? "dalam kondisi rusak berat dan tidak digunakan lagi untuk penyelenggaraan tugas dan fungsi;" : "tidak dapat digunakan, tidak dapat dimanfaatkan, dan tidak dapat dipindahtangankan;"}</li>
+            <li>tidak dalam sengketa dan tidak sedang dijadikan jaminan;</li>
+            <li>data barang yang disampaikan adalah benar sesuai dengan keadaan fisik barang.</li></ol>
+          <p>Demikian pernyataan ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.</p>
+          ${tabelTtd(kosong, ttdKepala(e(kop.kota || "") + ", " + tgl))}
+        </section>` : ""}
+        <section class="lembar-cetak surat lanskap">
+          <div class="lampiran-kepala"><div>LAMPIRAN SURAT</div><div>NOMOR : ${no}</div><div>TANGGAL : ${tgl.toUpperCase()}</div></div>
+          <div class="judul-surat" style="text-decoration:none">DAFTAR BARANG MILIK DAERAH YANG ${J.judul}<br>PADA ${e(opd.toUpperCase())} KABUPATEN ${e(KAB.toUpperCase())}</div>
+          <table class="tabel-surat"><thead><tr>${[["No", 3], ["Kode Barang", 11], ["Register", 6], ["Nama Barang", 15], ["Merk / Type", 10], ["No. Polisi / No. Seri", 9], ["Tahun Perolehan", 6], ["Jumlah", 5], ["Nilai Perolehan (Rp)", 9], ["Nilai Buku (Rp)", 7], ["Kondisi", 6], ["Lokasi", 8], ["Ket.", 5]].map(([a, l]) => `<th style="width:${l}%">${a}</th>`).join("")}</tr></thead>
+            <tbody>${tb || '<tr><td colspan="13">Belum ada barang yang dicentang.</td></tr>'}<tr><td></td><td colspan="6" class="tengah"><b>JUMLAH</b></td><td class="angka"><b>${App.rp(jml)}</b></td><td class="angka"><b>${App.rp(nilai)}</b></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+          ${tabelTtd(ttd("&nbsp;", "Pengurus Barang Pengguna", pb), ttdKepala(e(kop.kota || "") + ", " + tgl))}
+        </section>
+        <section class="lembar-cetak surat lembar-foto" hidden></section>`;
+    }
+    // peringatan di layar saja: hal yang biasanya ditanyakan tim penilai
+    function periksaUsul() {
+      const isi = barangUsul(), kend = isi.filter((b) => b._kend), th = Number(surat.tgl.slice(0, 4)), p = [];
+      const nama = (a) => a.slice(0, 5).map((b) => App.esc([b.nama, b.noPolisi].filter(Boolean).join(" "))).join(", ") + (a.length > 5 ? ", …" : "");
+      const muda = kend.filter((b) => !(th - Number(b.tahun) >= 7));
+      if (surat.jenis === "jual" && muda.length) p.push(`<b>${muda.length} kendaraan</b> belum 7 tahun atau tahunnya kosong (${nama(muda)}). Boleh dijual hanya bila rusak berat dengan sisa kondisi fisik paling tinggi 30%, dibuktikan surat keterangan instansi terkait.`);
+      if (kend.length) p.push(`Ada <b>${kend.length} kendaraan</b>: siapkan fotokopi BPKB / STNK.`);
+      const tf = App.foto ? isi.filter((b) => !petaFoto[b.id]) : [];
+      if (tf.length) p.push(`<b>${tf.length} barang belum ada foto</b> di aplikasi (${nama(tf)}).`);
+      const th0 = isi.filter((b) => !dataRusak(b).x.harga);
+      if (th0.length) p.push(`<b>${th0.length} barang</b> nilai perolehannya kosong (${nama(th0)}).`);
+      p.push("Kolom <b>Nilai Buku</b> sengaja kosong karena tidak ada di KIB aplikasi ini. Isi di Word dari daftar penyusutan (aplikasi BMD / bidang aset).");
+      return p.map((x) => "<li>" + x + "</li>").join("");
+    }
+    let giliranSurat = 0;
+    async function segarkanSurat() {
+      const w = el.querySelector(".pratinjau-usul");
+      if (!w) return;
+      w.innerHTML = isiSurat();
+      el.querySelector(".periksa-usul").innerHTML = periksaUsul();
+      const giliran = ++giliranSurat;
+      if (!surat.foto || !App.foto) return;
+      const peta = Object.fromEntries(barangUsul().map((b) => [b.id, b])), urutan = Object.keys(peta);
+      const info = (await App.foto.semuaInfo()).filter((f) => peta[f.barangId]);
+      const gbr = (await Promise.all(info.map(async (f) => ({ b: peta[f.barangId], src: await App.foto.gambar(f.id, true).catch(() => "") })))).filter((g) => g.src);
+      const s = w.querySelector(".lembar-foto");
+      if (giliran !== giliranSurat || !s) return;
+      if (!gbr.length) { App.toast("Belum ada foto untuk barang yang diusulkan.", 4000); return; }
+      gbr.sort((a, b) => urutan.indexOf(a.b.id) - urutan.indexOf(b.b.id));
+      const sel = (g) => g ? `<td><img src="${g.src}" alt=""><br><b>${App.esc(g.b.nama || "")}</b><br>${App.esc([g.b.kode, g.b.register && "Reg. " + g.b.register].filter(Boolean).join(" · "))}<br>${App.esc([g.b.merk, g.b.noPolisi, g.b.tahun].filter(Boolean).join(" · "))}</td>` : "<td></td>";
+      let tr = ""; for (let i = 0; i < gbr.length; i += 2) tr += "<tr>" + sel(gbr[i]) + sel(gbr[i + 1]) + "</tr>";
+      s.innerHTML = `<div class="judul-surat" style="text-decoration:none">FOTO BARANG MILIK DAERAH YANG ${JENIS_SURAT[surat.jenis].judul}</div><table class="tabel-foto tanpa-garis">${tr}</table>`;
+      s.hidden = false;
+    }
+    function gambarUsulan() {
+      const J = JENIS_SURAT[surat.jenis], awal = !!J.alasan, e = App.esc;
+      el.querySelector(".wadah").innerHTML = `
+        <style>
+          @page { size: 215mm 330mm; margin: 12mm 15mm 12mm 20mm; }
+          @page lanskap { size: 330mm 215mm; margin: 12mm 12mm 12mm 15mm; } .lembar-cetak.lanskap { page: lanskap; }
+          .surat { font-family: Arial, sans-serif; font-size: 13px; line-height: 1.5; max-width: 860px; margin-left: auto; margin-right: auto; color: #000; }
+          .surat.lanskap { max-width: 1250px; } .surat[hidden] { display: none; }
+          .surat p { margin: 8px 0; text-align: justify; } .surat p.kanan { text-align: right; } .surat p.tujuan { text-align: left; margin: 12px 0; }
+          .judul-surat { text-align: center; font-weight: bold; margin: 6px 0 10px; text-decoration: underline; }
+          .surat table.tanpa-garis { width: auto; background: transparent; }
+          .surat .tanpa-garis td { border: 0 !important; padding: 1px 6px 1px 0; vertical-align: top; font-size: inherit; background: transparent !important; }
+          .data-pihak td:first-child { width: 110px; white-space: nowrap; } .data-pihak td:nth-child(2) { width: 10px; }
+          .tabel-surat { width: 100%; border-collapse: collapse; margin: 6px 0 8px; }
+          .tabel-surat th, .tabel-surat td { border: 1px solid #000; padding: 3px 4px; font-size: 11px; text-transform: none; letter-spacing: 0; color: #000; vertical-align: top; }
+          .tabel-surat th { background: #f1f3f5; text-align: center; vertical-align: middle; white-space: normal; }
+          .surat ol { margin: 4px 0 8px 20px; padding: 0; } .surat ol li { margin: 2px 0; text-align: justify; }
+          .surat table.ttd-surat { width: 100%; margin-top: 16px; break-inside: avoid; } .surat .ttd-surat td { text-align: center; } .surat:not(.lanskap) .ttd-surat td { width: 56%; } .surat:not(.lanskap) .ttd-surat td.kosong-ttd { width: 44%; } .surat.lanskap .ttd-surat td { width: 50%; }
+          .ruang-ttd { height: 64px; } .lampiran-kepala { width: 50%; font-size: 12px; margin: 0 0 12px; line-height: 1.4; }
+          .tembusan { font-size: 12px; margin-top: 14px; } .tembusan p { margin: 0; }
+          .surat table.tabel-foto { width: 100%; } .surat .tabel-foto td { width: 50%; text-align: center; padding: 0 4px 12px 0; } .tabel-foto img { width: 280px; height: auto; }
+          .form-usul { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 14px; } .form-usul label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+          .form-usul label.lebar { grid-column: 1 / -1; } .form-usul input, .form-usul select, .form-usul textarea { width: 100%; font: inherit; font-size: 13px; }
+          @media print {
+            .surat, .surat.lanskap { max-width: none; font-size: 11pt; line-height: 1.35; } .lembar-cetak.lanskap { width: 303mm; margin-left: 0; margin-right: 0; }
+            .surat p, .surat ol li { font-size: 11pt; } .surat table.tanpa-garis, .surat .tanpa-garis td { font-size: 11pt !important; } .tembusan p, .tembusan ol li { font-size: 9.5pt; }
+            .tabel-surat th, .tabel-surat td { border: 1px solid #000 !important; font-size: 8pt; } .tabel-surat tr, .tabel-foto tr { break-inside: avoid; }
+          }
+        </style>
+        <div class="kartu tak-cetak">
+          <div class="baris-alat" style="margin:0 0 8px">
+            <button type="button" class="tombol" data-buka="${RUSAK}">← Kembali ke daftar</button>
+            <b>✉ Surat usulan · ${App.rp(usul.length)} baris barang</b>
+            <button type="button" class="tombol utama" data-word-usul>⤓ Word</button>
+            <button type="button" class="tombol" data-cetak-usul>🖨 Cetak (F4)</button>
+          </div>
+          <div class="form-usul">
+            <label class="lebar">Jenis surat <select data-surat="jenis">${Object.entries(JENIS_SURAT).map(([k, v]) => `<option value="${k}"${k === surat.jenis ? " selected" : ""}>${e(v.label)}</option>`).join("")}</select></label>
+            <label>Nomor surat <input data-surat="no" value="${e(surat.no)}" placeholder="boleh dikosongkan dulu"></label>
+            <label>Tanggal surat <input type="date" data-surat="tgl" value="${e(surat.tgl)}"></label>
+            ${awal ? `<label class="lebar">Pertimbangan / alasan (satu baris = satu nomor) <textarea rows="4" data-surat="alasan">${e(surat.alasan[surat.jenis] || J.alasan.join("\n"))}</textarea></label>`
+              : `<label class="lebar">Dokumen dasar (nomor &amp; tanggal) <textarea rows="2" data-surat="dasar">${e(surat.dasar[surat.jenis] || J.dasar)}</textarea></label>`}
+            <label class="lebar">Tembusan (satu baris = satu nomor; sesuaikan nama instansinya) <textarea rows="2" data-surat="tembusan">${e(surat.tembusan)}</textarea></label>
+          </div>
+          <div class="baris-alat" style="margin:8px 0 0">
+            ${awal ? `<label class="kecil"><input type="checkbox" data-surat="pernyataan"${surat.pernyataan ? " checked" : ""}> Sertakan Surat Pernyataan</label>` : ""}
+            ${App.foto ? `<label class="kecil"><input type="checkbox" data-surat="foto"${surat.foto ? " checked" : ""}> 📷 Sertakan lembar foto barang</label>` : ""}
+          </div>
+          <div class="pita" style="margin:8px 0 0"><b>Periksa dulu:</b><ul class="periksa-usul" style="margin:4px 0 0 18px;padding:0"></ul></div>
+        </div>
+        <div class="pratinjau-usul"></div>`;
+      segarkanSurat();
+    }
+    function ubahSurat(t) {
+      const k = t.dataset.surat;
+      if (k === "alasan" || k === "dasar") surat[k] = Object.assign({}, surat[k], { [surat.jenis]: t.value.trim() });
+      else if (k === "tgl") { if (!t.value) { t.value = surat.tgl; return; } surat.tgl = t.value; }
+      else surat[k] = t.type === "checkbox" ? t.checked : t.value.trim();
+      simpanSurat();
+      if (k === "jenis") gambarUsulan(); else segarkanSurat();
+    }
+
     // ---------- Kerangka halaman ----------
     function gambar() {
       const sel = el.querySelector(".pilih-ruang");
-      sel.innerHTML = `<option value="">— Ringkasan semua ruangan —</option><option value="${SEMUA}"${pilih === SEMUA ? " selected" : ""}>📋 Semua barang (bisa diurutkan &amp; dicentang)</option><option value="${RUSAK}"${pilih === RUSAK ? " selected" : ""}>🗑 Barang Rusak Berat — usulan penghapusan</option>` +
+      sel.innerHTML = `<option value="">— Ringkasan semua ruangan —</option><option value="${SEMUA}"${pilih === SEMUA ? " selected" : ""}>📋 Semua barang (bisa diurutkan &amp; dicentang)</option><option value="${RUSAK}"${pilih === RUSAK || pilih === USULAN ? " selected" : ""}>🗑 Barang Rusak Berat — usulan penghapusan</option>` +
         ruangan.map((r) => `<option value="${App.esc(r.id)}"${r.id === pilih ? " selected" : ""}>${App.esc(labelRuang(r))}${r.jenis === "Gudang" ? " (Gudang)" : ""}</option>`).join("") +
         `<option value="${BELUM}"${pilih === BELUM ? " selected" : ""}>⚠ Belum ditempatkan</option>` +
         (banding ? `<option value="${BANDING}"${pilih === BANDING ? " selected" : ""}>⤒ Hasil bandingkan KIR lama</option>` : "");
       if (pilih === BANDING && !banding) pilih = "";
-      el.querySelectorAll(".hanya-kir").forEach((x) => (x.hidden = !pilih));
-      el.querySelectorAll(".hanya-satu-kir").forEach((x) => (x.hidden = !pilih || pilih === BANDING));
+      el.querySelectorAll(".hanya-kir").forEach((x) => (x.hidden = !pilih || pilih === USULAN));
+      el.querySelectorAll(".hanya-satu-kir").forEach((x) => (x.hidden = !pilih || pilih === BANDING || pilih === USULAN));
       // kop umum aplikasi tidak dipakai; KIR punya kop sendiri
       document.getElementById("kop-cetak").innerHTML = "";
-      if (pilih === BANDING) gambarBanding(); else if (pilih === RUSAK) gambarRusak(); else if (pilih === SEMUA) gambarSemua(); else if (pilih) gambarKIR(); else gambarRingkasan();
+      if (pilih === BANDING) gambarBanding(); else if (pilih === RUSAK) gambarRusak(); else if (pilih === USULAN) gambarUsulan(); else if (pilih === SEMUA) gambarSemua(); else if (pilih) gambarKIR(); else gambarRingkasan();
     }
 
     el.innerHTML = `
@@ -882,6 +1075,13 @@ App.daftarModul({
       const ub = e.target.getAttribute("data-ubah");
       if (buka) { pilih = buka; try { sessionStorage.setItem("kir_ruangan", pilih); } catch (x) {} gambar(); window.scrollTo(0, 0); }
       if (ub) ubah(ub);
+      if (e.target.hasAttribute("data-buat-surat")) {
+        usul = [...el.querySelectorAll(".tabel-rusak tr[data-kunci]")].filter((r) => r.style.display !== "none" && r.querySelector(".ikut-usul").checked).map((r) => r.dataset.kunci);
+        if (!usul.length) return App.toast("Centang dulu barang yang akan diusulkan.", 4000);
+        pilih = USULAN; gambar(); window.scrollTo(0, 0);
+      }
+      if (e.target.hasAttribute("data-cetak-usul")) window.print();
+      if (e.target.hasAttribute("data-word-usul")) App.keWord(JENIS_SURAT[surat.jenis].hal + " " + surat.tgl, el.querySelector(".pratinjau-usul"), { ukuran: 11 });
       if (e.target.hasAttribute("data-pindah")) pindahkan();
       if (e.target.hasAttribute("data-isi-ket")) isiKet();
       const sb = e.target.closest("[data-saring-banding]");
@@ -908,6 +1108,7 @@ App.daftarModul({
       }
     };
     el.querySelector(".wadah").onchange = (e) => {
+      if (e.target.dataset.surat) ubahSurat(e.target);
       if (e.target.classList.contains("pilih-semua")) el.querySelectorAll(".wadah .pilih-barang").forEach((x) => (x.checked = e.target.checked && x.closest("tr").style.display !== "none"));
       if (e.target.matches(".pilih-semua, .pilih-barang, .tujuan-pindah")) hitungPilih();
       if (e.target.classList.contains("saring-kondisi")) { saring.kondisi = e.target.value; terapkanSaring(); }
