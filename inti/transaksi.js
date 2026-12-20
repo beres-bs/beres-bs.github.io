@@ -153,6 +153,7 @@
           ${bisa ? `<div class="baris-alat" style="margin-top:8px">
             <button class="tombol" type="button" data-tambah>＋ Tambah manual</button>
             <button class="tombol utama" type="button" data-otomatis title="${A.adaKontrak ? "Sudah ada kontrak (SP): barang diambil dari kontrak" + (calonDpa.length ? " + Benda Pos dari DPA" : "") : "Belum ada kontrak: barang diambil dari DPA"}">⤓ Input dari ${A.adaKontrak ? "Kontrak (SP)" : "DPA"}</button>
+            ${MASUK ? '<button class="tombol" type="button" data-dari-spj title="Barang dari SPJ GU (belanja toko / meterai, menurut tanggal dibayar) dan SPJ LS (pengiriman / BA Serah Terima) bulan ini — dipilih dulu sebelum dimasukkan">⤓ Input dari SPJ</button>' : ""}
             <button class="tombol" type="button" data-excel-up>⤒ Upload Excel${MASUK ? " BAST" : ""}</button><input type="file" accept=".xlsx,.xls" hidden data-file-x>
             <button class="tombol" type="button" data-format title="Format Excel berisi daftar barang sub-kegiatan ini — isi lalu unggah kembali">⤓ Format Excel</button>
             ${!nih ? `<button class="tombol" type="button" data-nihil>∅ Nihil bulan ${App.esc(BLN[m - 1])}</button>` : ""}
@@ -181,6 +182,7 @@
       const on = (sel, fn) => { const x = wadah.querySelector(sel); if (x) x.onclick = fn; };
       on("[data-tambah]", () => { bacaIsian(); BARIS.push({ barang: "", jumlah: "", harga: "", ket: "", jenisM: "Pembelian" }); gambar(); const ins = wadah.querySelectorAll(".c-barang"); if (ins.length) ins[ins.length - 1].focus(); });
       on("[data-otomatis]", () => { bacaIsian(); inputOtomatis(); });
+      on("[data-dari-spj]", () => { bacaIsian(); inputDariSpj(); });
       on("[data-nihil-rek]", () => { bacaIsian(); nihilRekening(); });
       on("[data-bast-semua]", (e) => {
         e.preventDefault(); bacaIsian();
@@ -317,6 +319,45 @@
         (A.adaKontrak ? "Sub-kegiatan ini sudah berkontrak: barang diambil dari SP yang sudah terbit s.d. akhir " + BLN[st.bulan - 1] + " (harga + PPN; SP “PPN 12%” = 11% efektif)" + (dpaSaja.length ? ", Benda Pos dari DPA." : ".")
           : "Belum ada kontrak s.d. akhir " + BLN[st.bulan - 1] + ": barang diambil dari DPA yang berlaku bulan ini. Jumlah awal = volume DPA dikurangi yang sudah dibeli bulan lain — ubah sesuai BAST.") +
         (belumK.length ? " Barang bertanda <b>DPA — belum dikontrakkan</b> (mis. tambahan DPA Perubahan) tidak dicentang: centang hanya bila memang dibeli tanpa SP / SP-nya belum diunggah." : ""), calon);
+      if (pilih) terapkan(pilih, false);
+    }
+    /* ---------- Barang Masuk dari SPJ (menu SPJ GU & SPJ LS), sub-kegiatan & bulan terpilih ----------
+       GU : berkas belanja toko / meterai, bulan = tanggal dibayar; harga = harga di nota (sudah termasuk PPN).
+       LS : tiap pengiriman (BA Serah Terima), bulan = tanggal pengiriman; harga = harga kontrak + PPN.
+       Barang yang sudah dimasukkan lewat "Input dari Kontrak (SP)" tidak dicentang (agar tidak dobel). Input manual tetap bisa. */
+    async function inputDariSpj() {
+      const m = Number(st.bulan), bln = (iso) => (/^\d{4}-\d{2}/.test(iso || "") && Number(iso.slice(0, 4)) === Number(T) ? Number(iso.slice(5, 7)) : 0);
+      let gu = [], ls = [], gagal = [];
+      await Promise.all([["spjgu", (x) => (gu = x)], ["spjls", (x) => (ls = x)]].map(([k, f]) => App.db.semua(k).then(f).catch(() => gagal.push(k))));
+      const calon = [];
+      const catatan = (id) => { const lain = D.masuk.find((r) => r.id === id); return lain && Number(lain.bulan) !== m ? " · sudah dimasukkan bulan " + BLN[(lain.bulan || 1) - 1] + " (dicentang = dipindah ke bulan ini)" : BARIS.some((r) => r.id === id) ? " · sudah ada di daftar" : ""; };
+      gu.filter((p) => p.kegiatan === st.sub && Number(p.tahun) === Number(T) && (p.jenis === "toko" || p.jenis === "materai") && bln(p.tanggal) === m).forEach((p) => {
+        (p.items || []).forEach((x, i) => {
+          if (!x.nama || !(Number(x.vol) > 0)) return;
+          const id = `sg_${p.id}_${i}`, hit = cariBarang(x.nama), b = hit && hit.b, cat = catatan(id);
+          calon.push({ id, teks: x.nama, info: `SPJ GU ${(p.toko || {}).nama || ""} · dibayar ${p.tanggal} · ${p.status || "Draf"}${hit && !hit.pasti ? " · dikenali sebagai “" + b.nama + "” — periksa" : ""}${cat}`,
+            barang: b ? b.id : "", jumlah: Number(x.vol), harga: r2(Number(x.harga) || 0), ket: "SPJ GU " + ((p.toko || {}).nama || p.uraian || ""),
+            noBast: p.noKwitansi ? "Kwitansi " + p.noKwitansi : "", tglBast: p.tanggal || "", centang: !!b && !/sudah dimasukkan/.test(cat) });
+        });
+      });
+      ls.filter((p) => p.kegiatan === st.sub && Number(p.tahun) === Number(T)).forEach((p) => {
+        const ks = Array.isArray(p.kirim) && p.kirim.length ? p.kirim : [{ tanggal: p.tanggal || "", vol: (p.items || []).map((x) => Number(x.vol) || 0), noBasthp: p.noBasthp || "" }];
+        ks.forEach((k, ki) => {
+          if (bln(k.tanggal || p.tanggal) !== m) return;
+          (p.items || []).forEach((x, i) => {
+            const v = Number((k.vol || [])[i]) || 0;
+            if (!x.nama || !(v > 0) || /ongkos kirim/i.test(x.nama)) return;
+            const id = `sl_${p.id}_${ki}_${i}`, hit = cariBarang(x.nama), b = hit && hit.b, cat = catatan(id);
+            const dariSp = p.kontrak && D.masuk.find((r) => r.id === `kb_${p.kontrak}_${i}`);
+            const h = x.ppnTarif != null ? r2((Number(x.harga) || 0) * (1 + (Number(x.ppnTarif) || 0))) : (b && hargaAcuan(b.id)) || r2(x.harga);
+            calon.push({ id, teks: x.nama, info: `SPJ LS termin ${p.termin || "-"}${ks.length > 1 ? ", pengiriman ke-" + (ki + 1) : ""} · ${k.tanggal || p.tanggal} · ${p.status || "Draf"}${dariSp ? " · sudah dimasukkan dari Kontrak (SP) bulan " + BLN[(dariSp.bulan || 1) - 1] + " — jangan dobel" : ""}${cat}`,
+              barang: b ? b.id : "", jumlah: v, harga: h, ket: "SPJ LS termin " + (p.termin || "-"), noBast: k.noBasthp || "", tglBast: k.tanggal || p.tanggal || "", centang: !!b && !dariSp && !/sudah dimasukkan/.test(cat) });
+          });
+        });
+      });
+      if (!calon.length) return App.toast(gagal.length ? "Data SPJ tidak bisa dibaca dengan akun ini." : `Tidak ada barang dari SPJ GU (belanja toko / meterai) maupun SPJ LS (pengiriman) di sub-kegiatan ini pada ${BLN[m - 1]} ${T}.`, 7000);
+      const pilih = await pilihCalon("⤓ Barang Masuk dari SPJ — " + BLN[m - 1] + " " + T,
+        "Barang dari SPJ GU (belanja toko / meterai, menurut tanggal dibayar) dan SPJ LS (menurut tanggal pengiriman / BA Serah Terima). Barang yang bukan persediaan (mis. makan minum, BBM) cukup tidak dicentang.", calon);
       if (pilih) terapkan(pilih, false);
     }
     function calonKontrak() {

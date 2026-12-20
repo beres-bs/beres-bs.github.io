@@ -70,11 +70,11 @@ App.daftarModul({
     }
     const lsCair = () => cair.filter((p) => p.kegiatan === sub && p.status === "Sudah cair");
     // SPJ GU (menu SPJ GU): berkas "Sudah dibayar" + tanggal dibayar → transaksi UP/GU/TU
-    const JUDUL_GU = { toko: "", honor: "Honorarium ", perjadin: "Perjalanan Dinas " };
+    const JUDUL_GU = { toko: "", materai: "", honor: "Honorarium ", perjadin: "Perjalanan Dinas ", perjadin_dk: "Perjalanan Dinas Dalam Kota " };
     function dariGu(p) {
       const t = { ppn: 0, pph21: 0, pph22: 0, pph23: 0, phr: 0 };
       (p.pajakJml || []).forEach((x) => { const j = jenisPajak(x.nama || ""); if (j) t[j] += Number(x.jml) || 0; });
-      const s = p.spt || {}, ur = p.jenis === "perjadin" ? "Perjalanan Dinas " + (s.tujuan ? "ke " + s.tujuan : s.maksud || "") : p.jenis === "honor" ? "Honorarium " + (p.acara || "") : p.uraian || "Belanja";
+      const s = p.spt || {}, ur = /^perjadin/.test(p.jenis || "") ? "Perjalanan Dinas " + (p.jenis === "perjadin_dk" ? "Dalam Kota " : "") + (s.tujuan ? "ke " + s.tujuan : s.maksud || "") : p.jenis === "honor" ? "Honorarium " + (p.acara || "") : p.uraian || "Belanja";
       return Object.assign({ id: "gu_" + p.id, asal: p.id, otomatis: true, sumber: "gu", kegiatan: p.kegiatan, tanggal: p.tanggal, noBukti: p.noBukti || "", jenis: "GU", rekKode: p.rekKode || "", rekNama: p.rekNama || "",
         uraian: ur.trim(), jumlah: Number(p.bruto) || 0 }, t);
     }
