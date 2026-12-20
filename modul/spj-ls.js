@@ -410,7 +410,7 @@ App.daftarModul({
           <tr><td class="lbl-k">Banyaknya Uang</td><td class="tt-p">:</td><td><div class="kw-kotak"><b><i>${e(rupiahHuruf(x.b))}</i></b></div></td></tr>
           <tr><td class="lbl-k">Untuk Pembayaran</td><td class="tt-p">:</td><td>Biaya ${e(p.jenisBelanja || "")} Berupa : ${e(p.uraian || "")}, dengan Surat Pesanan Nomor ${spTeks(x)}, Melalui ${e(x.pny.nama || TITIK)} Sdr. ${e(x.pny.direktur || TITIK)}</td></tr></table>
         ${barisRp(rpKwitansi(p, x))}
-        <p class="tengah" style="margin-top:14px">${ttdLokasi(p)}</p><p>Lunas Bayar :</p>
+        <p class="tengah" style="margin-top:14px">${ttdTahun(p)}</p><p>Lunas Bayar :</p>
         ${ttd([colPj(x.pa, "Mengetahui / Menyetujui,<br>Pengguna Anggaran"), colPj(x.bend, "<br>Bendahara Pengeluaran"), colPj(x.pptk, "<br>PPTK"), colPny(x, "Yang Menerima,<br>" + e(x.pny.nama || ""))], "ttd-kecil")}</section>`,
 
       sp: (p, x) => `<section class="lembar-cetak surat">${kopS()}
