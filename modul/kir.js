@@ -23,11 +23,11 @@ App.daftarModul({
     // Kondisi satu kolom berisi teks (Baik / Kurang Baik / Rusak Berat), sama seperti KIB.
     // [judul, lebar %, kunci urut, hanya layar] — klik judul kolom untuk mengurutkan.
     // "Keterangan (dari KIB)" hanya tampil di layar (tidak ikut cetak / PDF / Excel); "Ket" = keterangan khusus KIR (ketKir), ikut dicetak.
-    const KOLOM = [["No Urut", 3], ["Nama Barang / Jenis Barang", 17, "nama"], ["Merk / Model", 11, "merk"], ["No. Seri Pabrik", 10, "seri"], ["Ukuran", 5, "ukuran"], ["Bahan", 6, "bahan"],
-      ["Tahun Pembuatan / Pembelian", 5, "tahun"], ["No. Kode Barang", 10, "kode"], ["Register", 5, "register"], ["Jumlah Barang", 4, "jumlah"], ["Harga Beli / Perolehan (Rp)", 8, "harga"], ["Kondisi", 6, "kondisi"], ["Keterangan (dari KIB)", 0, "ket", true], ["Ket", 10, "ketKir"]];
+    const KOLOM = [["No Urut", 3], ["Nama Barang / Jenis Barang", 15, "nama"], ["Merk / Model", 10, "merk"], ["No. Seri Pabrik", 8, "seri"], ["No. Polisi", 7, "noPolisi"], ["Ukuran", 4, "ukuran"], ["Bahan", 5, "bahan"],
+      ["Tahun Pembuatan / Pembelian", 7, "tahun"], ["No. Kode Barang", 9, "kode"], ["Register", 5, "register"], ["Jumlah Barang", 4, "jumlah"], ["Harga Beli / Perolehan (Rp)", 8, "harga"], ["Kondisi", 6, "kondisi"], ["Keterangan (dari KIB)", 0, "ket", true], ["Ket", 9, "ketKir"]];
     // tampilan "Semua barang" (semua ruangan sekaligus)
-    const KOLOM_SEMUA = [["No", 3], ["Ruangan", 12, "ruangan"], ["Nama Barang / Jenis Barang", 18, "nama"], ["Merk / Model", 10, "merk"], ["No. Seri Pabrik", 8, "seri"],
-      ["Tahun", 4, "tahun"], ["No. Kode Barang", 10, "kode"], ["Register", 5, "register"], ["Jumlah", 4, "jumlah"], ["Harga Perolehan (Rp)", 8, "harga"], ["Kondisi", 6, "kondisi"], ["Keterangan (dari KIB)", 0, "ket", true], ["Ket", 12, "ketKir"]];
+    const KOLOM_SEMUA = [["No", 3], ["Ruangan", 11, "ruangan"], ["Nama Barang / Jenis Barang", 16, "nama"], ["Merk / Model", 10, "merk"], ["No. Seri Pabrik", 7, "seri"], ["No. Polisi", 7, "noPolisi"],
+      ["Tahun", 4, "tahun"], ["No. Kode Barang", 9, "kode"], ["Register", 5, "register"], ["Jumlah", 4, "jumlah"], ["Harga Perolehan (Rp)", 8, "harga"], ["Kondisi", 6, "kondisi"], ["Keterangan (dari KIB)", 0, "ket", true], ["Ket", 10, "ketKir"]];
     const BELUM = "_belum", SEMUA = "_semua", BANDING = "_banding", RUSAK = "_rusak", USULAN = "_usulan";
     const URUT_KONDISI = ["Baik", "Kurang Baik", "Rusak Berat"];
 
@@ -128,6 +128,7 @@ App.daftarModul({
         nama: b.nama || "",
         merk: e ? (b.judul || "") : (b.merk || ""),
         seri: e ? (b.spesifikasi || "") : (b.noPabrik || ""),
+        noPolisi: e ? "" : (b.noPolisi || ""),
         ukuran: b.ukuran || "",
         bahan: b.bahan || "",
         tahun: b.tahun || "",
@@ -256,18 +257,18 @@ App.daftarModul({
       const pengurus = cariPejabat(["Pengurus Barang"]);
 
       let tb = "";
-      if (!isi.length) tb = `<tr><td colspan="16" class="kosong">Belum ada barang di ruangan ini. Barang ditempatkan dari ringkasan “⚠ Belum ditempatkan”: centang barangnya, pilih ruangan tujuan, lalu klik Pindahkan.</td></tr>`;
+      if (!isi.length) tb = `<tr><td colspan="17" class="kosong">Belum ada barang di ruangan ini. Barang ditempatkan dari ringkasan “⚠ Belum ditempatkan”: centang barangnya, pilih ruangan tujuan, lalu klik Pindahkan.</td></tr>`;
       let totJ = 0, totH = 0;
       isi.forEach((b, i) => {
         const x = barisKIR(b);
         totJ += x.jumlah; totH += x.harga;
         const boleh = App.bolehTulis(b._s.modul);
         const kunci = App.esc(b._s.koleksi + "|" + b.id);
-        tb += `<tr>${bisaUbah ? `<td class="aksi tengah">${boleh ? `<input type="checkbox" class="pilih-barang" value="${kunci}" aria-label="Pilih ${App.esc(x.nama)}">` : ""}</td>` : ""}<td>${i + 1}</td><td>${App.esc(x.nama)}</td><td>${App.esc(x.merk)}</td><td>${App.esc(x.seri)}</td><td>${App.esc(x.ukuran)}</td><td>${App.esc(x.bahan)}</td>
+        tb += `<tr>${bisaUbah ? `<td class="aksi tengah">${boleh ? `<input type="checkbox" class="pilih-barang" value="${kunci}" aria-label="Pilih ${App.esc(x.nama)}">` : ""}</td>` : ""}<td>${i + 1}</td><td>${App.esc(x.nama)}</td><td>${App.esc(x.merk)}</td><td>${App.esc(x.seri)}</td><td class="nowrap">${App.esc(x.noPolisi)}</td><td>${App.esc(x.ukuran)}</td><td>${App.esc(x.bahan)}</td>
           <td class="tengah">${App.esc(x.tahun)}</td><td class="nowrap">${App.esc(x.kode)}</td><td class="tengah">${App.esc(x.register)}</td><td class="angka">${App.rp(x.jumlah)}</td><td class="angka">${App.rp(x.harga)}</td>
           <td class="tengah">${App.esc(x.kondisi)}</td><td class="tak-cetak kecil ket-kib">${App.esc(x.ket)}</td><td>${App.esc(x.ketKir)}</td>${adaAksi ? `<td class="aksi">${tombolFoto(b, kunci)}${boleh ? `<button class="tombol kecil-btn" data-ubah="${kunci}">Ubah</button>` : ""}</td>` : ""}</tr>`;
       });
-      if (isi.length) tb += `<tr class="total">${bisaUbah ? '<td class="aksi"></td>' : ""}<td></td><td colspan="8">JUMLAH</td><td class="angka">${App.rp(totJ)}</td><td class="angka">${App.rp(totH)}</td><td></td><td class="tak-cetak"></td><td></td>${adaAksi ? '<td class="aksi"></td>' : ""}</tr>`;
+      if (isi.length) tb += `<tr class="total">${bisaUbah ? '<td class="aksi"></td>' : ""}<td></td><td colspan="9">JUMLAH</td><td class="angka">${App.rp(totJ)}</td><td class="angka">${App.rp(totH)}</td><td></td><td class="tak-cetak"></td><td></td>${adaAksi ? '<td class="aksi"></td>' : ""}</tr>`;
       const barPindah = bisaUbah && isi.length ? barPindahHtml(pilih) : "";
 
       const ttd = (atas, jabatan, nama, nip) => `<div class="ttd-kol"><div>${atas}</div><div>${App.esc(jabatan)}</div><div class="ttd-ruang"></div>
@@ -317,19 +318,19 @@ App.daftarModul({
       const bisaUbah = SUMBER.some((s) => App.bolehTulis(s.modul));
       const adaAksi = bisaUbah || !!App.foto;
       const tombolFoto = (b, kunci) => { if (!App.foto) return ""; const n = petaFoto[b.id] || 0; return `<button type="button" class="tombol kecil-btn tombol-foto${n ? " ada" : ""}" data-foto="${kunci}" title="${n ? n + " foto — klik untuk melihat" : "Belum ada foto"}">📷${n ? " " + n : ""}</button> `; };
-      let tb = isi.length ? "" : `<tr><td colspan="15" class="kosong">Belum ada barang KIB B / KIB E.</td></tr>`;
+      let tb = isi.length ? "" : `<tr><td colspan="16" class="kosong">Belum ada barang KIB B / KIB E.</td></tr>`;
       isi.forEach((b, i) => {
         const x = barisKIR(b), rid = ruangDari(b), nr = namaRuangDari(b);
         const boleh = App.bolehTulis(b._s.modul);
         const kunci = App.esc(b._s.koleksi + "|" + b.id);
-        const cari = [x.nama, x.merk, x.seri, x.kode, x.register, x.tahun, nr || "belum ditempatkan", x.ket, x.ketKir, x.kondisi, b._s.jenis].join(" ").toLowerCase();
+        const cari = [x.nama, x.merk, x.seri, x.noPolisi, x.kode, x.register, x.tahun, nr || "belum ditempatkan", x.ket, x.ketKir, x.kondisi, b._s.jenis].join(" ").toLowerCase();
         tb += `<tr data-cari="${App.esc(cari)}" data-kondisi="${App.esc(x.kondisi)}" data-ruang="${App.esc(rid)}" data-sumber="${b._s.koleksi}" data-j="${x.jumlah}" data-h="${x.harga}"${rid === BELUM ? ' class="minus"' : ""}>
           ${bisaUbah ? `<td class="aksi tengah">${boleh ? `<input type="checkbox" class="pilih-barang" value="${kunci}" aria-label="Pilih ${App.esc(x.nama)}">` : ""}</td>` : ""}<td class="no">${i + 1}</td>
-          <td>${nr ? App.esc(nr) : "Belum ditempatkan"}</td><td>${App.esc(x.nama)}</td><td>${App.esc(x.merk)}</td><td>${App.esc(x.seri)}</td><td class="tengah">${App.esc(x.tahun)}</td>
+          <td>${nr ? App.esc(nr) : "Belum ditempatkan"}</td><td>${App.esc(x.nama)}</td><td>${App.esc(x.merk)}</td><td>${App.esc(x.seri)}</td><td class="nowrap">${App.esc(x.noPolisi)}</td><td class="tengah">${App.esc(x.tahun)}</td>
           <td class="nowrap">${App.esc(x.kode)}</td><td class="tengah">${App.esc(x.register)}</td><td class="angka">${App.rp(x.jumlah)}</td><td class="angka">${App.rp(x.harga)}</td>
           <td class="tengah">${App.esc(x.kondisi)}</td><td class="tak-cetak kecil ket-kib">${App.esc(x.ket)}</td><td>${App.esc(x.ketKir)}</td>${adaAksi ? `<td class="aksi">${tombolFoto(b, kunci)}${boleh ? `<button class="tombol kecil-btn" data-ubah="${kunci}">Ubah</button>` : ""}</td>` : ""}</tr>`;
       });
-      if (isi.length) tb += `<tr class="total">${bisaUbah ? '<td class="aksi"></td>' : ""}<td></td><td colspan="7">JUMLAH</td><td class="angka tot-j"></td><td class="angka tot-h"></td><td></td><td class="tak-cetak"></td><td></td>${adaAksi ? '<td class="aksi"></td>' : ""}</tr>`;
+      if (isi.length) tb += `<tr class="total">${bisaUbah ? '<td class="aksi"></td>' : ""}<td></td><td colspan="8">JUMLAH</td><td class="angka tot-j"></td><td class="angka tot-h"></td><td></td><td class="tak-cetak"></td><td></td>${adaAksi ? '<td class="aksi"></td>' : ""}</tr>`;
       const opsiRuang = ruangan.map((r) => `<option value="${App.esc(r.id)}"${saring.ruang === r.id ? " selected" : ""}>${App.esc(labelRuang(r))}</option>`).join("") + `<option value="${BELUM}"${saring.ruang === BELUM ? " selected" : ""}>⚠ Belum ditempatkan</option>`;
       const opsiKondisi = URUT_KONDISI.map((k) => `<option${saring.kondisi === k ? " selected" : ""}>${k}</option>`).join("");
       el.querySelector(".wadah").innerHTML = pitaLaptop(barang) + `
