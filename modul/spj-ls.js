@@ -301,15 +301,17 @@ App.daftarModul({
     const JENIS_LABEL = { sp: "Surat Pesanan", bapb: "BA Pemeriksaan", basthp: "BA Serah Terima", bap: "BA Pembayaran", sptj: "SPTJ PA", sptjm: "SPTJM", data: "Pengantar Data Kontrak" };
     const polaNomor = () => (fmt && fmt.pola) || POLA_AWAL;
     const kodeJenis = (d) => { const j = (fmt && fmt.jenis) || {}; return j[d] != null ? j[d] : JENIS_AWAL[d] || ""; };
-    const polaNo = (p, dok, isi, tgl) => { const d = tgl || p.tanggal || hariIni;
-      return polaNomor().replace(/\{no\}/g, isi).replace(/\{jenis\}/g, kodeJenis(dok)).replace(/\{bidang\}/g, kodeBid(p)).replace(/\{bulan\}/g, ROM[new Date(d + "T00:00:00").getMonth()]).replace(/\{tahun\}/g, String(d).slice(0, 4)).replace(/\/{2,}/g, "/"); };
+    // tgl "kosong" = surat pernyataan / pengantar tanpa tanggal: bulan di nomor dikosongkan (". . ."), tahun = TA
+    const polaNo = (p, dok, isi, tgl) => { const kosong = tgl === "kosong", d = kosong ? String(T) + "-01-01" : tgl || p.tanggal || hariIni;
+      return polaNomor().replace(/\{no\}/g, isi).replace(/\{jenis\}/g, kodeJenis(dok)).replace(/\{bidang\}/g, kodeBid(p)).replace(/\{bulan\}/g, kosong ? ". . ." : ROM[new Date(d + "T00:00:00").getMonth()]).replace(/\{tahun\}/g, String(d).slice(0, 4)).replace(/\/{2,}/g, "/"); };
     const noOto = (p, dok, tgl, ke) => polaNo(p, dok, p.noBerkas ? String(p.noBerkas) + (ke ? "." + ke : "") : " ........ ", tgl);
     const noAtau = (v, p, dok, tgl, ke) => e(v || noOto(p, dok, tgl, ke));
     // nomor berkas berikutnya: terbesar di bidang yang sama (TA ini) + 1
     const berkasBerikut = (p) => { const b = kodeBid(p), m = Math.max(0, ...cairSemua.filter((x) => x.id !== p.id && x.kegiatan && kodeBid(x) === b).map((x) => parseInt(x.noBerkas, 10) || 0)); return m ? m + 1 : ""; };
     // tanggal dokumen
     const tglSp = (p) => p.tglSpTermin || p.tanggal;
-    const tglPernyataan = (p) => p.tglSurat || p.tanggal;
+    // SPTJ PA, SPTJM, Fisik & Keuangan, SPTJM Kelengkapan, Surat Pengantar: tanggal & bulan ditulis tangan, kecuali "Tanggal surat" diisi
+    const tglPernyataan = (p) => p.tglSurat || "kosong";
     /* Nomor kwitansi berikutnya: dari nomor kwitansi terbesar yang sudah diisi (tahun ini), bagian angka urutnya +1.
        Contoh "012" → "013", "15/KW/2026" → "16/KW/2026". Belum ada satu pun → kosong (diisi sendiri / tulis tangan). */
     function kwBerikut(p) {
@@ -331,6 +333,7 @@ App.daftarModul({
     const spTeks = (x) => `${e(x.c.noSp || TITIK)} Tanggal ${e(tglAtauTitik(x.c.tglSp))}`;
     const adTeks = (x) => (x.c.noAdendum ? ` beserta Adendum Nomor ${e(x.c.noAdendum)}${x.c.tglAdendum ? " tanggal " + e(tglPanjang(x.c.tglAdendum)) : ""}` : "");
     const jabPa = (x) => x.pa.jabatan || "Kepala " + OPD + " Kabupaten " + KAB;
+    const ttdTahun = (p) => `${e(KOTA)}, ${p.tglSurat ? e(tglPanjang(p.tglSurat)) : "...................... " + T}`;
     const ttdLokasi = (p) => `${e(KOTA)}, ${p.tglSurat ? e(tglPanjang(p.tglSurat)) : "........ " + BULAN[new Date((p.tanggal || hariIni) + "T00:00:00").getMonth()] + " " + String(p.tanggal || hariIni).slice(0, 4)}`;
     // tanda tangan: kolom { atas (html), nama, bawah } → nama semua kolom sejajar
     const ttd = (cols, kelas) => `<table class="ttd-surat tanpa-garis${kelas ? " " + kelas : ""}"><tr>${cols.map((c) => `<td style="width:${(100 / cols.length).toFixed(2)}%">${c ? c.atas || "" : ""}</td>`).join("")}</tr>
@@ -485,10 +488,10 @@ App.daftarModul({
         ${pihak(0, [["Nama", e(x.pa.nama || TITIK)], ["NIP", e(x.pa.nip || TITIK)], ["Jabatan", "Pengguna Anggaran " + e(OPD) + " Kabupaten " + e(KAB)]])}
         <p>Dengan ini menyatakan bahwa saya bertanggung jawab sepenuhnya terhadap Pelaksanaan dan Keuangan atas pekerjaan ${e(p.jenisBelanja || "")} berupa “${e(p.uraian || "")}” Termin ke-${e(p.termin)} Sub Kegiatan <i>${e(subTeks(x))}</i> di lingkungan ${e(OPD)} Kabupaten ${e(KAB)} DPA Tahun ${T}.</p>
         <p>Demikian Pernyataan ini dibuat untuk melengkapi persyaratan pengajuan permohonan dana pekerjaan tersebut di atas.</p>
-        ${ttd([null, colPj(x.pa, ttdLokasi(p) + "<br>PENGGUNA ANGGARAN")])}</section>`,
+        ${ttd([null, colPj(x.pa, ttdTahun(p) + "<br>PENGGUNA ANGGARAN")])}</section>`,
 
       sptjm: (p, x) => {
-        const bln = BULAN[new Date((p.tanggal || hariIni) + "T00:00:00").getMonth()] + " " + String(p.tanggal || hariIni).slice(0, 4), apa = `${e(p.jenisBelanja || "")} berupa “${e(p.uraian || "")}” Sub Kegiatan ${e(subTeks(x))}`;
+        const bln = p.tglSurat ? BULAN[new Date(p.tglSurat + "T00:00:00").getMonth()] + " " + String(p.tglSurat).slice(0, 4) : "............ " + T, apa = `${e(p.jenisBelanja || "")} berupa “${e(p.uraian || "")}” Sub Kegiatan ${e(subTeks(x))}`;
         return `<section class="lembar-cetak surat">${kopS()}
         ${judul("SURAT PERNYATAAN TANGGUNG JAWAB MUTLAK", noAtau(p.noSptjm, p, "sptjm", tglPernyataan(p)))}
         <p>Yang bertanda tangan di bawah ini:</p>
@@ -498,13 +501,13 @@ App.daftarModul({
           `Apabila dikemudian hari terdapat kelebihan atas Pembayaran ${apa} di ${e(OPD)} Kabupaten ${e(KAB)}, kami bersedia menyetor kelebihan tersebut ke Kas Daerah.`,
           `Seluruh dokumen yang disampaikan sebagai lampiran pengajuan pencairan dana adalah benar menjadi tanggung jawab kami, dan sudah tersimpan dalam pengarsipan OPD (${e(OPD)} Kabupaten ${e(KAB)}) baik secara hukum maupun administrasi.`])}
         <p>Demikian pernyataan ini kami buat dengan sebenarnya.</p>
-        ${ttd([null, colPj(x.pa, ttdLokasi(p) + "<br>PENGGUNA ANGGARAN")])}</section>`;
+        ${ttd([null, colPj(x.pa, ttdTahun(p) + "<br>PENGGUNA ANGGARAN")])}</section>`;
       },
 
       fisik: (p, x) => {
         const sd = x.l + x.b;
         return `<section class="lembar-cetak surat">${kopS()}
-        ${judul("SURAT PERNYATAAN TANGGUNG JAWAB<br>FISIK DAN KEUANGAN", null)}
+        ${judul("SURAT PERNYATAAN TANGGUNG JAWAB<br>FISIK DAN KEUANGAN", null).replace('class="judul-surat"', 'class="judul-surat" style="text-decoration:none"')}
         <p>Yang bertanda tangan di bawah ini:</p>
         ${pihak(1, [["Nama", "<b>" + e(x.pa.nama || TITIK) + "</b>"], ["Jabatan", "Pengguna Anggaran"], ["Alamat", e(SING) + " " + e(ALAMAT)]], "PIHAK KESATU")}
         ${pihak(2, [["Nama", "<b>" + e(x.pny.direktur || TITIK) + "</b>"], ["Jabatan", e((x.pny.jabatan || "Pimpinan") + " " + (x.pny.nama || ""))], ["Alamat", e(x.pny.alamat || TITIK)]], "PIHAK KEDUA")}
@@ -518,7 +521,7 @@ App.daftarModul({
         ${ol([`PIHAK KESATU dan PIHAK KEDUA bertanggung jawab sepenuhnya atas fisik dan keuangan yang ditagihkan sesuai dengan termin sebagaimana diatur dalam surat pesanan Nomor : ${spTeks(x)}.`,
           "Apabila dikemudian hari terjadi kerugian daerah berdasarkan temuan pihak APIP (Inspektorat) / BPK maka bersedia mengembalikan kerugian daerah atas temuan tersebut.",
           "Pernyataan ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya."])}
-        ${ttd([colPny(x, "<br>PIHAK KEDUA<br>" + e(x.pny.nama || "")), colPj(x.pa, ttdLokasi(p) + "<br>PIHAK KESATU<br>" + App.jabatanHtml(jabPa(x), 40))])}</section>`;
+        ${ttd([colPny(x, "<br>PIHAK KEDUA<br>" + e(x.pny.nama || "")), colPj(x.pa, ttdTahun(p) + "<br>PIHAK KESATU<br>" + App.jabatanHtml(jabPa(x), 40))])}</section>`;
       },
 
       ringkas: (p, x) => {
@@ -550,7 +553,7 @@ App.daftarModul({
         <table class="tabel-surat"><thead><tr><th style="width:6%">No.</th><th style="width:30%">Jenis administrasi</th><th>Tanggal dan Nomor</th><th style="width:12%">Uraian Ada / Tidak Ada</th><th style="width:14%">Keterangan Lengkap / Tidak Lengkap</th></tr></thead>
           <tbody>${baris.map(([a, b], i) => `<tr><td class="tengah">${i + 1}.</td><td>${a}</td><td>${b}</td><td class="tengah">Ada</td><td class="tengah">Lengkap</td></tr>`).join("")}</tbody></table>
         <p>yang menjadi persyaratan penerbitan SPM-LS ${e(p.uraian || "")} Termin ke-${e(p.termin)} Sub Kegiatan ${e(subTeks(x))} untuk penarikan senilai Rp. ${rpStrip(x.b)} ini sudah lengkap dan sah sesuai dengan peraturan perundang-undangan yang berlaku dan sudah tersimpan dalam pengarsipan OPD ${e(SING)} serta kami bertanggung jawab sepenuhnya atas pernyataan ini. Demikian pernyataan ini kami buat dengan sebenarnya.</p>
-        ${ttd([colPj(x.pa, "<br>" + App.jabatanHtml(jabPa(x), 40)), colPj(x.ppkSkpd, ttdLokasi(p) + "<br>Pejabat Penatausahaan Keuangan")])}</section>`;
+        ${ttd([colPj(x.pa, "<br>" + App.jabatanHtml(jabPa(x), 40)), colPj(x.ppkSkpd, ttdTahun(p) + "<br>Pejabat Penatausahaan Keuangan")])}</section>`;
       },
 
       data: (p, x) => `<section class="lembar-cetak surat lanskap">${kopS()}
@@ -560,7 +563,7 @@ App.daftarModul({
           <tr><th style="width:15%">NO KONTRAK / SP / TANGGAL KONTRAK (5)</th><th style="width:16%">DATA PERUSAHAAN (6)</th><th style="width:10%">NILAI KONTRAK (7)</th></tr></thead>
           <tbody><tr><td class="tengah">1</td><td>${e(p.program || "")}</td><td>${e(p.kegiatanNama || "")}</td><td>${e(subTeks(x))}</td><td>${e(p.uraian || "")} Termin ke-${e(p.termin)}</td><td>${e(x.c.noSp || TITIK)}<br>Tanggal ${e(tglAtauTitik(x.c.tglSp))}${x.c.noAdendum ? "<br>Adendum " + e(x.c.noAdendum) : ""}</td>
             <td>${[x.pny.nama, x.pny.alamat, x.pny.direktur, x.pny.npwp, x.pny.bank, x.pny.atasNama, x.pny.rekening].filter(Boolean).map((v) => "- " + e(v)).join("<br>")}</td><td class="angka">Rp. ${rp(x.nil)}</td><td class="angka">Rp. ${rp(x.b)}</td></tr></tbody></table>
-        ${ttd([null, null, colPj(x.pa, ttdLokasi(p) + "<br>" + App.jabatanHtml(jabPa(x), 48))])}</section>`,
+        ${ttd([null, null, colPj(x.pa, ttdTahun(p) + "<br>" + App.jabatanHtml(jabPa(x), 48))])}</section>`,
     };
 
     function periksa(p, x) {
@@ -639,7 +642,7 @@ App.daftarModul({
           <details open><summary><b>1. Tanggal, termin & nomor surat</b></summary><div class="form-spj">
             ${inp("termin", "Termin ke-", { tipe: "number" })}${inp("tanggal", "Tanggal BA Pembayaran (tanggal pemeriksaan / serah terima di bagian 3)", { tipe: "date" })}
             ${inp("noBerkas", "Nomor berkas (nomor urut, per bidang)", { ph: berkasBerikut(p) ? "otomatis: " + berkasBerikut(p) : "isi nomor pertama, mis. 30" })}
-            ${inp("tglSurat", "Tanggal surat pernyataan & kwitansi (kosong = tanggal ditulis tangan)", { tipe: "date" })}
+            ${inp("tglSurat", "Tanggal surat pernyataan, surat pengantar & kwitansi (kosong = tanggal & bulan ditulis tangan)", { tipe: "date" })}
             <label>Status <select data-isi="status"${mati}>${["Draf", "Diajukan", "Sudah cair"].map((s) => `<option${s === (p.status || "Draf") ? " selected" : ""}>${s}</option>`).join("")}</select></label>
             ${p.status === "Sudah cair" ? inp("noSp2d", "Nomor SP2D") + inp("tglCair", "Tanggal SP2D (masuk Laporan SPJ Bulanan pada bulan ini)", { tipe: "date" }) : ""}
             ${inp("kodeBidang", "Kode bidang di nomor surat", { ph: (kodeBidOto(p) || "B.1 … B.5") + " (otomatis dari bidang sub-kegiatan)" })}
