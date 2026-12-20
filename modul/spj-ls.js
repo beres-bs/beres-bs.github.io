@@ -216,6 +216,7 @@ App.daftarModul({
         bapbTtd,
       };
       p.noBerkas = berkasBerikut(p);
+      p.noKwitansi = kwBerikut(p);
       if (!(c.rincian || []).length) App.toast("Kontrak ini belum punya rincian barang. Isi dulu rinciannya di menu Kontrak & Pencairan (klik barisnya).", 7000);
       const r = await simpanP(p);
       if (r) pindah(sub, r.id);
@@ -307,6 +308,21 @@ App.daftarModul({
     // tanggal dokumen
     const tglSp = (p) => p.tglSpTermin || p.tanggal;
     const tglPernyataan = (p) => p.tglSurat || p.tanggal;
+    /* Nomor kwitansi berikutnya: dari nomor kwitansi terbesar yang sudah diisi (tahun ini), bagian angka urutnya +1.
+       Contoh "012" → "013", "15/KW/2026" → "16/KW/2026". Belum ada satu pun → kosong (diisi sendiri / tulis tangan). */
+    function kwBerikut(p) {
+      const ada = cair.filter((x) => x.id !== p.id && String(x.tahun || T) === String(T) && String(x.noKwitansi || "").trim()).map((x) => String(x.noKwitansi).trim());
+      if (!ada.length) return "";
+      const bag = (s) => s.split("/"), urut = (s) => { const b = bag(s), c = b.map((y, i) => i).filter((i) => /^\d+$/.test(b[i].trim()) && !/^20\d\d$/.test(b[i].trim()));
+        if (c.length > 1 && c[0] === 0 && ada.every((z) => bag(z)[0] === b[0])) c.shift();   // "900/…" = kode klasifikasi, bukan nomor urut
+        return c.length ? c[c.length - 1] : -1; };
+      let terbaik = null, nilai = -1;
+      ada.forEach((s) => { const j = urut(s); if (j < 0) return; const v = parseInt(bag(s)[j], 10); if (v > nilai) { nilai = v; terbaik = s; } });
+      if (!terbaik) return "";
+      const b = bag(terbaik), j = urut(terbaik), lama = b[j].trim();
+      b[j] = b[j].replace(lama, String(nilai + 1).padStart(lama.length, "0"));
+      return b.join("/");
+    }
     const contohNomor = () => { const p0 = { kegiatan: sub, tanggal: hariIni, noBerkas: 31 }; return polaNo(p0, "bapb", "31", hariIni); };
     const rekTeks = (p) => [p.rekKode, p.rekNama].filter(Boolean).join(" ");
     const subTeks = (x) => x.k.nama || "";
@@ -625,7 +641,7 @@ App.daftarModul({
             <label>Status <select data-isi="status"${mati}>${["Draf", "Diajukan", "Sudah cair"].map((s) => `<option${s === (p.status || "Draf") ? " selected" : ""}>${s}</option>`).join("")}</select></label>
             ${p.status === "Sudah cair" ? inp("noSp2d", "Nomor SP2D") + inp("tglCair", "Tanggal SP2D (masuk Laporan SPJ Bulanan pada bulan ini)", { tipe: "date" }) : ""}
             ${inp("kodeBidang", "Kode bidang di nomor surat", { ph: (kodeBidOto(p) || "B.1 … B.5") + " (otomatis dari bidang sub-kegiatan)" })}
-            ${inp("tglSpTermin", "Tanggal Surat Pesanan (termin)", { tipe: "date" })}${inp("noKwitansi", "Nomor Kwitansi")}
+            ${inp("tglSpTermin", "Tanggal Surat Pesanan (termin)", { tipe: "date" })}${inp("noKwitansi", "Nomor Kwitansi (otomatis +1 dari nomor terakhir, bisa diubah; kosong = tulis tangan)", { ph: kwBerikut(p) ? "berikutnya: " + kwBerikut(p) : "isi nomor pertama, berikutnya otomatis +1" })}
           </div>
           <details><summary class="kecil">Nomor surat terisi otomatis dari format + nomor berkas. Klik di sini bila ada yang perlu diketik lain (kosongkan = otomatis).</summary><div class="form-spj">
             ${inp("noSpTermin", "Nomor Surat Pesanan (termin)", { ph: noPhJ("sp") })}${inp("noBap", "Nomor BA Pembayaran", { ph: noPhJ("bap") })}
