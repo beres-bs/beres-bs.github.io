@@ -609,6 +609,8 @@ App.daftarModul({
         if (c0 && p.rekNama && (!p.uraian || p.uraian === c0.paket)) { const r = rekGabung(c0); p.uraian = p.rekKode === r.kode ? r.uraian : uraianGabung(p.rekNama.split(/\s*,\s*(?=Belanja)/)); ubah = true; }
         if (p.rekKode && !p.rekNama) { const r = rekDpa(cariKeg(p.kegiatan)).find((y) => y.kode === p.rekKode); if (r && r.nama) { p.rekNama = r.nama; ubah = true; } }
         if (c0) (p.items || []).forEach((it, i) => { if (it.ppnTarif == null) { it.ppnTarif = ppnDariKontrak(c0, i); ubah = true; } });
+        // nomor berkas kosong (draf) → langsung diisi nomor berikutnya di bidangnya (dikosongkan pun terisi lagi); bisa diketik lain
+        if (!String(p.noBerkas || "").trim() && (p.status || "Draf") === "Draf") { const nb = berkasBerikut(p); if (nb) { p.noBerkas = nb; ubah = true; } }
         if (ubah) nantiSimpan(p);
       }
       const x = konteks(p), mati = bisaTulis ? "" : " disabled", k = x.k;
@@ -641,7 +643,7 @@ App.daftarModul({
           <div class="kecil" style="margin-bottom:8px">${e(x.c.noSp || "(tanpa No. SP)")}${x.c.tglSp ? " · " + e(tglPanjang(x.c.tglSp)) : ""} · ${e(x.pny.nama || "penyedia belum dipilih")} · Nilai kontrak <b>Rp ${rp(x.nil)}</b> · Sub-kegiatan ${e(((k.kode || "") + " " + (k.nama || "")).trim())}</div>
           <details open><summary><b>1. Tanggal, termin & nomor surat</b></summary><div class="form-spj">
             ${inp("termin", "Termin ke-", { tipe: "number" })}${inp("tanggal", "Tanggal BA Pembayaran (tanggal pemeriksaan / serah terima di bagian 3)", { tipe: "date" })}
-            ${inp("noBerkas", "Nomor berkas (nomor urut, per bidang)", { ph: berkasBerikut(p) ? "otomatis: " + berkasBerikut(p) : "isi nomor pertama, mis. 30" })}
+            ${inp("noBerkas", "Nomor berkas (nomor urut per bidang — otomatis, bisa diubah)", { ph: berkasBerikut(p) ? "otomatis: " + berkasBerikut(p) : "isi nomor pertama, mis. 30" })}
             ${inp("tglSurat", "Tanggal surat pernyataan, surat pengantar & kwitansi (kosong = tanggal & bulan ditulis tangan)", { tipe: "date" })}
             <label>Status <select data-isi="status"${mati}>${["Draf", "Diajukan", "Sudah cair"].map((s) => `<option${s === (p.status || "Draf") ? " selected" : ""}>${s}</option>`).join("")}</select></label>
             ${p.status === "Sudah cair" ? inp("noSp2d", "Nomor SP2D") + inp("tglCair", "Tanggal SP2D (masuk Laporan SPJ Bulanan pada bulan ini)", { tipe: "date" }) : ""}
