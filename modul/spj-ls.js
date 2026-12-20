@@ -283,6 +283,8 @@ App.daftarModul({
       ${sebut ? `<tr><td></td><td colspan="3">Selanjutnya disebut <b>${sebut}</b></td></tr>` : ""}</table>`;
     const rowsPny = (x) => [["Nama", e(x.pny.direktur || TITIK)], ["Jabatan", e((x.pny.jabatan || "Pimpinan") + " " + (x.pny.nama || ""))], ["Alamat", e(x.pny.alamat || TITIK)]];
     const kopS = () => App.kopSurat();
+    // SPTJ Pengguna Anggaran: nomor dikosongkan (diisi tangan), kecuali diketik di bagian 1
+    const NO_SPTJ = () => `900/. . . /${SING}/. . . / . . . /${T}`;
     const judul = (t, no) => `<div class="judul-surat">${t}</div>${no != null ? `<div class="nomor-surat">Nomor : ${no}</div>` : ""}`;
     // tabel barang: kolom PPN per barang muncul bila ada barang kena PPN (Ringkasan Kontrak: selalu)
     const pctPpn = (t) => (Math.round(t * 10000) / 100).toLocaleString("id-ID") + "%";
@@ -391,7 +393,7 @@ App.daftarModul({
       },
 
       sptj: (p, x) => `<section class="lembar-cetak surat">${kopS()}
-        ${judul("SURAT PERNYATAAN TANGGUNG JAWAB PENGGUNA ANGGARAN", noAtau(p.noSptj, p, "sptj", tglPernyataan(p)))}
+        ${judul("SURAT PERNYATAAN TANGGUNG JAWAB PENGGUNA ANGGARAN", String(p.noSptj || "").trim() || NO_SPTJ())}
         <p>Yang bertanda tangan di bawah ini:</p>
         ${pihak(0, [["Nama", e(x.pa.nama || TITIK)], ["NIP", e(x.pa.nip || TITIK)], ["Jabatan", "Pengguna Anggaran " + e(OPD) + " Kabupaten " + e(KAB)]])}
         <p>Dengan ini menyatakan bahwa saya bertanggung jawab sepenuhnya terhadap Pelaksanaan dan Keuangan atas pekerjaan ${e(p.jenisBelanja || "")} berupa “${e(p.uraian || "")}” Termin ke-${e(p.termin)} Sub Kegiatan <i>${e(subTeks(x))}</i> di lingkungan ${e(OPD)} Kabupaten ${e(KAB)} DPA Tahun ${T}.</p>
@@ -453,7 +455,7 @@ App.daftarModul({
           ["Berita Acara Pemeriksaan Barang", daftarBa(p, "bapb", 1)], ["Berita Acara Serah Terima Hasil Pekerjaan", daftarBa(p, "basthp", 1)],
           ["Berita Acara Pembayaran", `Tanggal ${e(tglAtauTitik(p.tanggal))}<br>No: ${noAtau(p.noBap, p, "bap")}`], ["Kwitansi Bermaterai", ""]];
         return `<section class="lembar-cetak surat">${kopS()}
-        ${judul("SURAT PERNYATAAN TANGGUNG JAWAB MUTLAK<br>ATAS KELENGKAPAN SPM-LS", null)}
+        ${judul("SURAT PERNYATAAN TANGGUNG JAWAB MUTLAK<br>ATAS KELENGKAPAN SPM-LS", null).replace('class="judul-surat"', 'class="judul-surat" style="text-decoration:none"')}
         <p>Kami yang bertanda tangan di bawah ini:</p>
         ${pihak(1, [["Nama", "<b>" + e(x.pa.nama || TITIK) + "</b>"], ["NIP", e(x.pa.nip || TITIK)], ["Jabatan", e(jabPa(x))]])}
         ${pihak(2, [["Nama", "<b>" + e(x.ppkSkpd.nama || TITIK) + "</b>"], ["NIP", e(x.ppkSkpd.nip || TITIK)], ["Jabatan", e(x.ppkSkpd.jabatan || "PPK " + SING + " Kabupaten " + KAB)]])}
@@ -547,7 +549,7 @@ App.daftarModul({
           </div>
           <details><summary class="kecil">Nomor surat terisi otomatis dari format + nomor berkas. Klik di sini bila ada yang perlu diketik lain (kosongkan = otomatis).</summary><div class="form-spj">
             ${inp("noSpTermin", "Nomor Surat Pesanan (termin)", { ph: noPhJ("sp") })}${inp("noBap", "Nomor BA Pembayaran", { ph: noPhJ("bap") })}
-            ${inp("noSptj", "Nomor SPTJ Pengguna Anggaran", { ph: noPhJ("sptj") })}${inp("noSptjm", "Nomor SPTJM (SPP-LS)", { ph: noPhJ("sptjm") })}
+            ${inp("noSptj", "Nomor SPTJ Pengguna Anggaran", { ph: NO_SPTJ() + " (diisi tangan)" })}${inp("noSptjm", "Nomor SPTJM (SPP-LS)", { ph: noPhJ("sptjm") })}
             ${inp("noDataKontrak", "Nomor Surat Pengantar Data Kontrak", { ph: noPhJ("data") })}
             <div class="kecil" style="align-self:end">Nomor BA Pemeriksaan & BA Serah Terima ada di bagian 3 (per pengiriman).</div>
           </div></details></details>
