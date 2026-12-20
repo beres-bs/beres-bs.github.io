@@ -822,7 +822,7 @@ App.daftarModul({
       hapusMusnah: { label: "2b. Usulan penghapusan SETELAH dimusnahkan", hal: "Usulan Penghapusan Barang Milik Daerah", judul: "DIUSULKAN UNTUK DIHAPUSKAN",
         dasar: "Berita Acara Pemusnahan Nomor " + TITIK + " tanggal " + TITIK },
     };
-    const TEMBUSAN_AWAL = "Inspektur Kabupaten " + KAB + "\nKepala Badan Pengelolaan Keuangan dan Aset Daerah Kabupaten " + KAB;
+    const TEMBUSAN_AWAL = "Inspektur Kabupaten " + KAB + "\nKepala Badan Keuangan Daerah Kabupaten " + KAB;
     let usul = [], surat = { jenis: "jual", no: "", tgl: tanggal, alasan: {}, dasar: {}, tembusan: TEMBUSAN_AWAL, pernyataan: true, foto: false };
     try { surat = Object.assign(surat, JSON.parse(localStorage.getItem("beres_surat_usulan") || "{}"), { tgl: tanggal }); } catch (e) {}
     if (!JENIS_SURAT[surat.jenis]) surat.jenis = "jual";
