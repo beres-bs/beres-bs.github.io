@@ -121,8 +121,8 @@ window.KONFIG = {
     "Operator SPJ & Barang":     { lihat: ["SPJ", "Anggaran", "Barang"], tulis: ["SPJ", "Barang"] },
     // PPTK: hanya MELIHAT (KIR = Kartu Inventaris Ruangan + Daftar Ruangan, ruangan bidangnya saja; Pemegang Barang = laptop/kendaraan yang dipegang pegawai bidangnya) & mencetak (tidak bisa mengubah). Data dibatasi bidangnya: centang Bidang di menu Pengguna.
     // Stafnya bisa dibuatkan akun per sub-kegiatan (menu Pengguna → "Sub-kegiatan yang dikerjakan" & "PPTK atasan")
-    // SPJ LS (e-Katalog): PPTK & stafnya boleh membuat / mengubah / menghapus pencairan seperti Admin, tetapi hanya sub-kegiatan bidangnya
-    "PPTK":                      { lihat: ["SPJ", "Anggaran", "Persediaan", "KIR", "Pemegang Barang", "Kepegawaian"], tulis: ["spj-ls"] },
+    // Bila PPTK / stafnya perlu menginput SPJ, Admin cukup mencentang peran "Operator SPJ" juga di menu Pengguna (data tetap per bidang/sub-kegiatan)
+    "PPTK":                      { lihat: ["SPJ", "Anggaran", "Persediaan", "KIR", "Pemegang Barang", "Kepegawaian"], tulis: [] },
     // Pimpinan: melihat & mencetak semua menu kerja (tidak termasuk menu Admin di "Lainnya"), tidak bisa mengubah
     "Pimpinan":                  { lihat: ["Kepegawaian", "SPJ", "Anggaran", "Barang"], tulis: [] },
     // Data Kepegawaian (Daftar Pegawai): hanya Admin & akun yang dicentang peran ini oleh Admin di menu Pengguna
