@@ -55,6 +55,7 @@ window.KONFIG = {
     { judul: "SPJ", ikon: "🧾", modul: [
         "spj-kontrak",
         "spj-penyedia",
+        "spj-gu",              // SPJ GU (UP/GU): belanja toko, honorarium, perjalanan dinas (SPT, SPD, rincian, riil, laporan) — masuk Laporan SPJ Bulanan
         "spj-ls",              // SPJ LS per sub-kegiatan: pilih kontrak → pencairan per termin → 12 berkas (Kwitansi, SP, BA, SPTJ/SPTJM, Ringkasan Kontrak, Pengantar)
         "spj-laporan",         // Laporan SPJ Bulanan: SPJ Fungsional, Lap. Pengeluaran Kas & Buku Kas Bantu, Rincian per Objek, cocokkan SIPD
     ]},

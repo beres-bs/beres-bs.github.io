@@ -24,16 +24,17 @@ App.daftarModul({
     const PAJAK = [["ppn", "PPN"], ["pph21", "PPh 21"], ["pph22", "PPh 22"], ["pph23", "PPh 23"], ["phr", "PHR"]];
 
     // ---------- data ----------
-    let kegiatan = [], cair = [], kas = [], pejabat = [], kontrak = [], realisasi = [], gagal = [];
+    let kegiatan = [], cair = [], kas = [], pejabat = [], kontrak = [], realisasi = [], guData = [], gagal = [];
     const aman = async (k) => { try { return await App.db.semua(k); } catch (x) { console.warn(k, x); gagal.push(k); return []; } };
-    [kegiatan, cair, kas, pejabat, kontrak, realisasi] = await Promise.all(["kegiatan", "spjls", KOL, "penandatangan", "kontrak", "realisasi"].map(aman));
-    gagal = gagal.filter((k) => k !== "realisasi");   // pembanding SIPD: boleh tidak ada
+    [kegiatan, cair, kas, pejabat, kontrak, realisasi, guData] = await Promise.all(["kegiatan", "spjls", KOL, "penandatangan", "kontrak", "realisasi", "spjgu"].map(aman));
+    gagal = gagal.filter((k) => k !== "realisasi" && k !== "spjgu");   // pembanding SIPD: boleh tidak ada
     kegiatan = kegiatan.filter((k) => (k.tahun == null || k.tahun == T) && App.kegBoleh(k))
       .sort((a, b) => String(a.kode || "~").localeCompare(String(b.kode || "~"), "id", { numeric: true }));
     const bolehKeg = new Set(kegiatan.map((k) => k.id));
     const fmtLs = cair.find((x) => x.id === "_format_" + T) || {};   // format nomor surat dari menu SPJ LS
     cair = cair.filter((p) => p.tahun == T && bolehKeg.has(p.kegiatan));
     kas = kas.filter((x) => x.tahun == T && bolehKeg.has(x.kegiatan));
+    guData = guData.filter((x) => x.tahun == T && bolehKeg.has(x.kegiatan));
     const cariKeg = (id) => kegiatan.find((k) => k.id === id) || {};
 
     let sub = "", bulan = 0, tab = "transaksi";
@@ -68,7 +69,17 @@ App.daftarModul({
       });
     }
     const lsCair = () => cair.filter((p) => p.kegiatan === sub && p.status === "Sudah cair");
-    const transaksi = () => [].concat(...lsCair().filter((p) => p.tglCair).map(dariLsPecah)).concat(kas.filter((x) => x.kegiatan === sub && x.tipe !== "pengantar"))
+    // SPJ GU (menu SPJ GU): berkas "Sudah dibayar" + tanggal dibayar → transaksi UP/GU/TU
+    const JUDUL_GU = { toko: "", honor: "Honorarium ", perjadin: "Perjalanan Dinas " };
+    function dariGu(p) {
+      const t = { ppn: 0, pph21: 0, pph22: 0, pph23: 0, phr: 0 };
+      (p.pajakJml || []).forEach((x) => { const j = jenisPajak(x.nama || ""); if (j) t[j] += Number(x.jml) || 0; });
+      const s = p.spt || {}, ur = p.jenis === "perjadin" ? "Perjalanan Dinas " + (s.tujuan ? "ke " + s.tujuan : s.maksud || "") : p.jenis === "honor" ? "Honorarium " + (p.acara || "") : p.uraian || "Belanja";
+      return Object.assign({ id: "gu_" + p.id, asal: p.id, otomatis: true, sumber: "gu", kegiatan: p.kegiatan, tanggal: p.tanggal, noBukti: p.noBukti || "", jenis: "GU", rekKode: p.rekKode || "", rekNama: p.rekNama || "",
+        uraian: ur.trim(), jumlah: Number(p.bruto) || 0 }, t);
+    }
+    const guBayar = () => guData.filter((p) => p.kegiatan === sub && p.status === "Sudah dibayar");
+    const transaksi = () => [].concat(...lsCair().filter((p) => p.tglCair).map(dariLsPecah)).concat(guBayar().filter((p) => p.tanggal).map(dariGu)).concat(kas.filter((x) => x.kegiatan === sub && x.tipe !== "pengantar"))
       .filter((x) => String(x.tanggal || "").slice(0, 4) === String(T))
       .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")) || String(a.noBukti || "").localeCompare(String(b.noBukti || ""), "id", { numeric: true }));
     const blnDari = (x) => Number(String(x.tanggal || "").slice(5, 7)) || 0;
@@ -217,7 +228,7 @@ App.daftarModul({
       const ini = tr.filter((x) => blnDari(x) === bulan), bln = BULAN[bulan - 1] + " " + T, pg = dataPengantar();
       const baris = [];
       const sudah = new Set();   // rekening gabungan = beberapa baris transaksi, tetapi satu berkas SPJ
-      ini.filter((x) => x.otomatis && !sudah.has(x.asal) && sudah.add(x.asal)).forEach((x) => { const p = cair.find((q) => q.id === x.asal) || {}, c = kontrak.find((y) => y.id === p.kontrak) || {};
+      ini.filter((x) => x.otomatis && x.sumber !== "gu" && !sudah.has(x.asal) && sudah.add(x.asal)).forEach((x) => { const p = cair.find((q) => q.id === x.asal) || {}, c = kontrak.find((y) => y.id === p.kontrak) || {};
         baris.push(`Surat Pertanggungjawaban (SPJ) LS ${e(x.uraianBerkas || x.uraian)}${c.noSp ? ", Surat Pesanan Nomor " + e(c.noSp) : ""}`); });
       const lsLain = ini.filter((x) => x.jenis === "LS" && !x.otomatis), lsg = ini.filter((x) => x.jenis === "LSG"), gu = ini.filter((x) => x.jenis === "GU");
       if (lsLain.length) baris.push(`SPJ LS Barang dan Jasa lainnya bulan ${bln} (${lsLain.length} bukti)`);
@@ -241,7 +252,10 @@ App.daftarModul({
       const tampil = tr.filter((x) => semuaBln || blnDari(x) === bulan);
       const mati = bisaTulis ? "" : " disabled";
       const opsiJenis = (v) => Object.entries(JENIS).map(([kd, l]) => `<option value="${kd}"${kd === v ? " selected" : ""}>${e(l)}</option>`).join("");
-      const baris = tampil.map((x) => x.otomatis
+      const baris = tampil.map((x) => x.otomatis && x.sumber === "gu"
+        ? `<tr class="baris-ls"><td>${e(tglPanjang(x.tanggal))}</td><td>${e(x.noBukti || "-")}</td><td>${e(JENIS.GU)}<div class="kecil">dari SPJ GU</div></td><td>${e(x.rekKode)}</td><td>${e(x.uraian)}</td><td class="angka">${rp(x.jumlah)}</td>${PAJAK.map(([kd]) => `<td class="angka">${rp(x[kd])}</td>`).join("")}
+            <td><button type="button" class="tombol kecil-btn" data-buka-gu="${e(x.asal)}" title="Buka di menu SPJ GU">Buka</button></td></tr>`
+        : x.otomatis
         ? `<tr class="baris-ls"><td>${e(tglPanjang(x.tanggal))}</td><td>${e(x.noBukti || "-")}</td><td>${e(JENIS.LS)}<div class="kecil">dari SPJ LS</div></td><td>${e(x.rekKode)}</td><td>${e(x.uraian)}</td><td class="angka">${rp(x.jumlah)}</td>${PAJAK.map(([kd]) => `<td class="angka">${rp(x[kd])}</td>`).join("")}
             <td><button type="button" class="tombol kecil-btn" data-buka-ls="${e(x.asal)}" title="Buka di menu SPJ LS">Buka</button></td></tr>`
         : `<tr data-id="${e(x.id)}"><td><input type="date" data-f="tanggal" value="${e(x.tanggal || "")}"${mati}></td><td><input data-f="noBukti" value="${e(x.noBukti || "")}" style="width:110px"${mati}></td>
@@ -252,7 +266,7 @@ App.daftarModul({
       const tanpaTgl = lsCair().filter((p) => !p.tglCair);
       return `<div class="kartu tak-cetak">
         <p class="kecil" style="margin:0 0 6px">Pencairan <b>LS Barang & Jasa</b> dari menu <a href="#/spj-ls">SPJ LS</a> masuk otomatis bila statusnya <b>Sudah cair</b> dan <b>Tanggal SP2D</b> sudah diisi.
-          Transaksi lain (<b>UP/GU/TU</b>, <b>LS Gaji/Honor</b>, atau LS yang tidak dibuat di menu SPJ LS) diisi di sini. Pajak diisi dalam rupiah.</p>
+          Berkas <a href="#/spj-gu">SPJ GU</a> masuk otomatis bila statusnya <b>Sudah dibayar</b>. Transaksi lain (UP/GU/TU di luar menu SPJ GU, <b>LS Gaji/Honor</b>, atau LS yang tidak dibuat di menu SPJ LS) diisi di sini. Pajak diisi dalam rupiah.</p>
         ${tanpaTgl.length ? `<div class="pita">⚠ ${tanpaTgl.length} pencairan LS sudah cair tetapi Tanggal SP2D belum diisi, jadi belum masuk laporan: ${tanpaTgl.map((p) => `<a href="#" data-buka-ls="${e(p.id)}">Termin ke-${e(p.termin)} ${e(p.uraian || "")}</a>`).join(", ")}</div>` : ""}
         <div class="baris-alat" style="margin:6px 0">${bisaTulis ? '<button type="button" class="tombol utama" data-tambah>＋ Tambah transaksi</button>' : ""}
           <label class="kecil"><input type="checkbox" data-semua-bln${semuaBln ? " checked" : ""}> Tampilkan semua bulan</label><span class="kecil tanda-simpan"></span></div>
@@ -319,6 +333,7 @@ App.daftarModul({
     akar.onclick = async (ev) => {
       const t = ev.target.closest("button, a[data-buka-ls]"); if (!t || t.disabled) return;
       const d = t.dataset;
+      if (d.bukaGu) { ev.preventDefault(); try { sessionStorage.setItem("spjgu_sub", sub); sessionStorage.setItem("spjgu_buka", d.bukaGu); } catch (x) {} location.hash = "#/spj-gu"; return; }
       if (d.bukaLs) { ev.preventDefault(); try { sessionStorage.setItem("spjls_sub", sub); sessionStorage.setItem("spjls_buka", d.bukaLs); } catch (x) {} location.hash = "#/spj-ls"; return; }
       if (d.tab) { tab = d.tab; simpanSesi(); return gambar(); }
       if ("cetak" in d) return window.print();
