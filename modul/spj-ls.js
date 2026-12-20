@@ -559,6 +559,15 @@ App.daftarModul({
       if (bisaTulis) {
         let ubah = false;
         const c0 = cariKontrak(p.kontrak);
+        // rincian barang kontrak baru masuk belakangan (mis. SP awal di-upload setelah adendum) → isi barang pencairan ini;
+        // volume kontrak mengikuti kontrak terakhir (adendum)
+        const R0 = (c0 && c0.rincian) || [], nm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+        if (R0.length && !(p.items || []).length) {
+          p.items = R0.map((x, i) => ({ nama: x.nama || "", satuan: x.satuan || "", harga: Number(x.harga) || 0, ppnTarif: ppnDariKontrak(c0, i), vol: 0, volKontrak: Number(x.jumlah) || 0 }));
+          (p.kirim || []).forEach((k) => (k.vol = p.items.map((_, i) => Number((k.vol || [])[i]) || 0)));
+          if (p.uraian === c0.paket) p.rekKode = "";   // uraian & rekening dicocokkan ulang dari barang
+          ubah = true;
+        } else if (R0.length) (p.items || []).forEach((it, i) => { const r = R0.find((y) => nm(y.nama) === nm(it.nama)) || R0[i]; if (r && Number(r.jumlah) !== Number(it.volKontrak)) { it.volKontrak = Number(r.jumlah) || 0; ubah = true; } });
         if (c0 && !p.rekKode) { const r = rekGabung(c0); if (r.kode) { p.rekKode = r.kode; p.rekNama = r.nama || ""; if (!p.uraian || p.uraian === c0.paket) p.uraian = r.uraian; ubah = true; } }
         // uraian lama = nama paket (mis. "A MM Koordinasi Penyusunan") → ganti dengan nama rekening belanja
         if (c0 && p.rekNama && (!p.uraian || p.uraian === c0.paket)) { const r = rekGabung(c0); p.uraian = p.rekKode === r.kode ? r.uraian : uraianGabung(p.rekNama.split(/\s*,\s*(?=Belanja)/)); ubah = true; }

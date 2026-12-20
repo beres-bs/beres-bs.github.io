@@ -1108,8 +1108,10 @@
         const jadi = {};
         // rincian adendum + riwayat volume per barang: [{t: "" (SP awal) | tanggal adendum, v}] → laporan tiap bulan memakai volume yang berlaku
         const rincianRiwayat = (lamaR, baru, tgl) => baru.map((x) => {
-          if (!tgl) return Object.assign({}, x);
           const o = (lamaR || []).find((y) => norm(y.nama) === norm(x.nama));
+          // PDF adendum tidak memuat PPN (dan kadang satuan) → ambil dari SP awal
+          if (o) x = Object.assign({}, x, { ppn: x.ppn || o.ppn || "", satuan: x.satuan || o.satuan || "" });
+          if (!tgl) return Object.assign({}, x);
           let riw = ((o && o.riwayat) || []).filter((r) => r.t !== tgl);
           if (!riw.length) riw = [{ t: "", v: x.jumlahLama != null ? x.jumlahLama : x.jumlah }];
           riw.push({ t: tgl, v: x.jumlah });
@@ -1137,8 +1139,19 @@
               termin: H.termin || (lama && lama.termin) || "Tahap I",
               status: (lama && lama.status) || "Draf",
             });
-            if (lama && lama.noAdendum) { d.nilaiAwal = H.total; }          // adendum sudah ada: nilai & rincian adendum dipertahankan
-            else { d.nilai = H.total; d.rincian = H.item; if (/^1\s*termin/i.test(H.termin)) d.nilaiBayar = H.total; }
+            if (lama && lama.noAdendum) {          // adendum sudah ada (di-upload lebih dulu): nilai & rincian adendum dipertahankan, yang kosong diisi dari SP awal
+              d.nilaiAwal = H.total;
+              const jmlR = (r) => (r || []).reduce((s, x) => s + (Number(x.jumlah) || 0) * (Number(x.harga) || 0), 0);
+              const adaR = (lama.rincian || []).length;
+              if (!adaR) d.rincian = H.item;   // adendum hanya jadwal → barang dari SP awal
+              else d.rincian = lama.rincian.map((x) => { const o = H.item.find((y) => norm(y.nama) === norm(x.nama)); return o ? Object.assign({}, x, { ppn: x.ppn || o.ppn || "", satuan: x.satuan || o.satuan || "" }) : x; });
+              if (!Number(lama.nilai) && H.total != null) {
+                // adendum hanya jadwal: nilai = SP awal; adendum ubah jumlah: nilai = rincian adendum × (total SP awal / harga barang SP awal) (PPN ikut)
+                const dasar = jmlR(H.item), r = dasar ? H.total / dasar : 1;
+                d.nilai = adaR ? Math.round(jmlR(lama.rincian) * r) : H.total;
+              }
+              if (!Number(lama.nilaiBayar) && /^1\s*termin/i.test(H.termin)) d.nilaiBayar = d.nilai || H.total;
+            } else { d.nilai = H.total; d.rincian = H.item; if (/^1\s*termin/i.test(H.termin)) d.nilaiBayar = H.total; }
           } else {
             d.noAdendum = H.noAdendum;
             // tanggal adendum = "Dibuat Pada" (bukan Tanggal Pembelian = tanggal SP awal); laporan sebelum tanggal ini memakai volume sebelum adendum
@@ -1148,6 +1161,10 @@
             if (!H.hanyaWaktu && H.item.length) {
               d.nilaiAwal = (lama && lama.nilaiAwal) || H.totalLama;
               if (H.total != null) d.nilai = H.total;
+              else if (lama && Number(lama.nilai) && (lama.rincian || []).length) {   // "Total Harga" tidak terbaca: hitung dari jumlah baru × harga (rasio PPN dari kontrak lama)
+                const jmlR = (r) => r.reduce((s, x) => s + (Number(x.jumlah) || 0) * (Number(x.harga) || 0), 0), dasar = jmlR(lama.rincian);
+                if (dasar) d.nilai = Math.round(jmlR(H.item) * Number(lama.nilai) / dasar);
+              }
               d.rincian = rincianRiwayat(lama && lama.rincian, H.item, d.tglAdendum || "");
               if (lama && lama.nilaiBayar === lama.nilai && H.total != null) d.nilaiBayar = H.total;
             }   // adendum hanya jadwal: nilai & rincian kontrak TIDAK diubah
