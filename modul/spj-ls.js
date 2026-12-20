@@ -330,7 +330,7 @@ App.daftarModul({
         <div class="kw-judul">KWITANSI</div>
         <table class="tanpa-garis kw-isi"><tr><td class="lbl-k">Sudah Terima dari</td><td class="tt-p">:</td><td>Bendahara Pengeluaran ${e(OPD)} Kabupaten ${e(KAB)}.</td></tr>
           <tr><td class="lbl-k">Banyaknya Uang</td><td class="tt-p">:</td><td><div class="kw-kotak"><b><i>${e(rupiahHuruf(x.b))}</i></b></div></td></tr>
-          <tr><td class="lbl-k">Untuk Pembayaran</td><td class="tt-p">:</td><td>Biaya ${e(p.jenisBelanja || "")} Berupa : ${e(p.uraian || "")} Termin ke-${e(p.termin)}, dengan Surat Pesanan Nomor ${spTeks(x)}, Via ${e(x.pny.nama || TITIK)} Sdr. ${e(x.pny.direktur || TITIK)}</td></tr></table>
+          <tr><td class="lbl-k">Untuk Pembayaran</td><td class="tt-p">:</td><td>Biaya ${e(p.jenisBelanja || "")} Berupa : ${e(p.uraian || "")} Termin ke-${e(p.termin)}, dengan Surat Pesanan Nomor ${spTeks(x)},<br>Via ${e(x.pny.nama || TITIK)}<br>Sdr. ${e(x.pny.direktur || TITIK)}</td></tr></table>
         ${barisRp([["<b>JUMLAH</b>", "<b>" + rpStrip(x.b) + "</b>", 1]].concat(x.pj.map((t) => [e(t.nama), rpStrip(t.jml)]), [["<b>Jumlah Diterima</b>", "<b>" + rpStrip(x.net) + "</b>", 1, 1]]))}
         <p class="tengah" style="margin-top:14px">${ttdLokasi(p)}</p><p>Lunas Bayar :</p>
         ${ttd([colPj(x.pa, "Mengetahui / Menyetujui,<br>Pengguna Anggaran"), colPj(x.bend, "<br>Bendahara Pengeluaran"), colPj(x.pptk, "<br>PPTK"), colPny(x, "Yang Menerima,<br>" + e(x.pny.nama || ""))], "ttd-kecil")}</section>`,
