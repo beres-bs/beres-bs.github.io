@@ -345,7 +345,9 @@ App.daftarModul({
     const rowsPny = (x) => [["Nama", e(x.pny.direktur || TITIK)], ["Jabatan", e((x.pny.jabatan || "Pimpinan") + " " + (x.pny.nama || ""))], ["Alamat", e(x.pny.alamat || TITIK)]];
     const kopS = () => App.kopSurat();
     // SPTJ Pengguna Anggaran: nomor dikosongkan (diisi tangan), kecuali diketik di bagian 1
-    const NO_SPTJ = () => `900/. . . /${SING}/. . . / . . . /${T}`;
+    const NO_SPTJ = (p) => `900/. . . /${SING}/${p ? kodeBid(p) || ". . ." : ". . ."} / . . . /${T}`;
+    // SPTJM (SPP-LS): nomor & bulan dikosongkan (diisi tangan), kecuali diketik di bagian 1
+    const KOSONG_NO = "\u00a0".repeat(12), NO_SPTJM = () => `900/${KOSONG_NO}/SPP-LS/BAPPEDA-LITBANG/${KOSONG_NO}/${T}`;
     const judul = (t, no) => `<div class="judul-surat">${t}</div>${no != null ? `<div class="nomor-surat">Nomor : ${no}</div>` : ""}`;
     // tabel barang: kolom PPN per barang muncul bila ada barang kena PPN (Ringkasan Kontrak: selalu)
     const pctPpn = (t) => (Math.round(t * 10000) / 100).toLocaleString("id-ID") + "%";
@@ -483,7 +485,7 @@ App.daftarModul({
       },
 
       sptj: (p, x) => `<section class="lembar-cetak surat">${kopS()}
-        ${judul("SURAT PERNYATAAN TANGGUNG JAWAB PENGGUNA ANGGARAN", String(p.noSptj || "").trim() || NO_SPTJ())}
+        ${judul("SURAT PERNYATAAN TANGGUNG JAWAB PENGGUNA ANGGARAN", String(p.noSptj || "").trim() || NO_SPTJ(p))}
         <p>Yang bertanda tangan di bawah ini:</p>
         ${pihak(0, [["Nama", e(x.pa.nama || TITIK)], ["NIP", e(x.pa.nip || TITIK)], ["Jabatan", "Pengguna Anggaran " + e(OPD) + " Kabupaten " + e(KAB)]])}
         <p>Dengan ini menyatakan bahwa saya bertanggung jawab sepenuhnya terhadap Pelaksanaan dan Keuangan atas pekerjaan ${e(p.jenisBelanja || "")} berupa “${e(p.uraian || "")}” Termin ke-${e(p.termin)} Sub Kegiatan <i>${e(subTeks(x))}</i> di lingkungan ${e(OPD)} Kabupaten ${e(KAB)} DPA Tahun ${T}.</p>
@@ -493,7 +495,7 @@ App.daftarModul({
       sptjm: (p, x) => {
         const bln = p.tglSurat ? BULAN[new Date(p.tglSurat + "T00:00:00").getMonth()] + " " + String(p.tglSurat).slice(0, 4) : "............ " + T, apa = `${e(p.jenisBelanja || "")} berupa “${e(p.uraian || "")}” Sub Kegiatan ${e(subTeks(x))}`;
         return `<section class="lembar-cetak surat">${kopS()}
-        ${judul("SURAT PERNYATAAN TANGGUNG JAWAB MUTLAK", noAtau(p.noSptjm, p, "sptjm", tglPernyataan(p)))}
+        ${judul("SURAT PERNYATAAN TANGGUNG JAWAB MUTLAK", e(String(p.noSptjm || "").trim() || NO_SPTJM()))}
         <p>Yang bertanda tangan di bawah ini:</p>
         ${pihak(0, [["Nama", e(x.pa.nama || TITIK)], ["NIP", e(x.pa.nip || TITIK)], ["Jabatan", "Pengguna Anggaran " + e(OPD) + " Kabupaten " + e(KAB)]])}
         <p>Menyatakan dengan sesungguhnya bahwa:</p>
@@ -652,7 +654,7 @@ App.daftarModul({
           </div>
           <details open><summary class="kecil">Nomor surat terisi otomatis dari format + nomor berkas (bisa diubah; dikosongkan = kembali otomatis).</summary><div class="form-spj">
             ${inp("noSpTermin", "Nomor Surat Pesanan (otomatis, bisa diubah)", { oto: noPhJ("sp") })}${inp("noBap", "Nomor BA Pembayaran (otomatis, bisa diubah)", { oto: noPhJ("bap") })}
-            ${inp("noSptj", "Nomor SPTJ Pengguna Anggaran (titik-titik diisi tangan, bisa diubah)", { oto: NO_SPTJ() })}${inp("noSptjm", "Nomor SPTJM (otomatis, bisa diubah)", { oto: noPhJ("sptjm") })}
+            ${inp("noSptj", "Nomor SPTJ Pengguna Anggaran (titik-titik diisi tangan, bisa diubah)", { oto: NO_SPTJ(p) })}${inp("noSptjm", "Nomor SPTJM (dikosongkan untuk diisi tangan, bisa diubah)", { oto: NO_SPTJM() })}
             ${inp("noDataKontrak", "Nomor Surat Pengantar Data Kontrak (otomatis, bisa diubah)", { oto: noPhJ("data") })}
             <div class="kecil" style="align-self:end">Nomor BA Pemeriksaan & BA Serah Terima ada di bagian 3 (per pengiriman).</div>
           </div></details></details>
@@ -742,7 +744,7 @@ App.daftarModul({
           tb += `<tr class="baris-klik" data-buka="${e(p.id)}" data-sub="${e(p.kegiatan)}" title="Klik untuk membuka berkas"${tanda}><td class="tengah">${++no}</td><td class="tengah"><b>${e(p.noBerkas || "-")}</b></td><td>${e(tglPendek(p.tanggal))}</td>
             <td>${e(c.paket || "")} · Termin ke-${e(p.termin)}<div class="kecil">${e(kg.kode || "")} ${e(kg.nama || "")}</div></td>
             <td>${putus(noAtau(p.noSpTermin, p, "sp", tglSp(p)))}</td><td>${baNo("bapb", "noBapb")}</td><td>${baNo("basthp", "noBasthp")}</td>
-            <td>${putus(noAtau(p.noBap, p, "bap", p.tanggal))}</td><td>${putus(noAtau(p.noSptjm, p, "sptjm", tglPernyataan(p)))}</td><td>${putus(noAtau(p.noDataKontrak, p, "data", tglPernyataan(p)))}</td><td class="tengah">${e(p.status || "Draf")}</td></tr>`;
+            <td>${putus(noAtau(p.noBap, p, "bap", p.tanggal))}</td><td>${String(p.noSptjm || "").trim() ? putus(e(p.noSptjm)) : '<span class="kecil">(diisi tangan)</span>'}</td><td>${putus(noAtau(p.noDataKontrak, p, "data", tglPernyataan(p)))}</td><td class="tengah">${e(p.status || "Draf")}</td></tr>`;
         });
       });
       if (!semua.length) tb = '<tr><td colspan="11" class="kosong">Belum ada pencairan SPJ LS di tahun anggaran ini.</td></tr>';
@@ -750,7 +752,7 @@ App.daftarModul({
           <b>Rekap nomor surat SPJ LS · TA ${T}</b><span style="flex:1"></span>
           <button type="button" class="tombol" data-cetak>🖨 Cetak (F4 lanskap)</button></div>
           <p class="kecil" style="margin:6px 0 0">Semua sub-kegiatan, dikelompokkan <b>per bidang</b> dan diurutkan menurut <b>nomor berkas</b>. Klik baris untuk membuka berkasnya.
-          Nomor SPTJ Pengguna Anggaran tidak masuk rekap karena diisi tangan.</p>
+          Nomor SPTJ Pengguna Anggaran tidak masuk rekap dan nomor SPTJM hanya tampil bila diketik, karena keduanya diisi tangan.</p>
           ${peringatan.length ? `<div class="pita" style="margin:8px 0 0"><b>Perlu dicek:</b><ul style="margin:4px 0 0 18px;padding:0">${peringatan.map((s) => "<li>" + s + "</li>").join("")}</ul></div>` : semua.length ? '<div class="pita" style="margin:8px 0 0">✅ Tidak ada nomor berkas yang kembar atau terlewat.</div>' : ""}</div>
         <section class="lembar-cetak lanskap" data-nama="Rekap Nomor Surat SPJ LS">
           <div class="ctk-judul">REKAP NOMOR SURAT SPJ LS<br>TAHUN ANGGARAN ${T}</div>
