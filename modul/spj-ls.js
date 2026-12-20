@@ -301,9 +301,11 @@ App.daftarModul({
     const JENIS_LABEL = { sp: "Surat Pesanan", bapb: "BA Pemeriksaan", basthp: "BA Serah Terima", bap: "BA Pembayaran", sptj: "SPTJ PA", sptjm: "SPTJM", data: "Pengantar Data Kontrak" };
     const polaNomor = () => (fmt && fmt.pola) || POLA_AWAL;
     const kodeJenis = (d) => { const j = (fmt && fmt.jenis) || {}; return j[d] != null ? j[d] : JENIS_AWAL[d] || ""; };
+    // SPTJ PA & Surat Pengantar Data Kontrak dinomori di Sekretariat → kode B.1
+    const KODE_SEKRE = (K.kodeBidang || {})["Sekretariat"] || "B.1";
     // tgl "kosong" = surat pernyataan / pengantar tanpa tanggal: bulan di nomor dikosongkan (". . ."), tahun = TA
     const polaNo = (p, dok, isi, tgl) => { const kosong = tgl === "kosong", d = kosong ? String(T) + "-01-01" : tgl || p.tanggal || hariIni;
-      return polaNomor().replace(/\{no\}/g, isi).replace(/\{jenis\}/g, kodeJenis(dok)).replace(/\{bidang\}/g, kodeBid(p)).replace(/\{bulan\}/g, kosong ? ". . ." : ROM[new Date(d + "T00:00:00").getMonth()]).replace(/\{tahun\}/g, String(d).slice(0, 4)).replace(/\/{2,}/g, "/"); };
+      return polaNomor().replace(/\{no\}/g, isi).replace(/\{jenis\}/g, kodeJenis(dok)).replace(/\{bidang\}/g, dok === "data" ? KODE_SEKRE : kodeBid(p)).replace(/\{bulan\}/g, kosong ? ". . ." : ROM[new Date(d + "T00:00:00").getMonth()]).replace(/\{tahun\}/g, String(d).slice(0, 4)).replace(/\/{2,}/g, "/"); };
     const noOto = (p, dok, tgl, ke) => polaNo(p, dok, p.noBerkas ? String(p.noBerkas) + (ke ? "." + ke : "") : " ........ ", tgl);
     const noAtau = (v, p, dok, tgl, ke) => e(v || noOto(p, dok, tgl, ke));
     // nomor berkas berikutnya: terbesar di bidang yang sama (TA ini) + 1
@@ -346,7 +348,7 @@ App.daftarModul({
     const kopS = () => App.kopSurat();
     // SPTJ Pengguna Anggaran: nomor dikosongkan (diisi tangan), kecuali diketik di bagian 1
     // SPTJ Pengguna Anggaran dinomori di Sekretariat → selalu kode B.1 (bukan bidang sub-kegiatan)
-    const NO_SPTJ = () => `900/. . . /${SING}/${(K.kodeBidang || {})["Sekretariat"] || "B.1"} / . . . /${T}`;
+    const NO_SPTJ = () => `900/. . . /${SING}/${KODE_SEKRE} / . . . /${T}`;
     // SPTJM (SPP-LS): nomor & bulan dikosongkan (diisi tangan), kecuali diketik di bagian 1
     const KOSONG_NO = "\u00a0".repeat(12), NO_SPTJM = () => `900/${KOSONG_NO}/SPP-LS/BAPPEDA-LITBANG/${KOSONG_NO}/${T}`;
     const judul = (t, no) => `<div class="judul-surat">${t}</div>${no != null ? `<div class="nomor-surat">Nomor : ${no}</div>` : ""}`;
