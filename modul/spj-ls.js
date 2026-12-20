@@ -345,7 +345,8 @@ App.daftarModul({
     const rowsPny = (x) => [["Nama", e(x.pny.direktur || TITIK)], ["Jabatan", e((x.pny.jabatan || "Pimpinan") + " " + (x.pny.nama || ""))], ["Alamat", e(x.pny.alamat || TITIK)]];
     const kopS = () => App.kopSurat();
     // SPTJ Pengguna Anggaran: nomor dikosongkan (diisi tangan), kecuali diketik di bagian 1
-    const NO_SPTJ = (p) => `900/. . . /${SING}/${p ? kodeBid(p) || ". . ." : ". . ."} / . . . /${T}`;
+    // SPTJ Pengguna Anggaran dinomori di Sekretariat → selalu kode B.1 (bukan bidang sub-kegiatan)
+    const NO_SPTJ = () => `900/. . . /${SING}/${(K.kodeBidang || {})["Sekretariat"] || "B.1"} / . . . /${T}`;
     // SPTJM (SPP-LS): nomor & bulan dikosongkan (diisi tangan), kecuali diketik di bagian 1
     const KOSONG_NO = "\u00a0".repeat(12), NO_SPTJM = () => `900/${KOSONG_NO}/SPP-LS/BAPPEDA-LITBANG/${KOSONG_NO}/${T}`;
     const judul = (t, no) => `<div class="judul-surat">${t}</div>${no != null ? `<div class="nomor-surat">Nomor : ${no}</div>` : ""}`;
@@ -485,7 +486,7 @@ App.daftarModul({
       },
 
       sptj: (p, x) => `<section class="lembar-cetak surat">${kopS()}
-        ${judul("SURAT PERNYATAAN TANGGUNG JAWAB PENGGUNA ANGGARAN", String(p.noSptj || "").trim() || NO_SPTJ(p))}
+        ${judul("SURAT PERNYATAAN TANGGUNG JAWAB PENGGUNA ANGGARAN", String(p.noSptj || "").trim() || NO_SPTJ())}
         <p>Yang bertanda tangan di bawah ini:</p>
         ${pihak(0, [["Nama", e(x.pa.nama || TITIK)], ["NIP", e(x.pa.nip || TITIK)], ["Jabatan", "Pengguna Anggaran " + e(OPD) + " Kabupaten " + e(KAB)]])}
         <p>Dengan ini menyatakan bahwa saya bertanggung jawab sepenuhnya terhadap Pelaksanaan dan Keuangan atas pekerjaan ${e(p.jenisBelanja || "")} berupa “${e(p.uraian || "")}” Termin ke-${e(p.termin)} Sub Kegiatan <i>${e(subTeks(x))}</i> di lingkungan ${e(OPD)} Kabupaten ${e(KAB)} DPA Tahun ${T}.</p>
@@ -654,7 +655,7 @@ App.daftarModul({
           </div>
           <details open><summary class="kecil">Nomor surat terisi otomatis dari format + nomor berkas (bisa diubah; dikosongkan = kembali otomatis).</summary><div class="form-spj">
             ${inp("noSpTermin", "Nomor Surat Pesanan (otomatis, bisa diubah)", { oto: noPhJ("sp") })}${inp("noBap", "Nomor BA Pembayaran (otomatis, bisa diubah)", { oto: noPhJ("bap") })}
-            ${inp("noSptj", "Nomor SPTJ Pengguna Anggaran (titik-titik diisi tangan, bisa diubah)", { oto: NO_SPTJ(p) })}${inp("noSptjm", "Nomor SPTJM (dikosongkan untuk diisi tangan, bisa diubah)", { oto: NO_SPTJM() })}
+            ${inp("noSptj", "Nomor SPTJ Pengguna Anggaran (titik-titik diisi tangan, bisa diubah)", { oto: NO_SPTJ() })}${inp("noSptjm", "Nomor SPTJM (dikosongkan untuk diisi tangan, bisa diubah)", { oto: NO_SPTJM() })}
             ${inp("noDataKontrak", "Nomor Surat Pengantar Data Kontrak (otomatis, bisa diubah)", { oto: noPhJ("data") })}
             <div class="kecil" style="align-self:end">Nomor BA Pemeriksaan & BA Serah Terima ada di bagian 3 (per pengiriman).</div>
           </div></details></details>
