@@ -55,6 +55,7 @@ window.KONFIG = {
     { judul: "SPJ", ikon: "🧾", modul: [
         "spj-kontrak",
         "spj-penyedia",
+        "spj-ls",              // SPJ LS per sub-kegiatan: pilih kontrak → pencairan per termin → 12 berkas (Kwitansi, SP, BA, SPTJ/SPTJM, Ringkasan Kontrak, Pengantar)
     ]},
 
     { judul: "Anggaran", ikon: "💰", modul: [
