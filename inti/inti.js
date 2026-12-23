@@ -1133,6 +1133,14 @@
     const menu = document.getElementById("menu");
     menu.innerHTML = html;
     menu.onclick = (e) => {
+      // klik menu = mulai dari tampilan awal menu itu (berkas / tab / ruangan yang terakhir dibuka tidak dibuka lagi);
+      // pilihan sub-kegiatan & bulan tetap diingat. Lompat dari halaman lain (mis. tombol "Buka" di Laporan) tidak terpengaruh.
+      const a = e.target.closest(".menu-item");
+      if (a) {
+        (SESI_AWAL[a.dataset.id] || []).forEach((k) => { try { sessionStorage.removeItem(k); } catch (x) {} });
+        if (App.modulSekarang === a.dataset.id) { e.preventDefault(); if (location.hash !== "#/" + a.dataset.id) location.hash = "#/" + a.dataset.id; else bukaHalaman(); window.scrollTo(0, 0); }
+        return;
+      }
       const tb = e.target.closest(".menu-grup-judul, .menu-sub-judul");
       if (!tb) return;
       const g = tb.parentElement;
@@ -1142,6 +1150,11 @@
     };
   }
 
+  // kunci sesi "tampilan" per menu yang dihapus saat menu diklik (lihat menu.onclick)
+  const SESI_AWAL = {
+    "spj-gu": ["spjgu_buka"], "spj-ls": ["spjls_buka", "spjls_rekap"], "spj-laporan": ["spjlap_tab"],
+    "persediaan-sub": ["persediaan_sub_tab"], "penghapusan": ["hapus_tab"], "kir": ["kir_ruangan"], "kontrak-ekatalog": ["kontrak_ekatalog"],
+  };
   async function bukaHalaman() {
     const id = (location.hash.replace(/^#\/?/, "").split("?")[0]) || terlihat[0];
     const m = App.modul[id] && terlihat.includes(id) ? App.modul[id] : App.modul[terlihat[0]];
