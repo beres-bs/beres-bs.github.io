@@ -71,9 +71,9 @@ App.daftarModul({
         sm.filter((r) => r.tipe === "serah" && r.status === "Aktif" && r.barangId).forEach((r) => {
           const p = pegawaiAktif.find((x) => r.pegawaiId && x.id === r.pegawaiId) || pegawaiAktif.find((x) => kunci(x.nama) && kunci(x.nama) === kunci(r.nama));
           const bidang = (p && p.bidang) || r.bidang || "";
-          if (!bidang) return;
+          if (!bidang && !(p && p.ruangKerja)) return;
           const nb = App.namaBidang(bidang);
-          const rg = App.ruangPemegang(ruangan, bidang, (p && p.jabatan) || r.jabatan);
+          const rg = App.ruangPemegang(ruangan, bidang, (p && p.jabatan) || r.jabatan, p && p.ruangKerja);
           if (rg) ikut[r.barangId] = { ruang: rg.id, nama: r.nama || "", bidang: nb };
         });
       } catch (e) { console.warn(e); }
@@ -239,7 +239,7 @@ App.daftarModul({
       html += "</tbody></table></div>";
       if (isiBelum) html = `<div class="pita">Ada ${App.rp(hitung(isiBelum).n)} barang yang ada di KIB tetapi <b>belum masuk ruangan</b> (tidak ada di KIR ruangan mana pun), dipisahkan di baris merah <b>⚠ ${App.esc(namaBelum)}</b>. Barang yang tidak ada di KIB tidak dimasukkan ke KIR. Bila tempatnya sudah jelas: buka baris merah, centang barangnya, pilih ruangan tujuan, lalu klik <b>Pindahkan</b>.</div>` + html;
       const nIkut = daftar.filter((b) => ikutBidang(b)).length;
-      if (nIkut) html = `<div class="pita tak-cetak">👤 ${App.rp(nIkut)} laptop / kendaraan berpemegang otomatis ditempatkan di <b>ruangan bidang pemegangnya</b> (kolom Bidang di <a href="#/ruangan">Daftar Ruangan</a> dan bidang pegawai). Bila ruangannya lain, ubah lewat <b>Ubah</b> atau <b>Pindahkan</b> — setelah itu barang tetap di ruangan pilihan Anda.</div>` + html;
+      if (nIkut) html = `<div class="pita tak-cetak">👤 ${App.rp(nIkut)} laptop / kendaraan berpemegang otomatis ditempatkan di <b>ruangan kerja pemegangnya</b> (isian <b>Ruangan kerja</b> di <a href="#/spj-pegawai">Daftar Pegawai</a>; bila kosong: ruangan bidangnya). Bila ruangannya lain, ubah lewat <b>Ubah</b> atau <b>Pindahkan</b> — setelah itu barang tetap di ruangan pilihan Anda.</div>` + html;
       html = asalJumlah(tot.n) + pitaLaptop(barang) + html;
       el.querySelector(".wadah").innerHTML = `<div class="kartu"><div class="baris-alat" style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">Ringkasan per ruangan</h2>
         <button class="tombol" data-buka="${SEMUA}" title="Semua barang dalam satu tabel: cari, saring, urutkan, centang & pindahkan">📋 Lihat semua barang</button>

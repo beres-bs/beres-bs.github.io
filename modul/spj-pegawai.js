@@ -40,6 +40,8 @@
     { key: "pangkat", label: "Pangkat", tipe: "teks", petunjuk: "Kosongkan — diisi otomatis dari golongan (PNS)" },
     { key: "jabatan", label: "Jabatan", tipe: "teks", petunjuk: "Seperti tertulis di SK, mis. Kepala Sub Bagian Umum dan Kepegawaian" },
     { key: "bidang", label: "Bidang / unit kerja", tipe: "pilih", pilihan: () => App.K.bidang || [] },
+    { key: "ruangKerja", label: "Ruangan kerja", tipe: "pilih", pilihan: async () => (App.pilihRuangKerja ? App.pilihRuangKerja() : []),
+      petunjuk: "Laptop / kendaraan yang dipegang pegawai ini tampil di ruangan ini pada KIR. Boleh kosong: memakai ruangan bidangnya." },
     { key: "status", label: "Status", tipe: "pilih", pilihan: STATUS, bawaan: "PNS" },
     { key: "hp", label: "No. HP", tipe: "teks", sembunyiDiTabel: true },
     { key: "aktif", label: "Keterangan", tipe: "pilih", pilihan: ["Aktif", "Pindah / pensiun"], bawaan: "Aktif" },
@@ -96,6 +98,8 @@
           bilah.insertAdjacentHTML("beforeend", '<button class="tombol" type="button" data-absen>🗒 Cetak Absen</button>');
           bilah.querySelector("[data-absen]").onclick = () => bukaAbsen(el).catch((e) => App.toast("Gagal membuka absen: " + e.message, 6000));
           if (!ctx.bisaTulis) return;
+          bilah.insertAdjacentHTML("beforeend", '<button class="tombol" type="button" data-ruang-kerja title="Pilih ruangan kerja beberapa pegawai sekaligus">🚪 Atur ruangan kerja</button>');
+          bilah.querySelector("[data-ruang-kerja]").onclick = () => aturRuangKerja(ctx).catch((e) => App.toast("Gagal: " + e.message, 6000));
           bilah.insertAdjacentHTML("beforeend", `<button class="tombol" type="button" data-up>⤒ Upload Excel</button><input type="file" accept=".xlsx,.xls" hidden data-file>
             <button class="tombol" type="button" data-format>⤓ Format Excel</button>
             <button class="tombol" type="button" data-ttd>↻ Ambil dari Penandatangan</button>`);
@@ -108,6 +112,50 @@
       });
     },
   });
+
+  /* Atur ruangan kerja banyak pegawai dalam satu layar (disaring per bidang). Hanya pegawai yang diubah yang disimpan. */
+  async function aturRuangKerja(ctx) {
+    const esc = App.esc;
+    const [semua, ruangan, pil] = await Promise.all([App.db.semua("pegawai"), App.db.semua("ruangan"), App.pilihRuangKerja()]);
+    if (!pil.length) return App.toast("Daftar Ruangan masih kosong. Isi dulu di menu Daftar Ruangan.", 6000);
+    const peg = App.versiPada(semua, undefined, "Pindah / pensiun").filter((p) => p.nama && !App.TIDAK_AKTIF.includes(p.aktif) && pegawaiBoleh(p))
+      .sort((a, b) => urutGol(a.golongan) - urutGol(b.golongan) || String(a.nama).localeCompare(b.nama, "id"));
+    const B = (App.K.bidang || []).filter((b) => peg.some((p) => App.namaBidang(p.bidang) === b));
+    const awal = B.find((b) => /sekretariat/i.test(b)) || B[0] || "";
+    const oto = (p) => (App.ruangPemegang(ruangan, p.bidang, p.jabatan) || {}).nama || "belum ada ruangan bidang";
+    const dlg = document.createElement("dialog");
+    dlg.className = "dlg-ruang-kerja";
+    dlg.innerHTML = `<form method="dialog"><div class="dialog-kepala">🚪 Atur ruangan kerja pegawai</div><div class="dialog-isi">
+        <p class="kecil" style="margin:0 0 8px">Laptop dan kendaraan yang dipegang pegawai mengikuti ruangan ini di KIR. Yang dibiarkan <b>Otomatis</b> memakai ruangan bidangnya.</p>
+        <select class="rk-bidang"><option value="">Semua bidang</option>${B.map((b) => `<option${b === awal ? " selected" : ""}>${esc(b)}</option>`).join("")}</select>
+        <div class="tabel-bungkus" style="margin-top:8px"><table><thead><tr><th>Nama</th><th>Jabatan</th><th>Ruangan kerja</th></tr></thead><tbody>
+        ${peg.map((p) => `<tr data-bid="${esc(App.namaBidang(p.bidang))}"><td>${esc(p.nama)}</td><td class="kecil">${esc(p.jabatan || "")}</td><td><select data-id="${esc(p.id)}" aria-label="Ruangan kerja ${esc(p.nama)}">
+          <option value="">Otomatis (${esc(oto(p))})</option>${pil.map((x) => `<option value="${esc(x.nilai)}"${x.nilai === p.ruangKerja ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></td></tr>`).join("")}
+        </tbody></table></div></div>
+      <div class="dialog-kaki"><button class="tombol" value="batal">Batal</button><button class="tombol utama" value="simpan">Simpan</button></div></form>`;
+    dlg.style.cssText = "width:min(900px,96vw);max-width:96vw";
+    document.body.appendChild(dlg);
+    const saringBid = () => { const b = dlg.querySelector(".rk-bidang").value; dlg.querySelectorAll("tr[data-bid]").forEach((t) => (t.hidden = !!b && t.dataset.bid !== b)); };
+    dlg.querySelector(".rk-bidang").onchange = saringBid;
+    saringBid();
+    dlg.addEventListener("close", async () => {
+      if (dlg.returnValue !== "simpan") return dlg.remove();
+      const p0 = App.pengguna || {}, o = (p0.nama || "") + (p0.nip ? " (" + p0.nip + ")" : ""), kini = new Date().toISOString();
+      const ubah = [...dlg.querySelectorAll("select[data-id]")].map((s) => [peg.find((p) => p.id === s.dataset.id), s.value])
+        .filter(([p, v]) => (pil.some((x) => x.nilai === p.ruangKerja) ? p.ruangKerja : "") !== v).map(([p, v]) => Object.assign({}, semua.find((x) => x.id === p.id), { ruangKerja: v, _oleh: o, _waktu: kini }));
+      if (!ubah.length) { dlg.remove(); return App.toast("Tidak ada yang diubah."); }
+      try {
+        await App.db.simpanBanyak("pegawai", ubah, { aksi: "Ubah", ket: "Ruangan kerja" });
+        dlg.remove();
+        App.toast(`✅ Ruangan kerja ${ubah.length} pegawai disimpan.`, 4000);
+        ctx.gambar();
+      } catch (e) {
+        App.toast(/permission|insufficient/i.test(e.message || "") ? "Akun Anda tidak punya izin mengubah data ini." : "Gagal menyimpan: " + e.message, 6000);
+        dlg.showModal();
+      }
+    });
+    dlg.showModal();
+  }
 
   /* ---------------- CETAK ABSEN / DAFTAR HADIR ----------------
      Judul, sub judul & baris keterangan bebas diubah; cakupan: semua (satu daftar), semua dipisah per bidang

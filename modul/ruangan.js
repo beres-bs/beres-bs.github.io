@@ -19,10 +19,18 @@
   // dipakai modul lain: daftar pilihan ruangan
   App.pilihRuangan = async () =>
     (await App.db.semua("ruangan")).sort(urut).map((r) => ({ nilai: r.id, label: (r.kode ? r.kode + " · " : "") + r.nama }));
+  // pilihan "Ruangan kerja" pegawai: tanpa ruangan pemisah & tempat sementara impor
+  App.pilihRuangKerja = async () => {
+    const semua = await App.db.semua("ruangan").catch(() => []), ps = App.ruangPemisah(semua);
+    return semua.filter((r) => r.id !== "ruang_dari_kib" && r !== ps).sort(urut).map((r) => ({ nilai: r.id, label: (r.kode ? r.kode + " · " : "") + r.nama, pendek: r.nama }));
+  };
   App.urutRuangan = urut;
   // ruangan untuk barang berpemegang (dipakai KIR & Penghapusan): barang Kepala Badan → ruang pimpinan;
   // pegawai lain → ruangan kerja bidangnya (ruang pimpinan tidak dipakai walaupun bidangnya sama, mis. Sekretariat)
-  App.ruangPemegang = (daftar, bidang, jabatan) => {
+  // "Ruangan kerja" di Daftar Pegawai (bila diisi) selalu didahulukan.
+  App.ruangPemegang = (daftar, bidang, jabatan, ruangKerja) => {
+    const rk = ruangKerja && (daftar || []).find((r) => r.id === ruangKerja);
+    if (rk) return rk;
     if (!bidang) return null;
     const nb = App.namaBidang(bidang), pimpinan = (r) => r.jenis === "Ruang pimpinan";
     const cocok = (daftar || []).filter((r) => r.bidang && App.namaBidang(r.bidang) === nb).sort(urut);
