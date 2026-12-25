@@ -20,6 +20,9 @@
   App.pilihRuangan = async () =>
     (await App.db.semua("ruangan")).sort(urut).map((r) => ({ nilai: r.id, label: (r.kode ? r.kode + " · " : "") + r.nama }));
   App.urutRuangan = urut;
+  // ruangan pemisah buatan pengguna untuk barang KIB yang belum masuk ruangan, mis. "Barang belum di masukan ke kir (belum di data)".
+  // Dikenali dari namanya; "Dari KIB (belum ditata)" hanya tempat sementara impor, bukan ruangan pemisah.
+  App.ruangPemisah = (daftar) => (daftar || []).find((r) => r.id !== "ruang_dari_kib" && /belum\s*(di\s*)?(masuk|data|tata|tempat)/i.test(r.nama || "")) || null;
 
   App.daftarModul({
     id: "ruangan", judul: "Daftar Ruangan", ikon: "🚪", koleksi: ["ruangan"], kolom: KOLOM,
@@ -33,7 +36,7 @@
           const isi = (await App.db.semua("kib_b")).concat(await App.db.semua("kib_e")).filter((r) => r.ruangan === id);
           if (isi.length) {
             const nama = isi.slice(0, 5).map((r) => [r.nama, r.merk, r.noPolisi, r.register && "Reg. " + r.register].filter(Boolean).join(" ")).join("; ") + (isi.length > 5 ? "; …" : "");
-            App.toast(`Ruangan ini masih tercatat sebagai tempat ${isi.length} barang: ${nama}. Barang berpemegang tampil di ruangan bidang pemegangnya di KIR, jadi ruangan ini bisa terlihat kosong. Pindahkan dulu barangnya (menu KIR → 📋 Semua barang → centang → Pindahkan).`, 12000);
+            App.toast(`Ruangan ini masih tercatat sebagai tempat ${isi.length} barang: ${nama}. Di KIR ruangan ini bisa terlihat kosong karena laptop / PC sedang disembunyikan (centang 💻 Sertakan laptop & PC di menu KIR) atau barangnya tampil di ruangan bidang pemegangnya. Pindahkan dulu barangnya (menu KIR → 📋 Semua barang → centang → Pindahkan).`, 15000);
             return false;
           }
           return true;

@@ -2126,11 +2126,13 @@
               id: "ruang_" + idAman(r.kode), kode: r.kode, nama: "Ruang " + r.kode, jenis: "Lainnya",
               ket: "Dibuat otomatis dari impor BMD — silakan ganti nama ruangannya",
             }));
-            else if ((rencana.nKirBaru || rencana.nKirKosong || pindahBelumTata) && !adaRuang.some((r) => r.id === ID_DARI_KIB)) baruRuang = [Object.assign({}, RUANG_DARI_KIB)];
+            else if ((rencana.nKirBaru || rencana.nKirKosong || pindahBelumTata) && !App.ruangPemisah(adaRuang) && !adaRuang.some((r) => r.id === ID_DARI_KIB)) baruRuang = [Object.assign({}, RUANG_DARI_KIB)];
             if (baruRuang.length) await App.db.simpanBanyak("ruangan", baruRuang, { aksi: "Impor KIB", ket: "ruangan baru dari " + hasilBaca.namaFile });
           }
           const ruangan = await App.db.semua("ruangan").catch(() => []);
-          const keDariKib = ruangan.some((r) => r.id === ID_DARI_KIB) ? ID_DARI_KIB : "";
+          // ruangan pemisah buatan pengguna didahulukan; bila tidak ada baru memakai "Dari KIB (belum ditata)"
+          const tampung = App.ruangPemisah(ruangan) || ruangan.find((r) => r.id === ID_DARI_KIB);
+          const keDariKib = tampung ? tampung.id : "";
           let nMasukKib = 0;
           const idRuang = (kode) => { if (!kode) return ""; const r = ruangan.find((x) => String(x.kode).trim() === kode) || ruangan.find((x) => /^\d+$/.test(x.kode) && /^\d+$/.test(kode) && Number(x.kode) === Number(kode)); return r ? r.id : ""; };
 
@@ -2174,7 +2176,7 @@
                 else if (pindahBelumTata && keDariKib && rencana.belumDitata(lama)) {
                   d.ruangan = keDariKib; nMasukKib++;
                   const nmR = (id) => (ruangan.find((r) => r.id === id) || {}).nama || "Belum ditempatkan";
-                  d.riwayatRuang = (Array.isArray(lama.riwayatRuang) ? lama.riwayatRuang : []).concat([{ dari: nmR(lama.ruangan), ke: RUANG_DARI_KIB.nama, tgl: kini, oleh: oleh }]).slice(-20);
+                  d.riwayatRuang = (Array.isArray(lama.riwayatRuang) ? lama.riwayatRuang : []).concat([{ dari: nmR(lama.ruangan), ke: tampung.nama, tgl: kini, oleh: oleh }]).slice(-20);
                 } else d.ruangan = lama.ruangan;
               }
               // beda spasi saja (PDF sering menghapus spasi, mis. "L-10519935F"): pakai versi yang spasinya lebih lengkap

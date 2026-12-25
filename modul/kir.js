@@ -95,7 +95,10 @@ App.daftarModul({
     await muat();
 
     const petaRuang = () => Object.fromEntries(ruangan.map((r) => [r.id, r]));
-    const ruangDari = (b) => { const id = ruangEfektif(b); return id && petaRuang()[id] ? id : BELUM; };
+    // barang tanpa ruangan masuk ke ruangan pemisah buatan pengguna (bila ada), supaya hanya ada satu tempat "belum masuk ruangan"
+    const pemisah = () => (App.ruangPemisah ? App.ruangPemisah(ruangan) : null);
+    const adalahBelum = (id) => id === BELUM || (pemisah() || {}).id === id;
+    const ruangDari = (b) => { const id = ruangEfektif(b); return id && petaRuang()[id] ? id : (pemisah() || { id: BELUM }).id; };
     const jumlahDari = (b) => (b._s.koleksi === "kib_e" ? Number(b.jumlah) || 1 : 1);
     const labelRuang = (r) => (r.kode ? r.kode + " · " : "") + r.nama;
 
@@ -113,6 +116,7 @@ App.daftarModul({
 
     let pilih = "";
     try { pilih = sessionStorage.getItem("kir_ruangan") || ""; } catch (e) {}
+    if (pilih === BELUM && pemisah()) pilih = pemisah().id;
     if (pilih && pilih !== BELUM && pilih !== SEMUA && pilih !== RUSAK && !ruangan.some((r) => r.id === pilih)) pilih = "";   // BANDING juga kembali ke ringkasan (file KIR lama tidak disimpan)
     // urutan tabel (klik judul kolom): bawaan No. Kode Barang + Register naik
     let urut = { k: "kode", arah: 1 };
@@ -219,19 +223,22 @@ App.daftarModul({
       };
       const baris = ruangan.map((r) => Object.assign({ id: r.id, label: labelRuang(r), jenis: r.jenis || "", pj: r.pj || "" }, hitung(kelompok[r.id])));
       if (kelompok[BELUM]) baris.push(Object.assign({ id: BELUM, label: "⚠ Belum masuk ruangan", jenis: "—", pj: "" }, hitung(kelompok[BELUM])));
+      const iP = baris.findIndex((r) => r.id !== BELUM && adalahBelum(r.id));   // ruangan pemisah: selalu paling bawah
+      if (iP >= 0) { const [x] = baris.splice(iP, 1); x.label = "⚠ " + x.label; baris.push(x); }
+      const isiBelum = kelompok[(pemisah() || { id: BELUM }).id], namaBelum = pemisah() ? labelRuang(pemisah()) : "Belum masuk ruangan";
       const tot = hitung(daftar);
 
       let html = `<div class="tabel-bungkus"><table><thead><tr><th>No</th><th>Ruangan</th><th>Jenis</th><th>Penanggung jawab</th>
         <th class="angka">Jumlah barang</th><th class="angka">B</th><th class="angka">KB</th><th class="angka">RB</th><th class="angka">Nilai (Rp)</th><th class="aksi"></th></tr></thead><tbody>`;
       if (!baris.length) html += `<tr><td colspan="10" class="kosong">Belum ada ruangan. Isi dulu di menu <a href="#/ruangan">Daftar Ruangan</a> (termasuk Gudang).</td></tr>`;
       baris.forEach((r, i) => {
-        html += `<tr class="${r.id === BELUM ? "minus" : ""}"><td>${i + 1}</td><td><b>${App.esc(r.label)}</b></td><td>${App.esc(r.jenis)}</td><td>${App.esc(r.pj)}</td>
+        html += `<tr class="${adalahBelum(r.id) ? "minus" : ""}"><td>${i + 1}</td><td><b>${App.esc(r.label)}</b></td><td>${App.esc(r.jenis)}</td><td>${App.esc(r.pj)}</td>
           <td class="angka">${App.rp(r.n)}</td><td class="angka">${App.rp(r.B)}</td><td class="angka">${App.rp(r.KB)}</td><td class="angka">${App.rp(r.RB)}</td>
           <td class="angka">${App.rp(r.nilai)}</td><td class="aksi"><button class="tombol kecil-btn" data-buka="${App.esc(r.id)}">Lihat KIR</button></td></tr>`;
       });
       if (baris.length) html += `<tr class="total"><td></td><td colspan="3">JUMLAH</td><td class="angka">${App.rp(tot.n)}</td><td class="angka">${App.rp(tot.B)}</td><td class="angka">${App.rp(tot.KB)}</td><td class="angka">${App.rp(tot.RB)}</td><td class="angka">${App.rp(tot.nilai)}</td><td class="aksi"></td></tr>`;
       html += "</tbody></table></div>";
-      if (kelompok[BELUM]) html = `<div class="pita">Ada ${App.rp(hitung(kelompok[BELUM]).n)} barang yang ada di KIB tetapi <b>belum masuk ruangan</b> (tidak ada di KIR ruangan mana pun), dipisahkan di baris merah <b>⚠ Belum masuk ruangan</b>. Barang yang tidak ada di KIB tidak dimasukkan ke KIR. Bila tempatnya sudah jelas: buka baris merah, centang barangnya, pilih ruangan tujuan, lalu klik <b>Pindahkan</b>.</div>` + html;
+      if (isiBelum) html = `<div class="pita">Ada ${App.rp(hitung(isiBelum).n)} barang yang ada di KIB tetapi <b>belum masuk ruangan</b> (tidak ada di KIR ruangan mana pun), dipisahkan di baris merah <b>⚠ ${App.esc(namaBelum)}</b>. Barang yang tidak ada di KIB tidak dimasukkan ke KIR. Bila tempatnya sudah jelas: buka baris merah, centang barangnya, pilih ruangan tujuan, lalu klik <b>Pindahkan</b>.</div>` + html;
       const nIkut = daftar.filter((b) => ikutBidang(b)).length;
       if (nIkut) html = `<div class="pita tak-cetak">👤 ${App.rp(nIkut)} laptop / kendaraan berpemegang otomatis ditempatkan di <b>ruangan bidang pemegangnya</b> (kolom Bidang di <a href="#/ruangan">Daftar Ruangan</a> dan bidang pegawai). Bila ruangannya lain, ubah lewat <b>Ubah</b> atau <b>Pindahkan</b> — setelah itu barang tetap di ruangan pilihan Anda.</div>` + html;
       html = asalJumlah(tot.n) + pitaLaptop(barang) + html;
@@ -326,14 +333,14 @@ App.daftarModul({
         const boleh = App.bolehTulis(b._s.modul);
         const kunci = App.esc(b._s.koleksi + "|" + b.id);
         const cari = [x.nama, x.merk, x.seri, x.noPolisi, x.kode, x.register, x.tahun, nr || "belum masuk ruangan", x.ket, x.ketKir, x.kondisi, b._s.jenis].join(" ").toLowerCase();
-        tb += `<tr data-cari="${App.esc(cari)}" data-kondisi="${App.esc(x.kondisi)}" data-ruang="${App.esc(rid)}" data-sumber="${b._s.koleksi}" data-j="${x.jumlah}" data-h="${x.harga}"${rid === BELUM ? ' class="minus"' : ""}>
+        tb += `<tr data-cari="${App.esc(cari)}" data-kondisi="${App.esc(x.kondisi)}" data-ruang="${App.esc(rid)}" data-sumber="${b._s.koleksi}" data-j="${x.jumlah}" data-h="${x.harga}"${adalahBelum(rid) ? ' class="minus"' : ""}>
           ${bisaUbah ? `<td class="aksi tengah">${boleh ? `<input type="checkbox" class="pilih-barang" value="${kunci}" aria-label="Pilih ${App.esc(x.nama)}">` : ""}</td>` : ""}<td class="no">${i + 1}</td>
           <td>${nr ? App.esc(nr) : "Belum masuk ruangan"}</td><td>${App.esc(x.nama)}</td><td>${App.esc(x.merk)}</td><td>${App.esc(x.seri)}</td><td class="nowrap">${App.esc(x.noPolisi)}</td><td class="tengah">${App.esc(x.tahun)}</td>
           <td class="nowrap">${App.esc(x.kode)}</td><td class="tengah">${App.esc(x.register)}</td><td class="angka">${App.rp(x.jumlah)}</td><td class="angka">${App.rp(x.harga)}</td>
           <td class="tengah">${App.esc(x.kondisi)}</td><td class="tak-cetak kecil ket-kib">${App.esc(x.ket)}</td><td>${App.esc(x.ketKir)}</td>${adaAksi ? `<td class="aksi">${tombolFoto(b, kunci)}${boleh ? `<button class="tombol kecil-btn" data-ubah="${kunci}">Ubah</button>` : ""}</td>` : ""}</tr>`;
       });
       if (isi.length) tb += `<tr class="total">${bisaUbah ? '<td class="aksi"></td>' : ""}<td></td><td colspan="8">JUMLAH</td><td class="angka tot-j"></td><td class="angka tot-h"></td><td></td><td class="tak-cetak"></td><td></td>${adaAksi ? '<td class="aksi"></td>' : ""}</tr>`;
-      const opsiRuang = ruangan.map((r) => `<option value="${App.esc(r.id)}"${saring.ruang === r.id ? " selected" : ""}>${App.esc(labelRuang(r))}</option>`).join("") + `<option value="${BELUM}"${saring.ruang === BELUM ? " selected" : ""}>⚠ Belum masuk ruangan</option>`;
+      const opsiRuang = ruangan.map((r) => `<option value="${App.esc(r.id)}"${saring.ruang === r.id ? " selected" : ""}>${App.esc(labelRuang(r))}</option>`).join("") + (pemisah() ? "" : `<option value="${BELUM}"${saring.ruang === BELUM ? " selected" : ""}>⚠ Belum masuk ruangan</option>`);
       const opsiKondisi = URUT_KONDISI.map((k) => `<option${saring.kondisi === k ? " selected" : ""}>${k}</option>`).join("");
       el.querySelector(".wadah").innerHTML = pitaLaptop(barang) + `
         <div class="kartu tak-cetak">
@@ -393,7 +400,7 @@ App.daftarModul({
       // barang berpemegang: pilihan "ikuti bidang pemegang" (bawaan bila ruangannya belum diatur manual)
       const ik = ikut[b.id], IKUT = ik ? "👤 Ikuti bidang pemegang — " + (petaRuang()[ik.ruang] ? labelRuang(petaRuang()[ik.ruang]) : ik.bidang) : "";
       const opsiRuang = (IKUT ? [IKUT] : []).concat(ruangan.map(labelRuang));
-      const sekarang = petaRuang()[b.ruangan];
+      const sekarang = petaRuang()[b.ruangan] || pemisah();
       const h = await App.formDialog("Ubah: " + (b.nama || "barang"), [
         { id: "info", label: "Barang", tipe: "info", nilai: App.esc([b.nama, b.merk, b.kode, b.register && "Reg. " + b.register].filter(Boolean).join(" · ")) + (ik ? "<br>Pemegang: " + App.esc(ik.nama + " (" + ik.bidang + ")") : "") },
         { id: "ruangan", label: "Ruangan / lokasi (pilih Gudang bila disimpan)", tipe: "pilih", pilihan: opsiRuang.length ? opsiRuang : ["(belum ada ruangan)"], nilai: ikutBidang(b) ? IKUT : sekarang ? labelRuang(sekarang) : opsiRuang[0] },
@@ -655,7 +662,7 @@ App.daftarModul({
     function tebakRuang(nama) {
       const n = padat(nama); if (!n) return "";
       const inti = (s) => padat(s).replace(/^(ruang(an)?|r)(?=[a-z0-9]{3})/, "");   // "Ruang Aula" ≈ "Aula Bappeda-Litbang", "R Kepala" ≈ "Ruang Kepala Badan"
-      const ni = inti(nama), daftar = ruangan.filter((x) => !/belum ditata/i.test(x.nama || ""));
+      const ni = inti(nama), daftar = ruangan.filter((x) => !/belum ditata/i.test(x.nama || "") && !adalahBelum(x.id));
       const r = daftar.find((x) => padat(x.nama) === n || padat(x.kode) === n) || daftar.find((x) => inti(x.nama) === ni)
         || daftar.find((x) => { const a = inti(x.nama); return a.length >= 3 && ni.length >= 3 && (a.includes(ni) || ni.includes(a)); });
       return r ? r.id : "";
@@ -1100,7 +1107,7 @@ App.daftarModul({
       const sel = el.querySelector(".pilih-ruang");
       sel.innerHTML = `<option value="">— Ringkasan semua ruangan —</option><option value="${SEMUA}"${pilih === SEMUA ? " selected" : ""}>📋 Semua barang (bisa diurutkan &amp; dicentang)</option><option value="${RUSAK}"${pilih === RUSAK || pilih === USULAN ? " selected" : ""}>🗑 Barang Rusak Berat — usulan penghapusan</option>` +
         ruangan.map((r) => `<option value="${App.esc(r.id)}"${r.id === pilih ? " selected" : ""}>${App.esc(labelRuang(r))}${r.jenis === "Gudang" ? " (Gudang)" : ""}</option>`).join("") +
-        `<option value="${BELUM}"${pilih === BELUM ? " selected" : ""}>⚠ Belum masuk ruangan</option>` +
+        (pemisah() ? "" : `<option value="${BELUM}"${pilih === BELUM ? " selected" : ""}>⚠ Belum masuk ruangan</option>`) +
         (banding ? `<option value="${BANDING}"${pilih === BANDING ? " selected" : ""}>⤒ Hasil bandingkan KIR lama</option>` : "");
       if (pilih === BANDING && !banding) pilih = "";
       el.querySelectorAll(".hanya-kir").forEach((x) => (x.hidden = !pilih || pilih === USULAN));
