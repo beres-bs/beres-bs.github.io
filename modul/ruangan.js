@@ -61,7 +61,7 @@
         },
         alatTambahan: async (bilah, ctx) => {
           if (!ctx.bisaTulis) return;
-          const adaGudang = (await App.db.semua("ruangan")).some((r) => r.jenis === "Gudang");
+          const adaGudang = (await App.db.semua("ruangan")).some((r) => r.jenis === "Gudang" || /gudang/i.test(r.nama || ""));
           if (adaGudang) return;
           bilah.innerHTML = '<button class="tombol" type="button">＋ Tambah Gudang</button>';
           bilah.firstChild.onclick = async () => {
