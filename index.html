@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BERES</title>
   <meta http-equiv="Cache-Control" content="no-cache">
-  <link rel="stylesheet" href="inti/gaya.css?v=2026-12-21s">
+  <link rel="stylesheet" href="inti/gaya.css?v=2026-12-21t">
 </head>
 <body>
   <div id="layar-login" class="login" hidden>
@@ -35,13 +35,14 @@
       <p class="login-slogan" id="login-slogan"></p>
 
       <form id="form-login" class="form-login">
+        <div class="isian"><label for="login-tahun">Pilih tahun anggaran</label>
+          <div class="tahun-tombol" id="login-tahun-tombol" role="group" aria-label="Pilih tahun anggaran"></div>
+          <select id="login-tahun"></select></div>
         <div class="isian"><label for="login-nip">NIP</label>
           <input id="login-nip" inputmode="numeric" autocomplete="username" placeholder="18 digit NIP" required></div>
         <div class="isian"><label for="login-sandi">Kata sandi</label>
           <input id="login-sandi" type="password" autocomplete="current-password" required></div>
-        <div class="isian"><label for="login-tahun">Tahun anggaran</label>
-          <select id="login-tahun"></select></div>
-        <button class="tombol utama lebar" type="submit">Masuk</button>
+        <button class="tombol utama lebar" type="submit" id="login-masuk">Masuk</button>
         <p class="kecil">Lupa kata sandi? Hubungi Admin.</p>
       </form>
 
@@ -89,8 +90,8 @@
   <div id="toast" class="toast" hidden></div>
 
   <!-- VERSI: naikkan setiap kali aplikasi diperbarui → browser memuat file baru semua sekaligus (tidak campur lama & baru) -->
-  <script>window.BERES_VERSI = "2026-12-21s";</script>
-  <script src="config.js?v=2026-12-21s"></script>
-  <script src="inti/inti.js?v=2026-12-21s"></script>
+  <script>window.BERES_VERSI = "2026-12-21t";</script>
+  <script src="config.js?v=2026-12-21t"></script>
+  <script src="inti/inti.js?v=2026-12-21t"></script>
 </body>
 </html>

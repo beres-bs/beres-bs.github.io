@@ -1886,6 +1886,23 @@
   App.pesanGalat = (e) => PESAN_AUTH[e && e.code] || (e && e.message) || String(e);
   App.nipSah = (nip) => /^[0-9A-Za-z._-]{3,30}$/.test(String(nip || "").trim());
 
+  // layar masuk: tahun anggaran sebagai tombol besar (lebih dari 4 tahun → kotak pilihan biasa); tombol Masuk menyebut tahunnya
+  function pasangTahunLogin() {
+    const sel = document.getElementById("login-tahun"), wadah = document.getElementById("login-tahun-tombol"), masuk = document.getElementById("login-masuk");
+    sel.innerHTML = opsiTahun(K.tahun);
+    const daftar = [...sel.options].map((o) => o.value).sort(), tombol = daftar.length <= 4;
+    sel.hidden = tombol; wadah.hidden = !tombol;
+    const gambar = () => {
+      wadah.innerHTML = tombol ? daftar.map((t) => `<button type="button" data-th="${t}" aria-pressed="${t === sel.value}">${t}</button>`).join("") : "";
+      masuk.textContent = "Masuk ke Tahun " + sel.value;
+    };
+    wadah.onclick = (e) => {
+      const b = e.target.closest("[data-th]"); if (!b) return;
+      sel.value = b.dataset.th; gambar(); wadah.querySelector('[aria-pressed="true"]').focus();
+    };
+    sel.onchange = gambar;
+    gambar();
+  }
   async function tampilLogin(pesan) {
     const layar = document.getElementById("layar-login");
     layar.hidden = false;
@@ -1898,7 +1915,7 @@
       sessionStorage.removeItem(awalan + "keluar_otomatis");
     } catch (e) {}
     tulisPesan(pesan);
-    document.getElementById("login-tahun").innerHTML = opsiTahun(K.tahun);
+    pasangTahunLogin();
 
     fLogin.onsubmit = async (e) => {
       e.preventDefault();

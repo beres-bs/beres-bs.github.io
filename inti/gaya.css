@@ -454,3 +454,9 @@ tr.dibuang td:last-child { opacity: 1; text-decoration: none; }
 .kisi-foto figcaption { font-size: 10px; margin-top: 4px; }
 @media (max-width: 700px) { .kisi-foto { grid-template-columns: repeat(2, 1fr); } }
 @media print { #toast { display: none !important; } }   /* pesan singkat tidak ikut tercetak */
+
+/* layar masuk: tombol pilihan tahun anggaran */
+.tahun-tombol { display: flex; gap: 8px; }
+.tahun-tombol[hidden], #login-tahun[hidden] { display: none; }
+.tahun-tombol button { flex: 1; min-height: 46px; font: inherit; font-size: 18px; font-weight: 700; border: 2px solid #c9d3cf; border-radius: 8px; background: #fff; color: #444; cursor: pointer; }
+.tahun-tombol button[aria-pressed="true"] { background: var(--utama, #0f766e); border-color: var(--utama, #0f766e); color: #fff; }
