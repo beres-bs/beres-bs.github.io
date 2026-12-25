@@ -455,8 +455,11 @@ tr.dibuang td:last-child { opacity: 1; text-decoration: none; }
 @media (max-width: 700px) { .kisi-foto { grid-template-columns: repeat(2, 1fr); } }
 @media print { #toast { display: none !important; } }   /* pesan singkat tidak ikut tercetak */
 
-/* layar masuk: tombol pilihan tahun anggaran */
-.tahun-tombol { display: flex; gap: 8px; }
-.tahun-tombol[hidden], #login-tahun[hidden] { display: none; }
-.tahun-tombol button { flex: 1; min-height: 46px; font: inherit; font-size: 18px; font-weight: 700; border: 2px solid #c9d3cf; border-radius: 8px; background: #fff; color: #444; cursor: pointer; }
-.tahun-tombol button[aria-pressed="true"] { background: var(--utama, #0f766e); border-color: var(--utama, #0f766e); color: #fff; }
+/* pengingat tahun anggaran sesudah login */
+.tahun-awal { text-align: center; }
+.tahun-awal[hidden] { display: none; }
+.tahun-awal h2 { font-size: 18px; margin: 6px 0 14px; }
+.tahun-tombol { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.tahun-tombol button { flex: 1 1 120px; min-height: 76px; font: inherit; font-size: 26px; font-weight: 700; border: 2px solid var(--utama); border-radius: 10px; background: #fff; color: var(--utama); cursor: pointer; }
+.tahun-tombol button small { display: block; font-size: 12px; font-weight: 400; color: var(--redup); }
+.tahun-tombol button:hover, .tahun-tombol button:focus-visible { background: var(--utama-lembut); }

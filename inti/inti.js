@@ -1846,16 +1846,23 @@
   const tahunSudahDipilih = () => { try { return !!sessionStorage.getItem(kunciSesiTahun); } catch (e) { return true; } };
   const opsiTahun = (pilih) => App.daftarTahun().map((t) => "<option value=\"" + t + "\"" + (t === pilih ? " selected" : "") + ">" + t + "</option>").join("");
 
+  // pengingat sebelum aplikasi dibuka: tidak bisa dilewati, tahun terakhir ditandai
   async function tanyaTahun() {
-    const h = await App.formDialog("Masuk tahun anggaran berapa?", [
-      { id: "info", label: "", tipe: "info", nilai: "Data Sub-Kegiatan (DPA), Barang Masuk/Keluar, Rekap, dan Kontrak akan ditampilkan untuk tahun yang dipilih. Bisa diganti kapan saja di bilah atas." },
-      { id: "tahun", label: "Tahun anggaran", tipe: "pilih", pilihan: App.daftarTahun().map(String), nilai: String(K.tahun) },
-    ], "Buka");
-    const t = h ? Number(h.tahun) : K.tahun;
+    const el = (id) => document.getElementById(id), layar = el("layar-login"), kotak = el("tahun-awal"), wadah = el("tahun-awal-tombol");
+    el("form-login").hidden = true;
+    el("login-pesan").textContent = "";
+    el("tahun-awal-halo").textContent = App.pengguna && App.pengguna.nama ? "Halo, " + App.pengguna.nama : "";
+    wadah.innerHTML = App.daftarTahun().slice().sort().map((t) => `<button type="button" data-th="${t}">${t}${t === K.tahun ? "<small>terakhir dibuka</small>" : ""}</button>`).join("");
+    kotak.hidden = false;
+    layar.hidden = false;
+    const akhir = wadah.querySelector(`[data-th="${K.tahun}"]`);
+    if (akhir) akhir.focus();
+    const t = await new Promise((ok) => { wadah.onclick = (e) => { const b = e.target.closest("[data-th]"); if (b) ok(Number(b.dataset.th)); }; });
     simpanTahun(t);
     K.tahun = t;
+    layar.hidden = true;
+    kotak.hidden = true;
   }
-
   function pasangPilihTahun() {
     const sel = document.getElementById("pilih-tahun");
     sel.innerHTML = opsiTahun(K.tahun) + (App.adalahAdmin() ? '<option value="_kelola">⚙ Tambah / kelola tahun…</option>' : "");
@@ -1886,23 +1893,6 @@
   App.pesanGalat = (e) => PESAN_AUTH[e && e.code] || (e && e.message) || String(e);
   App.nipSah = (nip) => /^[0-9A-Za-z._-]{3,30}$/.test(String(nip || "").trim());
 
-  // layar masuk: tahun anggaran sebagai tombol besar (lebih dari 4 tahun → kotak pilihan biasa); tombol Masuk menyebut tahunnya
-  function pasangTahunLogin() {
-    const sel = document.getElementById("login-tahun"), wadah = document.getElementById("login-tahun-tombol"), masuk = document.getElementById("login-masuk");
-    sel.innerHTML = opsiTahun(K.tahun);
-    const daftar = [...sel.options].map((o) => o.value).sort(), tombol = daftar.length <= 4;
-    sel.hidden = tombol; wadah.hidden = !tombol;
-    const gambar = () => {
-      wadah.innerHTML = tombol ? daftar.map((t) => `<button type="button" data-th="${t}" aria-pressed="${t === sel.value}">${t}</button>`).join("") : "";
-      masuk.textContent = "Masuk ke Tahun " + sel.value;
-    };
-    wadah.onclick = (e) => {
-      const b = e.target.closest("[data-th]"); if (!b) return;
-      sel.value = b.dataset.th; gambar(); wadah.querySelector('[aria-pressed="true"]').focus();
-    };
-    sel.onchange = gambar;
-    gambar();
-  }
   async function tampilLogin(pesan) {
     const layar = document.getElementById("layar-login");
     layar.hidden = false;
@@ -1915,14 +1905,13 @@
       sessionStorage.removeItem(awalan + "keluar_otomatis");
     } catch (e) {}
     tulisPesan(pesan);
-    pasangTahunLogin();
 
     fLogin.onsubmit = async (e) => {
       e.preventDefault();
       const nip = document.getElementById("login-nip").value.trim();
       const sandi = document.getElementById("login-sandi").value;
       if (!App.nipSah(nip)) return tulisPesan("Isi NIP dengan benar (angka, tanpa spasi).");
-      simpanTahun(document.getElementById("login-tahun").value);
+      try { sessionStorage.removeItem(kunciSesiTahun); } catch (x) {}   // setiap kali login: tahun ditanyakan dulu
       tulisPesan("Memeriksa…");
       try { await gudang.login(nip, sandi); } catch (x) { tulisPesan(App.pesanGalat(x)); }
     };
