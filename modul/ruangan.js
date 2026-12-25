@@ -29,8 +29,13 @@
         saringBaris: (r) => { const s = App.bidangSaya(); return !s || (!!r.bidang && s.includes(App.namaBidang(r.bidang))); },
         keterangan: "Semua ruangan kantor, <b>termasuk Gudang</b> tempat menyimpan barang yang belum/tidak dipakai. Dipakai untuk mengisi lokasi barang di KIB B &amp; E, lalu dicetak sebagai Kartu Inventaris Ruangan (KIR).",
         async sebelumHapus(id) {
-          const dipakai = (await App.db.semua("kib_b")).some((r) => r.ruangan === id) || (await App.db.semua("kib_e")).some((r) => r.ruangan === id);
-          if (dipakai) { App.toast("Masih ada barang di ruangan ini. Pindahkan dulu barangnya (menu KIR → Ubah).", 6000); return false; }
+          // sebutkan barangnya: laptop / kendaraan berpemegang tampil di ruangan bidang pemegang (KIR), jadi ruangan ini bisa terlihat kosong
+          const isi = (await App.db.semua("kib_b")).concat(await App.db.semua("kib_e")).filter((r) => r.ruangan === id);
+          if (isi.length) {
+            const nama = isi.slice(0, 5).map((r) => [r.nama, r.merk, r.noPolisi, r.register && "Reg. " + r.register].filter(Boolean).join(" ")).join("; ") + (isi.length > 5 ? "; …" : "");
+            App.toast(`Ruangan ini masih tercatat sebagai tempat ${isi.length} barang: ${nama}. Barang berpemegang tampil di ruangan bidang pemegangnya di KIR, jadi ruangan ini bisa terlihat kosong. Pindahkan dulu barangnya (menu KIR → 📋 Semua barang → centang → Pindahkan).`, 12000);
+            return false;
+          }
           return true;
         },
         alatTambahan: async (bilah, ctx) => {
