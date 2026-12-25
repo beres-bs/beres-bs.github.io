@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BERES</title>
   <meta http-equiv="Cache-Control" content="no-cache">
-  <link rel="stylesheet" href="inti/gaya.css?v=2026-12-21u">
+  <link rel="stylesheet" href="inti/gaya.css?v=2026-12-21v">
 </head>
 <body>
   <div id="layar-login" class="login" hidden>
@@ -35,12 +35,13 @@
       <p class="login-slogan" id="login-slogan"></p>
 
       <!-- pengingat tahun: muncul setelah login, sebelum aplikasi dibuka -->
-      <div id="tahun-awal" class="tahun-awal" role="group" aria-labelledby="tahun-awal-judul" hidden>
+      <form id="tahun-awal" class="tahun-awal" hidden>
         <p id="tahun-awal-halo" class="kecil"></p>
-        <h2 id="tahun-awal-judul">Mau membuka tahun anggaran berapa?</h2>
-        <div class="tahun-tombol" id="tahun-awal-tombol"></div>
+        <h2><label for="tahun-awal-pilih">Mau membuka tahun anggaran berapa?</label></h2>
+        <select id="tahun-awal-pilih"></select>
+        <button class="tombol utama lebar" type="submit" id="tahun-awal-buka">Buka</button>
         <p class="kecil">DPA, kontrak, barang masuk/keluar, dan SPJ yang tampil mengikuti tahun ini. Bisa diganti lagi di bilah atas.</p>
-      </div>
+      </form>
 
       <form id="form-login" class="form-login">
         <div class="isian"><label for="login-nip">NIP</label>
@@ -95,8 +96,8 @@
   <div id="toast" class="toast" hidden></div>
 
   <!-- VERSI: naikkan setiap kali aplikasi diperbarui → browser memuat file baru semua sekaligus (tidak campur lama & baru) -->
-  <script>window.BERES_VERSI = "2026-12-21u";</script>
-  <script src="config.js?v=2026-12-21u"></script>
-  <script src="inti/inti.js?v=2026-12-21u"></script>
+  <script>window.BERES_VERSI = "2026-12-21v";</script>
+  <script src="config.js?v=2026-12-21v"></script>
+  <script src="inti/inti.js?v=2026-12-21v"></script>
 </body>
 </html>

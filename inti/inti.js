@@ -1846,18 +1846,21 @@
   const tahunSudahDipilih = () => { try { return !!sessionStorage.getItem(kunciSesiTahun); } catch (e) { return true; } };
   const opsiTahun = (pilih) => App.daftarTahun().map((t) => "<option value=\"" + t + "\"" + (t === pilih ? " selected" : "") + ">" + t + "</option>").join("");
 
-  // pengingat sebelum aplikasi dibuka: tidak bisa dilewati, tahun terakhir ditandai
+  // pengingat sebelum aplikasi dibuka: tidak bisa dilewati, tahun terakhir sudah terpilih
   async function tanyaTahun() {
-    const el = (id) => document.getElementById(id), layar = el("layar-login"), kotak = el("tahun-awal"), wadah = el("tahun-awal-tombol");
+    const el = (id) => document.getElementById(id), layar = el("layar-login"), kotak = el("tahun-awal"), sel = el("tahun-awal-pilih"), buka = el("tahun-awal-buka");
     el("form-login").hidden = true;
     el("login-pesan").textContent = "";
     el("tahun-awal-halo").textContent = App.pengguna && App.pengguna.nama ? "Halo, " + App.pengguna.nama : "";
-    wadah.innerHTML = App.daftarTahun().slice().sort().map((t) => `<button type="button" data-th="${t}">${t}${t === K.tahun ? "<small>terakhir dibuka</small>" : ""}</button>`).join("");
+    sel.innerHTML = opsiTahun(K.tahun);
+    const tulis = () => { buka.textContent = "Buka Tahun " + sel.value; };
+    sel.onchange = tulis;
+    tulis();
     kotak.hidden = false;
     layar.hidden = false;
-    const akhir = wadah.querySelector(`[data-th="${K.tahun}"]`);
-    if (akhir) akhir.focus();
-    const t = await new Promise((ok) => { wadah.onclick = (e) => { const b = e.target.closest("[data-th]"); if (b) ok(Number(b.dataset.th)); }; });
+    sel.focus();
+    await new Promise((ok) => { kotak.onsubmit = (e) => { e.preventDefault(); ok(); }; });
+    const t = Number(sel.value);
     simpanTahun(t);
     K.tahun = t;
     layar.hidden = true;
