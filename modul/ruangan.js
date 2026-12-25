@@ -20,6 +20,16 @@
   App.pilihRuangan = async () =>
     (await App.db.semua("ruangan")).sort(urut).map((r) => ({ nilai: r.id, label: (r.kode ? r.kode + " · " : "") + r.nama }));
   App.urutRuangan = urut;
+  // ruangan untuk barang berpemegang (dipakai KIR & Penghapusan): barang Kepala Badan → ruang pimpinan;
+  // pegawai lain → ruangan kerja bidangnya (ruang pimpinan tidak dipakai walaupun bidangnya sama, mis. Sekretariat)
+  App.ruangPemegang = (daftar, bidang, jabatan) => {
+    if (!bidang) return null;
+    const nb = App.namaBidang(bidang), pimpinan = (r) => r.jenis === "Ruang pimpinan";
+    const cocok = (daftar || []).filter((r) => r.bidang && App.namaBidang(r.bidang) === nb).sort(urut);
+    if (/^\s*((plt|plh|pj)\.?\s*)?kepala\s+(badan|bappeda)/i.test(jabatan || "")) { const k = cocok.find(pimpinan); if (k) return k; }
+    const biasa = cocok.filter((r) => !pimpinan(r) && r.jenis !== "Gudang");
+    return biasa.find((r) => String(r.nama || "").toLowerCase().includes(nb.toLowerCase())) || biasa.find((r) => r.jenis === "Ruang kerja") || biasa[0] || cocok[0] || null;
+  };
   // ruangan pemisah buatan pengguna untuk barang KIB yang belum masuk ruangan, mis. "Barang belum di masukan ke kir (belum di data)".
   // Dikenali dari namanya; "Dari KIB (belum ditata)" hanya tempat sementara impor, bukan ruangan pemisah.
   App.ruangPemisah = (daftar) => (daftar || []).find((r) => r.id !== "ruang_dari_kib" && /belum\s*(di\s*)?(masuk|data|tata|tempat)/i.test(r.nama || "")) || null;

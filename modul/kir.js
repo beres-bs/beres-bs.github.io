@@ -73,8 +73,7 @@ App.daftarModul({
           const bidang = (p && p.bidang) || r.bidang || "";
           if (!bidang) return;
           const nb = App.namaBidang(bidang);
-          const cocok = ruangan.filter((x) => x.bidang && App.namaBidang(x.bidang) === nb);
-          const rg = cocok.find((x) => x.jenis !== "Gudang") || cocok[0];
+          const rg = App.ruangPemegang(ruangan, bidang, (p && p.jabatan) || r.jabatan);
           if (rg) ikut[r.barangId] = { ruang: rg.id, nama: r.nama || "", bidang: nb };
         });
       } catch (e) { console.warn(e); }

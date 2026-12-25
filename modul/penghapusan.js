@@ -50,8 +50,7 @@ App.daftarModul({
       const pgId = Object.fromEntries(pg.map((p) => [p.id, p])), pegang = {};
       sm.filter((r) => r.tipe === "serah" && r.status === "Aktif" && r.barangId).forEach((r) => {
         const p = r.pegawaiId && pgId[r.pegawaiId], bidang = (p && p.bidang) || r.bidang || "";
-        const cocok = bidang ? rg.filter((x) => x.bidang && App.namaBidang(x.bidang) === App.namaBidang(bidang)) : [];
-        const rb = cocok.find((x) => x.jenis !== "Gudang") || cocok[0];
+        const rb = App.ruangPemegang(rg, bidang, (p && p.jabatan) || r.jabatan);
         pegang[r.barangId] = { nama: (p && p.nama) || r.nama || "", ruang: rb ? rb.id : "" };
       });
       barang = [];
