@@ -142,7 +142,7 @@ App.daftarModul({
     }
     // "A", "A dan B", "A, B dan C"
     const gabungDan = (a) => (a.length < 2 ? a[0] || "" : a.slice(0, -1).join(", ") + " dan " + a[a.length - 1]);
-    /* REKENING SATU BARANG SP → { kode, nama, status, ket }. Sumbernya sama dengan persediaan (P.rekeningSpj: 🏷 Rekening barang SP,
+    /* REKENING SATU BARANG SP → { kode, nama, status, ket }. Sumbernya sama dengan persediaan (P.rekeningSpj: 🔗 Cocokkan SP – DPA,
        selain itu DPA sub-kegiatan). Tidak ketemu di mana pun → perkiraan dari kata di nama rekening (status "tidak"). Ongkos kirim ikut rekening barangnya. */
     const samaNama = (a, b) => P.normNama(a) === P.normNama(b);
     function rekBarang(c, i, nama) {
@@ -197,7 +197,7 @@ App.daftarModul({
         ${beda ? `<div class="pita" style="margin:8px 0">⚠ <b>Rekening di SPJ ini berbeda dengan rekening barangnya.</b><ul style="margin:4px 0 0 18px;padding:0">
           ${kodeKurang.map((r) => `<li>Belum tertulis di SPJ: ${e(r.kode)} ${e(r.nama)} (misalnya ${e(String(r.x.nama).split("\n")[0])})</li>`).join("")}${b.lebih.length ? `<li>Tertulis di SPJ tetapi tidak ada barangnya: ${e(b.lebih.join(", "))}</li>` : ""}</ul>
           ${p.status === "Sudah cair" ? "SPJ ini <b>sudah cair</b>: cocokkan dulu dengan SPM / SP2D sebelum diubah." : ""}</div>` : ""}
-        <div class="baris-alat" style="margin:6px 0">${beda && bisaTulis ? '<button type="button" class="tombol kecil-btn utama" data-samakan-rek>Samakan rekening SPJ dengan barangnya</button>' : ""}<button type="button" class="tombol kecil-btn" data-rek-sp title="Rekening tiap barang di SP — dipakai persediaan dan SPJ">🏷 Rekening barang SP</button></div>`;
+        <div class="baris-alat" style="margin:6px 0">${beda && bisaTulis ? '<button type="button" class="tombol kecil-btn utama" data-samakan-rek>Samakan rekening SPJ dengan barangnya</button>' : ""}<button type="button" class="tombol kecil-btn" data-rek-sp title="Rekening tiap barang di SP — dipakai persediaan dan SPJ">🔗 Cocokkan SP – DPA</button></div>`;
     }
     /* uraian dari beberapa nama rekening: awalan yang sama ditulis sekali, mis.
        "Belanja Alat/Bahan untuk Kegiatan Kantor-Kertas dan Cover, Bahan Cetak dan Alat Tulis Kantor" */
@@ -642,7 +642,7 @@ App.daftarModul({
       if (!p.rekKode) a.push("Kode rekening belanja belum diisi.");
       const bd = bedaRek(p), ragu = (p.items || []).filter((y, i) => Number(y.vol) > 0 && ["periksa", "tidak"].includes(rekBarang(x.c, i, y.nama).status)).length;
       if (bd.kurang.length || bd.lebih.length) a.push("<b>Rekening di SPJ ini berbeda dengan rekening barangnya.</b> Lihat bagian 2, tombol <b>Samakan rekening SPJ dengan barangnya</b>.");
-      if (ragu) a.push(`${ragu} barang belum pasti rekeningnya (⚠ / ❓). Admin memeriksanya lewat tombol <b>🏷 Rekening barang SP</b> di bagian 2.`);
+      if (ragu) a.push(`${ragu} barang belum pasti rekeningnya (⚠ / ❓). Admin memeriksanya lewat tombol <b>🔗 Cocokkan SP – DPA</b> di bagian 2.`);
       if (p.status === "Sudah cair" && !p.tglCair) a.push('Status <b>Sudah cair</b> tetapi <b>Tanggal SP2D</b> belum diisi — pencairan ini belum masuk <a href="#/spj-laporan">Laporan SPJ Bulanan</a>.');
       if (!p.dpaNo) a.push("Nomor DPA belum diisi (dipakai di Pernyataan Fisik & Keuangan dan Ringkasan Kontrak).");
       if (!(p.pajak || []).length) a.push("Pajak belum diisi. Bila memang tanpa potongan pajak, abaikan.");

@@ -285,7 +285,18 @@
     const RD = (keg || {}).rincianDpa; if (!RD) return [];
     return [...new Map([RD.murni].concat(App.versiPerubahan(RD)).filter(Boolean).flatMap((d) => (d.rekening || []).filter((r) => r.kode).map((r) => [r.kode, { kode: r.kode, nama: r.nama || "" }]))).values()];
   };
-  // saran untuk jendela 🏷 Rekening barang SP: { kode ("-" = bukan persediaan), rek (kode rekening DPA sesungguhnya), status: cocok | periksa | tidak, ket }
+  // semua barang / jasa di DPA sub-kegiatan (harga & volume dari versi terakhir): [{ kode, rek, item, v, h, s }] — untuk disandingkan dengan barang SP
+  const simpanItem = new WeakMap();
+  P.itemDpa = (keg) => {
+    const RD = (keg || {}).rincianDpa; if (!RD) return [];
+    if (!simpanItem.has(RD)) simpanItem.set(RD, [...new Map([RD.murni].concat(App.versiPerubahan(RD)).filter(Boolean).flatMap((d) => (d.rekening || []).filter((r) => /^5\.(1\.02\.0[1-3]|2)/.test(r.kode || ""))
+      .flatMap((r) => (r.item || []).filter((x) => x.n).map((x) => [r.kode + "|" + P.normNama(x.n), { kode: r.kode, rek: r.nama || "", item: x.n, v: Number(x.v) || 0, h: Number(x.h) || 0, s: x.s || "" }])))).values()]
+      .sort((a, b) => a.kode.localeCompare(b.kode) || a.item.localeCompare(b.item, "id")));
+    return simpanItem.get(RD);
+  };
+  // barang DPA yang dipasangkan Admin dengan barang SP ini ("" = belum dipasangkan)
+  P.rekPilihanItem = (c, i, nama) => (pilihanSp(c, i, nama) || {}).d || "";
+  // saran untuk jendela 🔗 Cocokkan SP – DPA: { kode ("-" = bukan persediaan), rek (kode rekening DPA sesungguhnya), status: cocok | periksa | tidak, ket }
   P.saranRekening = (keg, nama) => {
     const r = P.rekeningDpa(keg, nama);
     const bukan = P.makanMinum(nama) ? "makanan / minuman" : P.JASA.test(nama) || /\bservice\b|\bpaket serv/i.test(nama) ? "jasa" : P.MODAL.test(nama) || /\b(kursi|bangku) /i.test(nama) ? "belanja modal" : "";
@@ -295,9 +306,9 @@
     }
     if (!r) return bukan ? { kode: "-", rek: "", status: "periksa", ket: "sepertinya " + bukan + ", tidak ketemu di DPA" } : { kode: "", rek: "", status: "tidak", ket: (keg || {}).rincianDpa ? "tidak ketemu di DPA sub-kegiatan ini" : "rincian DPA sub-kegiatan ini belum diunggah" };
     const kode = r.kelompok ? r.kode : "-", asal = "di DPA: " + r.item + (r.kelompok ? "" : " (" + r.nama + ")");
-    if (r.ganda.length) return { kode, rek: r.kode, status: "periksa", ket: "ada di " + (r.ganda.length + 1) + " rekening DPA: " + [r.kode].concat(r.ganda).map((k) => P.kelKode(k) || k).join(", ") + " — pilih yang benar" };
-    if (r.kelompok && P.makanMinum(nama)) return { kode, rek: r.kode, status: "periksa", ket: asal };
-    return { kode, rek: r.kode, status: r.yakin && (r.kelompok || r.bukan) ? "cocok" : "periksa", ket: (r.yakin ? "" : "hanya mirip — ") + asal };
+    if (r.ganda.length) return { kode, rek: r.kode, item: r.item, status: "periksa", ket: "ada di " + (r.ganda.length + 1) + " rekening DPA: " + [r.kode].concat(r.ganda).map((k) => P.kelKode(k) || k).join(", ") + " — pilih yang benar" };
+    if (r.kelompok && P.makanMinum(nama)) return { kode, rek: r.kode, item: r.item, status: "periksa", ket: asal };
+    return { kode, rek: r.kode, item: r.item, status: r.yakin && (r.kelompok || r.bukan) ? "cocok" : "periksa", ket: (r.yakin ? "" : "hanya mirip — ") + asal };
   };
   P.bendaPos = (b) => (b && b.kelompok) === BENDA_POS;
   // sub-kegiatan sudah punya kontrak (barang kontrak yang berlaku s.d. batas)?

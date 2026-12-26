@@ -1515,7 +1515,7 @@
           if (kel.sp.length) {
             tulisStatus("");
             await new Promise((selesai) => App.imporSp(kel.sp.map((x) => x.f), {
-              sesudah: async () => { if (App.imporBarangKontrak) await App.imporBarangKontrak({ tanpaSegar: true }); hasil.push("✅ " + kel.sp.length + " SP → Kontrak & Master Barang."); catat(hasil); selesai(); },
+              sesudah: async (docs) => { try { await App.muatSkrip("inti/rekening-sp.js"); await App.cocokkanSp(docs); } catch (x) { console.error(x); } hasil.push("✅ " + kel.sp.length + " SP → Kontrak & Master Barang."); catat(hasil); selesai(); },
               tutup: () => selesai(),
             }));
           }

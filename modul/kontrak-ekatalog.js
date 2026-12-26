@@ -213,7 +213,8 @@ App.daftarModul({
           App.toast(baru ? "✅ SP ditambahkan." : "✅ SP diperbarui.");
           if (kg && st.pilih) st.pilih = kg.nilai;
           try { sessionStorage.setItem("kontrak_ekatalog", JSON.stringify(st)); } catch (x) {}
-          App.segarkan();
+          await App.segarkan();
+          if (baru && kg && items.length) App.muatSkrip("inti/rekening-sp.js").then(() => App.cocokkanSp([d])).catch((x) => console.error(x));   // sama seperti sesudah upload
         } catch (x) {
           e.target.disabled = false;
           App.toast(/permission|insufficient/i.test(x.message || "") ? "Akun Anda tidak punya izin mengubah Kontrak." : "Gagal menyimpan: " + x.message, 6000);
@@ -241,7 +242,7 @@ App.daftarModul({
         ${bisaImpor ? '<button class="tombol utama" type="button" data-impor>⤒ Upload SP</button><input type="file" accept=".pdf" multiple hidden data-file>' : ""}
         ${bisaUbah ? '<button class="tombol" data-tambah-sp>＋ Tambah SP</button>' : ""}
         <label class="centang-ringan"><input type="checkbox" class="s-semua"${st.semuaSub ? " checked" : ""}> Tampilkan semua sub-kegiatan</label>
-        <button class="tombol" type="button" data-rek-sp title="Rekening belanja tiap barang di SP, mengikuti DPA sub-kegiatannya">🏷 Rekening barang SP</button>
+        <button class="tombol" type="button" data-rek-sp title="Rekening belanja tiap barang di SP, mengikuti DPA sub-kegiatannya">🔗 Cocokkan SP – DPA</button>
         <button class="tombol" data-kembali hidden>← Kembali ke rekap</button>
         <button class="tombol" data-cetak>🖨 Cetak</button>
         <button class="tombol" type="button" data-pdf>⤓ PDF</button><button class="tombol" data-excel>⤓ Excel</button>
@@ -254,8 +255,8 @@ App.daftarModul({
     const upload = (kid) => { tujuanUpload = kid && kid !== "_tanpa" ? kid : ""; f.click(); };
     if (bisaImpor) {
       el.querySelector("[data-impor]").onclick = () => upload(st.pilih);
-      // sesudah impor: barang SP disinkronkan ke Master Barang (seperti Pusat Upload), lalu halaman disegarkan
-      const sesudah = async () => { App.db.lupakan(); await App.segarkan(); if (App.imporBarangKontrak) App.imporBarangKontrak({ tanpaSegar: true }).catch((e) => console.error(e)); };
+      // sesudah impor: barang SP dicocokkan ke DPA (rekeningnya ditetapkan), lalu disinkronkan ke Master Barang (seperti Pusat Upload)
+      const sesudah = async (docs) => { App.db.lupakan(); await App.segarkan(); try { await App.muatSkrip("inti/rekening-sp.js"); await App.cocokkanSp(docs); App.segarkan(); } catch (e) { console.error(e); } };
       f.onchange = async () => { const fs = [...f.files]; f.value = ""; if (fs.length) await App.imporSp(fs, Object.assign(tujuanUpload ? { kegiatan: tujuanUpload } : {}, { sesudah })); };
     }
     // 🏷 rekening tiap barang SP: periksa & tetapkan (Admin), selain Admin hanya melihat
@@ -266,7 +267,7 @@ App.daftarModul({
     };
     App.muatSkrip("inti/persediaan.js").then(() => App.muatSkrip("inti/rekening-sp.js")).then(() => App.db.semua("barang").catch(() => [])).then((barang) => {
       const n = App.barisRekeningSp({ tahun: T, kontrak: kontrakSemua, petaKeg, barang }).filter((r) => r.status === "periksa" || r.status === "tidak").length;
-      if (n) tRek.textContent = `🏷 Rekening barang SP (${n} perlu diperiksa)`;
+      if (n) tRek.textContent = `🔗 Cocokkan SP – DPA (${n} perlu diperiksa)`;
     }).catch((x) => console.error(x));
     if (bisaUbah) el.querySelector("[data-tambah-sp]").onclick = () => formSp(null);
     el.querySelector(".s-semua").onchange = (e) => { st.semuaSub = e.target.checked; gambar(); };
@@ -286,7 +287,7 @@ App.daftarModul({
           if (pilih.length === (perKeg._tanpa || []).length) st.pilih = "";
           try { sessionStorage.setItem("kontrak_ekatalog", JSON.stringify(st)); } catch (x) {}
           await App.segarkan();
-          if (App.imporBarangKontrak) App.imporBarangKontrak({ tanpaSegar: true }).catch(() => {});   // barang SP ikut ke sub-kegiatan barunya di Master Barang
+          App.muatSkrip("inti/rekening-sp.js").then(() => App.cocokkanSp(pilih.map((s) => ({ id: s.dataset.setKeg })))).catch((x) => console.error(x));   // barang SP ikut ke sub-kegiatan barunya di Master Barang
         } catch (x) { App.toast("Gagal menyimpan: " + x.message, 6000); }
         return;
       }

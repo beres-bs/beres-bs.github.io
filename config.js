@@ -65,6 +65,7 @@ window.KONFIG = {
         "kegiatan",            // Sub-Kegiatan & Pagu DPA / DPA Perubahan
         "rincian-dpa",         // Rincian Belanja DPA per rekening & barang (lihat / cetak F4)
         "kontrak-ekatalog",    // Surat Pesanan e-Katalog per sub-kegiatan vs pagu
+        "cocok-sp",            // Cocokkan SP – DPA: barang SP disandingkan dengan DPA, rekeningnya ditetapkan (Admin)
         "realisasi-anggaran",  // hasil upload LRA & SPJ Fungsional per bulan (upload & hapus: Admin)
     ]},
 
