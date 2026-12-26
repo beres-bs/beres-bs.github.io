@@ -31,6 +31,12 @@
     if (opsi.bulan) st.bulan = Number(opsi.bulan);
     if (!pilihSub.some((x) => x.nilai === st.sub)) st.sub = (pilihSub[0] || {}).nilai || "";
     let BAST = {};   // No. & tanggal BAST per rekening belanja (kelompok) — Barang Masuk (pembelian)
+    /* No. BASTHP otomatis: 900/ ...... /BASTHP/Bappeda-Litbang/B2/VII/2026 — bidang dari sub-kegiatan, bulan & tahun dari
+       tanggal BAST (belum ada = bulan terpilih). Petugas cukup mengetik nomor urutnya; semua bagian tetap bisa diubah. */
+    const ROM = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+    const TITIK = " ...... ", POLA_BAST = /^(900\/.*\/BASTHP\/Bappeda-Litbang\/[^/]*)\/[IVX]+\/\d{4}$/i;
+    const ekorBast = (tgl) => { const c = /^(\d{4})-(\d{2})/.exec(tgl || ""); return ROM[(c ? Number(c[2]) : Number(st.bulan)) - 1] + "/" + (c ? c[1] : T); };
+    const nomorBast = (urut, tgl) => `900/${urut || TITIK}/BASTHP/Bappeda-Litbang/${((K.kodeBidang || {})[App.bidangSubKeg(D.petaKeg[st.sub] || {})] || "B ....").replace(".", "")}/${ekorBast(tgl)}`;
     const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
     const kata = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length >= 2);
     const angkaNm = (s) => kata(s).filter((w) => /\d/.test(w)).sort().join(" ");
@@ -133,10 +139,10 @@
         BARIS.forEach((r, i) => { const k = kelDari(r) || "_belum"; (grup[k] = grup[k] || []).push(i); });
         const kunci = urut.filter((k) => grup[k]).concat(Object.keys(grup).filter((k) => !urut.includes(k) && k !== "_belum")).concat(grup._belum ? ["_belum"] : []);
         kunci.forEach((k, gi) => {
-          const bs = BAST[k] || {}, adaBeli = MASUK && grup[k].some((i) => (BARIS[i].jenisM || "Pembelian") === "Pembelian");
+          const bs = BAST[k] || {}, otoB = bisa ? nomorBast("", bs.tgl) : "", adaBeli = MASUK && grup[k].some((i) => (BARIS[i].jenisM || "Pembelian") === "Pembelian");
           tb += k === "_belum" ? `<tr class="subtotal"><td colspan="${kol}">Barang belum dipilih</td></tr>`
             : `<tr class="subtotal"><td colspan="${kol}"><b>${App.esc(rekKel[k] || "")} ${App.esc(k)}</b>
-              ${adaBeli ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:4px;font-weight:normal"><span>No. BAST/BASTHP</span><input data-bast-no="${App.esc(k)}" value="${App.esc(bs.no || "")}" placeholder="nomor BAST" title="${App.esc(bs.no || "")}" style="width:440px;max-width:100%"${bisa ? "" : " disabled"}>
+              ${adaBeli ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:4px;font-weight:normal"><span>No. BAST/BASTHP</span><input data-bast-no="${App.esc(k)}" value="${App.esc(bs.no || otoB)}" data-oto="${App.esc(otoB)}" placeholder="nomor BAST" title="Ketik nomor urutnya saja — bidang, bulan dan tahun terisi otomatis. Semua bagian bisa diubah." style="width:440px;max-width:100%"${bisa ? "" : " disabled"}>
               <span data-buka-tgl style="margin-left:8px;cursor:pointer" title="Klik untuk membuka kalender">Tanggal</span><input type="date" style="width:145px" data-bast-tgl="${App.esc(k)}" value="${App.esc(bs.tgl || "")}"${bisa ? "" : " disabled"}>
               ${bisa && kunci.length > 1 && gi === 0 ? '<a href="#" class="kecil" data-bast-semua>↓ pakai BAST ini untuk semua rekening</a>' : ""}</div>` : ""}</td></tr>`;
           tb += grup[k].map((i) => barisHtml(BARIS[i], i)).join("");
@@ -197,6 +203,17 @@
         t.focus();
         try { t.showPicker(); } catch (_) { /* peramban lama: cukup fokus */ }
       }));
+      wadah.querySelectorAll("[data-bast-no]").forEach((x) => {
+        const t = wadah.querySelector(`[data-bast-tgl="${CSS.escape(x.dataset.bastNo)}"]`);
+        // klik kolom yang belum diisi → titik-titiknya terpilih, tinggal ketik nomor urut
+        x.onclick = () => { const i = x.value.indexOf(TITIK); if (i >= 0 && x.selectionStart === x.selectionEnd) x.setSelectionRange(i, i + TITIK.length); };
+        x.onchange = () => { const v = x.value.trim(); if (!v) x.value = x.dataset.oto; else if (/^\d+([.\-]\d+|[a-z])?$/i.test(v)) x.value = nomorBast(v, t.value); };
+        t.onchange = () => {
+          x.dataset.oto = nomorBast("", t.value);
+          const c = POLA_BAST.exec(x.value.trim());
+          if (c && t.value) x.value = c[1] + "/" + ekorBast(t.value);
+        };
+      });
       on("[data-bast-semua]", (e) => {
         e.preventDefault(); bacaIsian();
         const k0 = (wadah.querySelector("[data-bast-no]") || {}).dataset, sum = k0 && BAST[k0.bastNo];
@@ -236,7 +253,7 @@
       });
       el.querySelectorAll("[data-bast-no]").forEach((x) => {
         const k = x.dataset.bastNo, t = el.querySelector(`[data-bast-tgl="${CSS.escape(k)}"]`);
-        BAST[k] = { no: x.value.trim(), tgl: t ? t.value : "" };
+        BAST[k] = { no: x.value === x.dataset.oto ? "" : x.value.trim(), tgl: t ? t.value : "" };   // masih titik-titik = belum diisi
       });
     }
     function hargaAcuan(bid) {
@@ -642,7 +659,7 @@
         if (saSp.length && !confirm(`${saSp.length} barang dari kontrak/SP dipilih berjenis “Saldo awal”.\nSaldo awal = sisa stok akhir tahun lalu — tidak dihitung sebagai pembelian (Monitoring & realisasi kontrak menganggapnya belum diinput).\n\nBarang dari SP tahun ${T} semestinya berjenis “Pembelian”.\nTetap simpan sebagai Saldo awal?`)) return;
         // No. & tanggal BAST/BASTHP per rekening belanja (pembelian)
         const kelBeli = [...new Set(isi.filter((r) => (r.jenisM || "Pembelian") === "Pembelian").map(kelDari))];
-        const kosong = kelBeli.filter((k) => !(BAST[k] && BAST[k].no && BAST[k].tgl));
+        const kosong = kelBeli.filter((k) => !(BAST[k] && BAST[k].no && !BAST[k].no.includes(TITIK.trim()) && BAST[k].tgl));
         if (kosong.length && !confirm(`No. / tanggal BAST (BASTHP) belum diisi untuk rekening:\n${kosong.map((k) => "• " + (rekKel[k] ? rekKel[k] + " " : "") + k).join("\n")}\n\nTetap simpan tanpa BAST?`)) return;
         const beda = kelBeli.filter((k) => BAST[k] && /^\d{4}-\d{2}/.test(BAST[k].tgl || "") && (Number(BAST[k].tgl.slice(5, 7)) !== m || Number(BAST[k].tgl.slice(0, 4)) !== Number(T)));
         if (beda.length && !confirm(`Tanggal BAST rekening ${beda.join(", ")} tidak di bulan ${BLN[m - 1]} ${T}.\nBarang masuk dicatat menurut bulan BAST — tetap simpan di ${BLN[m - 1]}?`)) return;
