@@ -4,11 +4,10 @@
    - pilih sub-kegiatan (operator: bidangnya) & bulan → daftar barang bulan itu, bisa diubah langsung
    - tambah barang dari Master Barang (barang DPA / kontrak sub-kegiatan ini ditandai ✓)
    - Masuk : ambil dari kontrak sub-kegiatan · unggah Excel BAST · saldo awal (Januari)
-   - Masuk & Keluar: SATU tombol "⤓ Input dari Kontrak (SP)" / "⤓ Input dari DPA" (otomatis sesuai ada-tidaknya kontrak)
-     · Keluar mengisi sesuai stok · unggah Excel
+   - Masuk : dua tombol "⤓ Input dari Kontrak (SP)" dan "⤓ Input dari DPA" — hanya barang rekening persediaan
+   - Keluar: "= Sama dengan Barang Masuk" · "⤓ Input sesuai stok" · unggah Excel
    - ⚠ peringatan bila barang di luar DPA / kontrak sub-kegiatan, atau keluar melebihi stok
    - ∅ Nihil: bulan ini tidak ada barang masuk & keluar
-   - Masuk: centang "Keluar = masuk" per baris → Barang Keluar dibuat sama (id kl_<id masuk>); tidak dicentang = hanya masuk
    Disimpan ke koleksi "masuk" / "keluar" seperti biasa (unggah ulang / simpan ulang = memperbarui).
    ===================================================================== */
 (function () {
@@ -38,13 +37,6 @@
     const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
     const oleh = () => { const p = App.pengguna || {}; return (p.nama || "") + (p.nip ? " (" + p.nip + ")" : ""); };
     let BARIS = [], ASLI = [];
-    /* Barang Masuk → centang "Keluar = masuk". Catatan keluar pasangannya ber-id kl_<id masuk>.
-       pasangan() = catatan itu selama masih sama dengan barang masuknya; bila sudah diubah di Barang Keluar, dianggap isian sendiri. */
-    const bisaKeluar = App.bolehTulis(opsi.idModul || "keluar");
-    const pasangan = (r) => (r && D.keluar.find((k) => k.id === "kl_" + r.id && k.barang === r.barang && r2(k.harga) === r2(r.harga) && r2(k.jumlah) === r2(r.jumlah))) || null;
-    // barang + harga ini sudah diisi sendiri di Barang Keluar bulan ini → tidak dibuat lagi (agar tidak dobel)
-    const keluarSendiri = (r) => { const oto = new Set(ASLI.concat(BARIS.map((x) => x.asli).filter(Boolean)).map(pasangan).filter(Boolean).map((k) => k.id));
-      return D.keluar.filter((k) => k.kegiatan === st.sub && Number(k.bulan) === Number(st.bulan) && k.barang === r.barang && r2(k.harga) === r2(r.harga) && !oto.has(k.id)).reduce((s, k) => s + (Number(k.jumlah) || 0), 0); };
 
     // barang DPA / kontrak sub-kegiatan terpilih → harga acuan.
     // tampil = barang yang boleh dipilih: bila sudah ada kontrak, barang DPA disembunyikan (kecuali Benda Pos);
@@ -90,7 +82,7 @@
       const m = Number(st.bulan);
       const sumber = MASUK ? D.masuk : D.keluar;
       ASLI = sumber.filter((r) => r.kegiatan === st.sub && Number(r.bulan) === m);
-      BARIS = ASLI.map((r) => ({ id: r.id, asli: r, barang: r.barang, jumlah: r.jumlah, harga: r.harga, ket: MASUK ? r.sumber || "" : r.keterangan || "", jenisM: r.jenis || "Pembelian", sama: MASUK && !!pasangan(r) }));
+      BARIS = ASLI.map((r) => ({ id: r.id, asli: r, barang: r.barang, jumlah: r.jumlah, harga: r.harga, ket: MASUK ? r.sumber || "" : r.keterangan || "", jenisM: r.jenis || "Pembelian" }));
       BAST = {};
       if (MASUK) ASLI.forEach((r) => { const kel = kelDari(r); if (r.noBast && !BAST[kel]) BAST[kel] = { no: r.noBast, tgl: r.tglBast || "" }; });
     }
@@ -129,12 +121,11 @@
           <td><input data-f="jumlah" inputmode="decimal" value="${r.jumlah ? App.rp(r.jumlah) : ""}" style="text-align:right"${bisa ? "" : " disabled"}></td>
           <td><input data-f="harga" inputmode="decimal" value="${r.harga ? App.rp(r2(r.harga)) : ""}" style="text-align:right"${bisa ? "" : " disabled"}></td>
           <td class="angka" data-nilai>${nilai ? App.rp(Math.round(nilai)) : "-"}</td>
-          ${MASUK ? (() => { const sd = r.barang ? keluarSendiri(r) : 0; return `<td class="tengah">${sd ? `<span class="kecil" title="Sudah diisi sendiri di tab Barang Keluar">diisi sendiri: ${App.rp(sd)}</span>` : `<input type="checkbox" data-sama title="Centang = barang ini juga keluar (dipakai) dengan jumlah yang sama. Tidak dicentang = hanya masuk."${r.sama ? " checked" : ""}${bisa && bisaKeluar ? "" : " disabled"}>`}</td>`; })() : ""}
           <td><input data-f="ket" value="${App.esc(r.ket || "")}" placeholder="${MASUK ? "SP / nota (opsional)" : "Keterangan"}"${bisa ? "" : " disabled"}></td>
           <td class="kecil" style="color:var(--bahaya)">${per.length ? "⚠ " + per.map(App.esc).join("; ") : ""}</td>
           <td>${bisa ? '<button class="tombol kecil-btn bahaya" type="button" data-hapus title="Hapus baris">✕</button>' : ""}</td></tr>`;
       };
-      const kol = MASUK ? 11 : 9;
+      const kol = MASUK ? 10 : 9;
       let tb = "";
       {
         // dikelompokkan per rekening belanja; Masuk: tiap rekening punya No. & tanggal BAST/BASTHP (boleh sama untuk beberapa rekening)
@@ -149,20 +140,22 @@
               Tanggal <input type="date" data-bast-tgl="${App.esc(k)}" value="${App.esc(bs.tgl || "")}"${bisa ? "" : " disabled"}>
               ${bisa && kunci.length > 1 && gi === 0 ? '<a href="#" class="kecil" data-bast-semua>↓ pakai BAST ini untuk semua rekening</a>' : ""}</span>` : ""}</td></tr>`;
           tb += grup[k].map((i) => barisHtml(BARIS[i], i)).join("");
-          tb += `<tr class="subtotal" data-jml-rek="${grup[k].join(",")}"><td colspan="${MASUK ? 6 : 5}" style="text-align:right">Jumlah ${k === "_belum" ? "barang belum dipilih" : App.esc(((rekKel[k] || "") + " " + k).trim())}</td><td class="angka" data-jml></td><td colspan="${MASUK ? 4 : 3}"></td></tr>`;
+          tb += `<tr class="subtotal" data-jml-rek="${grup[k].join(",")}"><td colspan="${MASUK ? 6 : 5}" style="text-align:right">Jumlah ${k === "_belum" ? "barang belum dipilih" : App.esc(((rekKel[k] || "") + " " + k).trim())}</td><td class="angka" data-jml></td><td colspan="3"></td></tr>`;
         });
       }
       wadah.innerHTML = `
         <div class="kartu">
           <div class="kecil"><b>${App.esc(A.k.kode || "")} ${App.esc(A.k.nama || "")}</b> · ${App.esc(App.bidangSubKeg(A.k))} · ${MASUK ? "Barang Masuk (pembelian)" : "Barang Keluar (pemakaian)"} bulan <b>${BLN[m - 1]} ${T}</b> ·
-            ${A.adaKontrak ? `sudah ada kontrak: ${jmlTarget} barang kontrak${calonDpa.length ? " + " + calonDpa.length + " Benda Pos (DPA)" : ""}${(() => { const n = belumDikontrak(A).length; return n ? ` · <b>${n} barang DPA belum dikontrakkan</b> (ditawarkan tanpa centang di ⤓ Input dari Kontrak)` : ""; })()}`
+            ${A.adaKontrak ? `sudah ada kontrak: ${jmlTarget} barang kontrak${calonDpa.length ? " + " + calonDpa.length + " Benda Pos (DPA)" : ""}${(() => { const n = belumDikontrak(A).length; return n ? ` · <b>${n} barang DPA belum dikontrakkan</b> (ada di ⤓ Input dari DPA)` : ""; })()}`
               : `belum ada kontrak s.d. akhir ${BLN[m - 1]}: ${jmlTarget} barang DPA${A.spNanti ? ` · SP sub-kegiatan ini baru terbit ${App.esc(A.spNanti)} (mulai bulan itu memakai kontrak)` : ""}`}</div>
           ${(() => { const nr = [...P.rekeningNihil(NR, st.sub, T, m)]; return nr.length ? `<div class="pita">∅ <b>Rekening NIHIL ${BLN[m - 1]}</b> (ditetapkan Admin): ${nr.map((k) => App.esc((rekKel[k] ? rekKel[k] + " " : "") + k)).join("; ")} — tidak ada pembelian / pemakaian pada rekening ini.</div>` : ""; })()}
           ${nih ? `<div class="pita">∅ <b>${BLN[m - 1]} dinyatakan NIHIL</b> — tidak ada barang masuk &amp; keluar (oleh ${App.esc(nih._oleh || "-")}). ${bisa ? '<button class="tombol kecil-btn" type="button" data-batal-nihil>Batalkan nihil</button>' : ""}</div>` : ""}
           ${!jmlTarget ? '<div class="pita">Sub-kegiatan ini belum punya barang DPA / kontrak di aplikasi — minta Admin mengunggah DPA Rincian / SP. Barang tetap bisa dipilih dari Master Barang (diberi ⚠).</div>' : ""}
           ${bisa ? `<div class="baris-alat" style="margin-top:8px">
             <button class="tombol" type="button" data-tambah>＋ Tambah manual</button>
-            <button class="tombol utama" type="button" data-otomatis title="${A.adaKontrak ? "Sudah ada kontrak (SP): barang diambil dari kontrak" + (calonDpa.length ? " + Benda Pos dari DPA" : "") : "Belum ada kontrak: barang diambil dari DPA"}">⤓ Input dari ${A.adaKontrak ? "Kontrak (SP)" : "DPA"}</button>
+            ${MASUK ? `<button class="tombol${A.adaKontrak ? " utama" : ""}" type="button" data-dari-sp title="Barang persediaan dari kontrak / SP sub-kegiatan ini (makan minum, jasa, dan belanja modal tidak ikut)">⤓ Input dari Kontrak (SP)</button>
+            <button class="tombol${A.adaKontrak ? "" : " utama"}" type="button" data-dari-dpa title="Barang persediaan dari DPA sub-kegiatan ini, menurut rekening belanja persediaan">⤓ Input dari DPA</button>`
+              : '<button class="tombol" type="button" data-otomatis title="Barang yang ada stoknya (saldo awal bulan + barang masuk) — jumlah keluar = stok, bisa diubah">⤓ Input sesuai stok</button>'}
             ${MASUK ? '<button class="tombol" type="button" data-dari-spj title="Barang dari SPJ GU (belanja toko / meterai, menurut tanggal dibayar) dan SPJ LS (pengiriman / BA Serah Terima) bulan ini — dipilih dulu sebelum dimasukkan">⤓ Input dari SPJ</button>' : ""}
             ${MASUK ? "" : `<button class="tombol utama" type="button" data-sama-masuk title="Barang keluar = barang masuk bulan ini (barang, jumlah, dan harga sama)">= Sama dengan Barang Masuk ${App.esc(BLN[m - 1])}</button>`}
             <button class="tombol" type="button" data-excel-up>⤒ Upload Excel${MASUK ? " BAST" : ""}</button><input type="file" accept=".xlsx,.xls" hidden data-file-x>
@@ -170,10 +163,10 @@
             ${!nih ? `<button class="tombol" type="button" data-nihil>∅ Nihil bulan ${App.esc(BLN[m - 1])}</button>` : ""}
             ${ADMIN ? '<button class="tombol" type="button" data-nihil-rek title="Admin: tandai rekening belanja yang nihil (tanpa pembelian / pemakaian) untuk sub-kegiatan ini">∅ Nihil per rekening (Admin)</button>' : ""}
           </div>` : '<div class="pita">Peran Anda hanya melihat.</div>'}
-          <div class="tabel-bungkus"><table class="edit-item tabel-trx"><thead><tr><th style="width:34px">No</th><th>Barang</th>${MASUK ? '<th style="width:130px">Jenis</th>' : ""}<th style="width:70px">Satuan</th><th class="angka" style="width:90px">Jumlah</th><th class="angka" style="width:120px">Harga satuan (Rp)<div class="kecil">+PPN</div></th><th class="angka" style="width:120px">Nilai (Rp)</th>${MASUK ? `<th style="width:96px">Keluar = masuk${bisa && bisaKeluar && BARIS.length ? '<div><label class="kecil" style="font-weight:normal;white-space:nowrap"><input type="checkbox" data-sama-semua> semua</label></div>' : ""}</th>` : ""}<th style="width:170px">${MASUK ? "SP / nota" : "Keterangan"}</th><th>Peringatan</th><th style="width:34px"></th></tr></thead>
+          <div class="tabel-bungkus"><table class="edit-item tabel-trx"><thead><tr><th style="width:34px">No</th><th>Barang</th>${MASUK ? '<th style="width:130px">Jenis</th>' : ""}<th style="width:70px">Satuan</th><th class="angka" style="width:90px">Jumlah</th><th class="angka" style="width:120px">Harga satuan (Rp)<div class="kecil">+PPN</div></th><th class="angka" style="width:120px">Nilai (Rp)</th><th style="width:170px">${MASUK ? "SP / nota" : "Keterangan"}</th><th>Peringatan</th><th style="width:34px"></th></tr></thead>
             <tbody>${tb || `<tr><td colspan="${kol}" class="kosong">Belum ada ${MASUK ? "barang masuk" : "barang keluar"} bulan ini.</td></tr>`}</tbody>
-            <tfoot><tr class="total"><td colspan="${MASUK ? 6 : 5}">Jumlah</td><td class="angka" data-jml-semua>${App.rp(Math.round(tot))}</td><td colspan="${MASUK ? 4 : 3}"></td></tr></tfoot></table></div>
-          ${bisa ? '<div class="baris-alat" style="margin-top:8px"><button class="tombol utama" type="button" data-simpan>💾 Simpan</button><span class="kecil">Barang bertanda ✓ ada di ' + (A.adaKontrak ? "kontrak" : "DPA") + " sub-kegiatan ini. Harga = harga perolehan termasuk PPN. " + (MASUK ? "<b>Keluar = masuk</b>: dicentang → Barang Keluar bulan ini otomatis terisi sama saat disimpan; tidak dicentang → hanya masuk (tersisa sebagai stok). Bulan = bulan barang diterima (BAST). No. &amp; tanggal BAST/BASTHP diisi per rekening belanja (satu BAST boleh untuk beberapa rekening) — tampil di laporan saat Pengendalian DPA / Kontrak dipilih." : "Harga keluar = harga saat barang itu masuk.") + "</span></div>" : ""}
+            <tfoot><tr class="total"><td colspan="${MASUK ? 6 : 5}">Jumlah</td><td class="angka" data-jml-semua>${App.rp(Math.round(tot))}</td><td colspan="3"></td></tr></tfoot></table></div>
+          ${bisa ? '<div class="baris-alat" style="margin-top:8px"><button class="tombol utama" type="button" data-simpan>💾 Simpan</button><span class="kecil">Barang bertanda ✓ ada di ' + (A.adaKontrak ? "kontrak" : "DPA") + " sub-kegiatan ini. Harga = harga perolehan termasuk PPN. " + (MASUK ? "Bulan = bulan barang diterima (BAST). No. &amp; tanggal BAST/BASTHP diisi per rekening belanja (satu BAST boleh untuk beberapa rekening) — tampil di laporan saat Pengendalian DPA / Kontrak dipilih." : "Harga keluar = harga saat barang itu masuk.") + "</span></div>" : ""}
         </div>`;
       // pemilih barang per baris
       wadah.querySelectorAll(".tabel-trx tbody tr[data-i]").forEach((tr) => {
@@ -192,7 +185,9 @@
       });
       const on = (sel, fn) => { const x = wadah.querySelector(sel); if (x) x.onclick = fn; };
       on("[data-tambah]", () => { bacaIsian(); BARIS.push({ barang: "", jumlah: "", harga: "", ket: "", jenisM: "Pembelian" }); gambar(); const ins = wadah.querySelectorAll(".c-barang"); if (ins.length) ins[ins.length - 1].focus(); });
-      on("[data-otomatis]", () => { bacaIsian(); inputOtomatis(); });
+      on("[data-otomatis]", () => { bacaIsian(); keluarOtomatis(acuan(), P.rekeningNihil(NR, st.sub, T, Number(st.bulan))); });
+      on("[data-dari-sp]", () => { bacaIsian(); inputDariSp(); });
+      on("[data-dari-dpa]", () => { bacaIsian(); inputDariDpa(); });
       on("[data-dari-spj]", () => { bacaIsian(); inputDariSpj(); });
       on("[data-sama-masuk]", () => { bacaIsian(); keluarSamaMasuk(); });
       on("[data-nihil-rek]", () => { bacaIsian(); nihilRekening(); });
@@ -221,9 +216,7 @@
       };
       hitungJumlah();
       tbody.oninput = (e) => { if (e.target.matches('[data-f="jumlah"], [data-f="harga"]')) hitungJumlah(); };
-      const cs = wadah.querySelector("[data-sama-semua]");
-      if (cs) { const kotak = [...wadah.querySelectorAll("[data-sama]")]; cs.checked = kotak.length > 0 && kotak.every((x) => x.checked); cs.onchange = () => kotak.forEach((x) => (x.checked = cs.checked)); }
-      tbody.onchange = (e) => { if (e.target.matches("[data-sama]") && cs) cs.checked = [...wadah.querySelectorAll("[data-sama]")].every((x) => x.checked); if (e.target.matches("[data-f]")) { bacaIsian(); gambar(); } };
+      tbody.onchange = (e) => { if (e.target.matches("[data-f]")) { bacaIsian(); gambar(); } };
     }
 
     // isian di layar → BARIS
@@ -233,7 +226,7 @@
         if (!r) return;
         const g = (f) => { const x = tr.querySelector(`[data-f="${f}"]`); return x ? x.value.trim() : ""; };
         r.jumlah = App.angka(g("jumlah")) || ""; r.harga = App.angka(g("harga")) || ""; r.ket = g("ket");
-        if (MASUK) { r.jenisM = g("jenisM") || "Pembelian"; const c = tr.querySelector("[data-sama]"); r.sama = !!(c && c.checked); }
+        if (MASUK) r.jenisM = g("jenisM") || "Pembelian";
       });
       el.querySelectorAll("[data-bast-no]").forEach((x) => {
         const k = x.dataset.bastNo, t = el.querySelector(`[data-bast-tgl="${CSS.escape(k)}"]`);
@@ -316,7 +309,7 @@
       pilih.forEach((c) => {
         const r = (c.id && BARIS.find((x) => x.id === c.id)) || (ganti && BARIS.find((x) => x.barang === c.barang && r2(x.harga) === r2(c.harga)));
         if (r) Object.assign(r, { barang: c.barang, jumlah: c.jumlah, harga: c.harga || r.harga, ket: c.ket || r.ket });
-        else { const asli = c.id && MASUK ? D.masuk.find((x) => x.id === c.id) : undefined; BARIS.push({ id: c.id, asli, barang: c.barang, jumlah: c.jumlah, harga: c.harga, ket: c.ket || "", jenisM: "Pembelian", sama: !!pasangan(asli) }); }
+        else BARIS.push({ id: c.id, asli: c.id ? D.masuk.find((x) => x.id === c.id) : undefined, barang: c.barang, jumlah: c.jumlah, harga: c.harga, ket: c.ket || "", jenisM: "Pembelian" });
         // No. & tanggal BAST dari Excel → BAST rekening barang itu (bila belum diisi)
         if (MASUK && c.noBast) { const kel = (D.petaBarang[c.barang] || {}).kelompok || ""; if (!BAST[kel] || !BAST[kel].no) BAST[kel] = { no: c.noBast, tgl: c.tglBast || "" }; }
         n++;
@@ -325,23 +318,37 @@
       gambar();
     }
 
-    /* ---------- SATU tombol input otomatis ----------
-       sudah ada kontrak (SP) → barang kontrak (+ Benda Pos dari DPA, karena tanpa kontrak); belum ada kontrak → barang DPA.
-       Masuk : jumlah = volume kontrak / sisa volume DPA.  Keluar: jumlah = stok yang ada (saldo awal bulan + masuk). */
-    async function inputOtomatis() {
-      const A = acuan();
-      const nihil = P.rekeningNihil(NR, st.sub, T, Number(st.bulan));   // rekening NIHIL (Admin): barang DPA-nya tidak ditawarkan
-      const dpaSaja = D.barang.filter((b) => A.peta[b.id] && A.peta[b.id].dpa && A.peta[b.id].tampil && !A.peta[b.id].kontrak && !nihil.has(b.kelompok));
-      if (!MASUK) return keluarOtomatis(A, nihil);
-      let calon = [];
-      const belumK = belumDikontrak(A, nihil);
-      if (A.adaKontrak) calon = calonKontrak();
-      calon = calon.concat(calonDpa(dpaSaja)).concat(calonBelumKontrak(belumK));
-      if (!calon.length) return App.toast("Sub-kegiatan ini belum punya barang kontrak / DPA. Tambahkan manual, atau minta Admin mengunggah DPA Rincian / SP.", 7000);
-      const pilih = await pilihCalon(A.adaKontrak ? "⤓ Barang dari Kontrak (SP)" + (dpaSaja.length ? " + Benda Pos (DPA)" : "") + (belumK.length ? " + DPA belum dikontrakkan" : "") : "⤓ Barang dari DPA (belum ada kontrak)",
-        (A.adaKontrak ? "Sub-kegiatan ini sudah berkontrak: barang diambil dari SP yang sudah terbit s.d. akhir " + BLN[st.bulan - 1] + " (harga + PPN; SP “PPN 12%” = 11% efektif)" + (dpaSaja.length ? ", Benda Pos dari DPA." : ".")
-          : "Belum ada kontrak s.d. akhir " + BLN[st.bulan - 1] + ": barang diambil dari DPA yang berlaku bulan ini. Jumlah awal = volume DPA dikurangi yang sudah dibeli bulan lain — ubah sesuai BAST.") +
-        (belumK.length ? " Barang bertanda <b>DPA — belum dikontrakkan</b> (mis. tambahan DPA Perubahan) tidak dicentang: centang hanya bila memang dibeli tanpa SP / SP-nya belum diunggah." : ""), calon);
+    /* ---------- Barang Masuk dari SP dan dari DPA: HANYA barang persediaan ----------
+       DPA : rekening belanjanya jelas → barang di Master Barang yang kelompoknya rekening persediaan (config.rekeningKelompok).
+       SP  : rincian SP tidak memuat rekening. Barang yang ada di DPA rekening persediaan = pasti persediaan; selebihnya dikenali
+             dari namanya (makan minum, jasa, publikasi, belanja modal → tidak ditampilkan, tetapi disebutkan di jendela). */
+    const RE_MAKAN = /makan|minum|snack|kudapan|konsumsi|\bnasi\b|\bkue\b|\broti\b|\bkopi\b(?! *kertas)|\bmie?\b|\bgula\b|\bsusu\b|\bteh\b|keripik|bay tat|air (mineral|galon)|isi ulang air/i;
+    const RE_JASA = /\bjasa\b|sewa|honor|pemeliharaan|perawatan|perbaikan|maintenance|hosting|server|servi[cs]e?\b|servis|perjalanan|transport|penginapan|langganan|internet|petugas|front office|pramusaji|sopir|penjaga|advertorial|\badv\b|publikasi|berita|pariwara|ucapan|pengumuman|karangan bunga|plugin/i;
+    const RE_MODAL = /^(?!.*(tinta|toner|cartridge|catridge|kertas|kabel)).*(printer|scanner|\bpc\b|laptop|komputer|computer|print scan|\bkursi\b|\bsofa\b|\bmeja\b|\blemari\b|\bac \d|drone|camera|kamera|proyektor)/i;
+    const persediaan = (nama, b) => { if (b && Object.keys(b.dpa || {}).length && rekKel[b.kelompok]) return true;
+      return !RE_MAKAN.test(nama || "") && !RE_JASA.test(nama || "") && !(b ? false : RE_MODAL.test(nama || "")); };
+    async function inputDariSp() {
+      const semua = calonKontrak(), bln = BLN[st.bulan - 1];
+      if (!semua.length) return App.toast(`Belum ada kontrak (SP) sub-kegiatan ini s.d. akhir ${bln}. Pakai ⤓ Input dari DPA.`, 7000);
+      const calon = semua.filter((c) => persediaan(c.teks, D.petaBarang[c.barang])), lain = [...new Set(semua.filter((c) => !calon.includes(c)).map((c) => c.teks))];
+      if (!calon.length) return App.toast(`SP sub-kegiatan ini s.d. akhir ${bln} tidak berisi barang persediaan (isinya: ${lain.slice(0, 4).join(", ")}${lain.length > 4 ? ", …" : ""}). Pakai ⤓ Input dari DPA.`, 9000);
+      const pilih = await pilihCalon("⤓ Barang persediaan dari Kontrak (SP)", `Diambil dari SP yang sudah terbit s.d. akhir ${bln} (harga + PPN; SP “PPN 12%” = 11% efektif). Ubah jumlahnya sesuai BAST.`
+        + (lain.length ? ` <br><i>Tidak ditampilkan karena bukan persediaan (${lain.length}): ${App.esc(lain.join("; "))}.</i><br>` : ""), calon);
+      if (pilih) terapkan(pilih, false);
+    }
+    async function inputDariDpa() {
+      const A = acuan(), bln = BLN[st.bulan - 1], nihil = P.rekeningNihil(NR, st.sub, T, Number(st.bulan));   // rekening NIHIL (Admin) tidak ditawarkan
+      const dpa = D.barang.filter((b) => A.peta[b.id] && A.peta[b.id].dpa && rekKel[b.kelompok] && !nihil.has(b.kelompok));
+      if (!dpa.length) return App.toast("DPA sub-kegiatan ini tidak punya barang persediaan, atau DPA Rincian belum diunggah (Admin: Pusat Upload).", 7000);
+      const urut = P.urutKelompok(), rapi = (a) => a.sort((x, y) => urut.indexOf(x.kelompok) - urut.indexOf(y.kelompok) || String(x.nama).localeCompare(y.nama, "id"));
+      // sudah ada SP: barang yang seluruhnya sudah di SP tidak ditampilkan (agar tidak dobel); yang belum dikontrakkan tidak dicentang
+      const langsung = rapi(dpa.filter((b) => !A.adaKontrak || (P.bendaPos(b) && !A.peta[b.id].kontrak))), belumK = rapi(belumDikontrak(A, nihil).filter((b) => dpa.includes(b)));
+      const diSp = dpa.length - langsung.length - belumK.length, calon = calonDpa(langsung).concat(calonBelumKontrak(belumK));
+      calon.forEach((c) => { const b = D.petaBarang[c.barang]; c.info = `${rekKel[b.kelompok]} ${b.kelompok} · ${c.info}`; });
+      if (!calon.length) return App.toast("Semua barang persediaan di DPA sub-kegiatan ini sudah ada di SP. Pakai ⤓ Input dari Kontrak (SP).", 7000);
+      const pilih = await pilihCalon("⤓ Barang persediaan dari DPA", `DPA yang berlaku bulan ${bln}. Jumlah awal = volume DPA dikurangi yang sudah dibeli bulan lain — ubah sesuai BAST.`
+        + (diSp ? ` ${diSp} barang yang sudah ada di SP tidak ditampilkan — ambil lewat ⤓ Input dari Kontrak (SP).` : "")
+        + (belumK.length ? " Barang <b>belum dikontrakkan</b> tidak dicentang: centang hanya bila memang dibeli tanpa SP / SP-nya belum diunggah." : ""), calon);
       if (pilih) terapkan(pilih, false);
     }
     /* ---------- Barang Masuk dari SPJ (menu SPJ GU & SPJ LS), sub-kegiatan & bulan terpilih ----------
@@ -398,7 +405,8 @@
         if (!x.nama || /ongkos kirim/i.test(x.nama)) return;
         const id = `kb_${c.id}_${i}`;
         const lain = D.masuk.find((r) => r.id === id);
-        const hit = cariBarang(x.nama), b = hit && hit.b;
+        const tautan = D.barang.find((q) => (q.kontrak || {})[`${T}|${c.id}`] && (norm(q.nama) === norm(x.nama) || (q.alias || []).some((z) => norm(z) === norm(x.nama))));
+        const hit = tautan ? { b: tautan, pasti: true } : cariBarang(x.nama), b = hit && hit.b;
         const ent = b && (b.kontrak || {})[`${T}|${c.id}`];
         const h = r2(ent && ent.h ? ent.h : (x.harga || 0) * (/\d/.test(x.ppn || "") ? 1.11 : 1));
         const diBulanLain = lain && Number(lain.bulan) !== m;
@@ -451,8 +459,8 @@
       if (pilih) terapkan(pilih, true);
     }
 
-    /* Keluar = barang masuk bulan ini (tanpa Saldo awal). Tiap catatan masuk punya pasangan kl_<id masuk>,
-       sama seperti centang "Keluar = masuk" di Barang Masuk. Barang yang sudah terisi dengan jumlah lain tidak dicentang. */
+    /* Keluar = barang masuk bulan ini (tanpa Saldo awal). Tiap catatan masuk punya pasangan kl_<id masuk>.
+       Barang yang sudah terisi dengan jumlah lain tidak dicentang. */
     async function keluarSamaMasuk() {
       const m = Number(st.bulan), grup = {}, kunci = (r) => r.barang + "|" + r2(r.harga);
       D.masuk.filter((r) => r.kegiatan === st.sub && Number(r.bulan) === m && r.jenis !== "Saldo awal" && Number(r.jumlah) > 0).forEach((r) => (grup[kunci(r)] = grup[kunci(r)] || []).push(r));
@@ -649,29 +657,12 @@
       try {
         if (simpanL.length) await App.db.simpanBanyak(KOL, simpanL);
         if (hapusL.length) await App.db.hapusBanyak(KOL, hapusL);
-        let nK = 0, hK = 0;
-        if (MASUK && bisaKeluar) {   // pasangan di Barang Keluar menurut centang "Keluar = masuk"
-          const buat = [], buang = [];
-          simpanL.forEach((d, i) => {
-            const lama = D.keluar.find((k) => k.id === "kl_" + d.id), oto = pasangan(isi[i].asli);
-            if (isi[i].sama && !keluarSendiri(d)) {
-              if (oto && pasangan(d) && Number(oto.bulan) === d.bulan && oto.kegiatan === d.kegiatan) return;   // sudah sama
-              buat.push(Object.assign({}, lama || {}, { id: "kl_" + d.id, tahun: T, bulan: d.bulan, kegiatan: st.sub, barang: d.barang, jumlah: d.jumlah, harga: d.harga, keterangan: (lama && lama.keterangan) || "Sama dengan barang masuk",
-                _oleh: o, _waktu: kini, _dibuatOleh: (lama && lama._dibuatOleh) || o, _dibuatWaktu: (lama && lama._dibuatWaktu) || kini }));
-            } else if (oto) buang.push(oto.id);
-          });
-          ASLI.filter((r) => hapusL.includes(r.id)).forEach((r) => { const k = pasangan(r); if (k) buang.push(k.id); });
-          if (buat.length) await App.db.simpanBanyak("keluar", buat);
-          if (buang.length) await App.db.hapusBanyak("keluar", buang);
-          nK = buat.length; hK = buang.length;
-          if (nK || hK) App.db.lupakan("keluar");
-        }
         const nih = NIHIL.find((x) => x.kegiatan === st.sub && Number(x.bulan) === m);
         if (nih && simpanL.length) { await App.db.hapus("nihil", nih.id).catch(() => {}); NIHIL = NIHIL.filter((x) => x.id !== nih.id); }
         App.db.lupakan(KOL);
         D = await P.muat();
         muatBaris();
-        App.toast(`✅ Tersimpan: ${simpanL.length} baris${hapusL.length ? ", " + hapusL.length + " dihapus" : ""}${nK ? `. Barang Keluar ikut terisi: ${nK} baris` : ""}${hK ? `. Barang Keluar dibatalkan: ${hK} baris` : ""}.`, 6000);
+        App.toast(`✅ Tersimpan: ${simpanL.length} baris${hapusL.length ? ", " + hapusL.length + " dihapus" : ""}.`, 5000);
         gambar();
       } catch (x) {
         tombol.disabled = false;
