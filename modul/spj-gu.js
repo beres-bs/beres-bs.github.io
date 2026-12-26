@@ -489,20 +489,20 @@ App.daftarModul({
             <tr><td></td><td>1.<br>2.</td><td></td><td></td></tr>
             <tr><td class="tengah">9.</td><td>Pembebanan Anggaran<br>a. Instansi<br>b. Akun</td><td colspan="2"><br>a. ${e(SING)} Kabupaten ${e(KAB)}<br>b. ${e(p.rekKode || TITIK)}</td></tr>
             <tr><td class="tengah">10.</td><td>Keterangan lain-lain</td><td colspan="2">SPT Nomor ${v("no", String(s.no || "").trim() || NO_SPT(p), "", 46)}</td></tr></tbody></table>
-          <table class="ttd-surat tanpa-garis"><tr><td style="width:50%"></td><td style="text-align:left">Dikeluarkan di : ${e(KOTA)}<br>Tanggal : ${v("tgl", tglPanjang(s.tgl), tglAtauTitik(""))}<br>
-            Pengguna Anggaran,<div class="ruang-ttd"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}</td></tr></table></section>`).join(""); },
+          <table class="ttd-surat tanpa-garis"><tr><td style="width:50%"></td><td style="text-align:left">Dikeluarkan di : ${e(KOTA)}<br>Tanggal : ${v("tgl", tglPanjang(s.tgl), tglAtauTitik(""))}
+            <div style="text-align:center">Pengguna Anggaran,<div class="ruang-ttd"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}</div></td></tr></table></section>`).join(""); },
       sppd2: (p, x) => { const s = p.spt || {};
         const blok = (r, kiri, kanan) => `<tr><td class="tengah" style="width:5%">${r}</td><td style="width:47%">${kiri}</td><td>${kanan}</td></tr>`;
         const L = singgah(p);   // yang belum diketahui dikosongkan (tanpa titik-titik) supaya cetak susulan tidak menimpa titik
         const tpt = (x, t) => (x.oto.tempat ? e(t) : v("ttd", t, "", 34)), tglS = (x, f) => v(x.oto[f] ? "tglS" : "ttd", tglPanjang(x[f]));   // tempat yang sudah diketahui dari SPT tetap tercetak di blanko
-        const pejabat = (x) => `Kepala : ${v("ttd", x.jabatan, "", 40)}<div class="ruang-ttd-kecil"></div><b>${v("ttd", x.nama, "", 40)}</b><br>NIP. ${v("ttd", x.nip)}`;
+        const pejabat = (x) => `Kepala : ${v("ttd", x.jabatan, "", 40)}<div class="ruang-ttd-kecil"></div><div class="spd-nm" style="text-align:center"><b>${v("ttd", x.nama, "", 40)}</b></div><div class="spd-np" style="text-align:center">NIP. ${v("ttd", x.nip)}</div>`;
         const tiba = (x) => `Tiba di : ${tpt(x, x.tempat)}<br>Pada tanggal : ${tglS(x, "tiba")}<br>${pejabat(x)}`;
         const brkt = (x) => `Berangkat dari : ${tpt(x, x.tempat)}<br>Ke : ${tpt(x, x.ke)}<br>Pada tanggal : ${tglS(x, "brkt")}<br>${pejabat(x)}`;
         return (p.peserta || []).filter((o) => o.nama).map((o) => `<section class="${kelasSpd()}">
           <table class="tabel-surat spd"><tbody>
-            ${blok("I.", "", `Berangkat dari : ${e(s.dari || KOTA)}<br>(Tempat kedudukan)<br>Ke : ${e(s.tujuan || TITIK)}<br>Pada tanggal : ${v("tgl", tglPanjang(s.tglBerangkat), tglAtauTitik(""))}<br>Pengguna Anggaran,<div class="ruang-ttd-kecil"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}`)}
+            ${blok("I.", "", `Berangkat dari : ${e(s.dari || KOTA)}<br>(Tempat kedudukan)<br>Ke : ${e(s.tujuan || TITIK)}<br>Pada tanggal : ${v("tgl", tglPanjang(s.tglBerangkat), tglAtauTitik(""))}<div style="text-align:center">Pengguna Anggaran,<div class="ruang-ttd-kecil"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}</div>`)}
             ${["II.", "III.", "IV."].map((r, i) => blok(r, tiba(L[i]), brkt(L[i]))).join("")}
-            ${blok("V.", `Tiba kembali di : ${e(s.dari || KOTA)}<br>(Tempat kedudukan)<br>Pada tanggal : ${v("tgl", tglPanjang(s.tglKembali), tglAtauTitik(""))}`, `Telah diperiksa dengan keterangan bahwa perjalanan tersebut atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya.<br>Pengguna Anggaran,<div class="ruang-ttd-kecil"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}`)}
+            ${blok("V.", `Tiba kembali di : ${e(s.dari || KOTA)}<br>(Tempat kedudukan)<br>Pada tanggal : ${v("tgl", tglPanjang(s.tglKembali), tglAtauTitik(""))}`, `Telah diperiksa dengan keterangan bahwa perjalanan tersebut atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya.<div style="text-align:center">Pengguna Anggaran,<div class="ruang-ttd-kecil"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}</div>`)}
             ${blok("VI.", "Catatan Lain-lain", "")}
             <tr><td class="tengah">VII.</td><td colspan="2">PERHATIAN :<br>Pengguna Anggaran / PPK yang menerbitkan SPD, pegawai yang melakukan perjalanan dinas, para pejabat yang mengesahkan tanggal berangkat/tiba, serta bendahara pengeluaran bertanggung jawab berdasarkan peraturan-peraturan Keuangan Negara/Daerah apabila negara/daerah menderita rugi akibat kesalahan, kelalaian, dan kealpaannya.</td></tr>
           </tbody></table><p class="kecil" style="margin-top:6px">SPD a.n. ${e(o.nama)}</p></section>`).join(""); },
@@ -823,9 +823,11 @@ App.daftarModul({
         .spj-akar .kartu-ps { border: 1px solid #d0d7de; border-radius: 6px; padding: 8px 10px; margin: 8px 0; background: #fafbfc; }
         .lencana.spj-draf { background: #eceff1; color: #455a64; } .lencana.spj-aju { background: #fff3cd; color: #7a5d00; } .lencana.spj-cair { background: #e3f4e5; color: #1e6b2a; }
         .spj-akar .spd-v { display: inline-block; width: 0; white-space: nowrap; overflow: visible; }
+        /* rata tengah: nama selebar kolom; NIP memakai tempat tetap 18 angka, jadi "NIP." di blanko tidak bergeser saat susulan */
+        .spj-akar .spd-nm .spd-v { display: block; width: 100%; } .spj-akar .spd-np .spd-v { width: 18ch; text-align: left; }
         @media screen { .spj-akar .susulan, .spj-akar .susulan * { color: #c3c9cf !important; border-color: #e3e6e9 !important; } .spj-akar .susulan img { opacity: .25; } .spj-akar .susulan .spd-isi { color: #000 !important; } }
         /* tulisan yang lewat tepi tidak boleh mengecilkan halaman (Chrome menyusutkan semua lembar): posisi blanko & susulan harus sama */
-        @media print { .spj-akar .spd-lembar { overflow: clip; } }
+        @media print { .spj-akar .spd-lembar { overflow: clip; overflow-clip-margin: 3px; border-radius: 0; } }
         @media print { .spj-akar .susulan, .spj-akar .susulan * { visibility: hidden !important; } .spj-akar .susulan .spd-isi { visibility: visible !important; } }
         @media print {
           .spj-akar .surat, .spj-akar .surat.lanskap { max-width: none; font-size: 11pt; line-height: 1.3; } .lembar-cetak.lanskap { width: 303mm; margin-left: 0; margin-right: 0; }
