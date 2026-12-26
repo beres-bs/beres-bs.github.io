@@ -58,12 +58,27 @@
   /* PILIHAN REKENING per barang SP (kontrak.rekSp, lihat inti/rekening-sp.js): kode rekening, "-" = bukan persediaan, "" = belum ditetapkan */
   P.normNama = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   P.kelKode = (kode) => (Object.entries(App.K.rekeningKelompok || {}).find(([, kd]) => kd === kode) || [""])[0];
-  P.rekPilihan = (c, i, nama) => {
-    const R = (c || {}).rekSp; if (!R) return "";
+  const pilihanSp = (c, i, nama) => {
+    const R = (c || {}).rekSp; if (!R) return null;
     const n = P.normNama(nama), x = R[i];
-    if (x && x.n === n) return x.k;
-    const y = Object.values(R).find((z) => z.n === n);   // urutan item berubah (SP diunggah ulang / item ditambah)
-    return y ? y.k : "";
+    if (x && x.n === n) return x;
+    return Object.values(R).find((z) => z.n === n) || null;   // urutan item berubah (SP diunggah ulang / item ditambah)
+  };
+  P.rekPilihan = (c, i, nama) => (pilihanSp(c, i, nama) || {}).k || "";
+  // kode rekening DPA sesungguhnya dari pilihan Admin, termasuk yang bukan persediaan (k "-" → r); "" = tidak ada
+  P.rekPilihanAsli = (c, i, nama) => { const x = pilihanSp(c, i, nama); return !x ? "" : x.k !== "-" ? x.k : x.r || ""; };
+  /* SATU SUMBER REKENING untuk persediaan DAN SPJ: kode rekening DPA item ke-i sebuah SP (juga makan minum, jasa, modal).
+     Urutan: pilihan Admin (🔒) → DPA sub-kegiatan → kelompok barangnya di persediaan.
+     Hasil: { kode, status: tetap | cocok | periksa | tidak, ket } */
+  P.rekeningSpj = (D, c, i, nama) => {
+    const keg = D.petaKeg[c.kegiatan], pil = P.rekPilihan(c, i, nama), s = P.saranRekening(keg, nama);
+    if (pil) {
+      const r = P.rekPilihanAsli(c, i, nama) || (P.kelKode(s.rek) ? "" : s.rek);
+      return { kode: r, status: r ? "tetap" : "tidak", ket: r ? "ditetapkan Admin" : "bukan persediaan, rekening DPA-nya belum dipilih" };
+    }
+    if (s.rek) return { kode: s.rek, status: s.status, ket: s.ket };
+    const b = s.kode === "-" ? null : P.barangSp(D, c, i), kd = b && (App.K.rekeningKelompok || {})[P.kelompokDi(D, b, c.kegiatan)];
+    return { kode: kd || "", status: "tidak", ket: s.ket };
   };
   const namaBarang = (b) => [b.nama].concat(b.alias || []).map(P.normNama);
   // semua pilihan untuk barang ini di SP sebuah sub-kegiatan (kontrakId: hanya SP itu)
@@ -265,15 +280,24 @@
     const yakin = !ganda.length && (s0 >= 0.9 || !lain.length);                      // semua barang DPA yang mirip satu rekening
     return { kode: best.kode, nama: best.nama, item: best.item, kelompok: kel, bukan, skor: s0, ganda, yakin };
   };
-  // saran untuk jendela 🏷 Rekening barang SP: { kode, status: cocok | periksa | tidak, ket }
+  // semua rekening di DPA sub-kegiatan (murni + perubahan, tanpa kembar): [{ kode, nama }]
+  P.rekeningSub = (keg) => {
+    const RD = (keg || {}).rincianDpa; if (!RD) return [];
+    return [...new Map([RD.murni].concat(App.versiPerubahan(RD)).filter(Boolean).flatMap((d) => (d.rekening || []).filter((r) => r.kode).map((r) => [r.kode, { kode: r.kode, nama: r.nama || "" }]))).values()];
+  };
+  // saran untuk jendela 🏷 Rekening barang SP: { kode ("-" = bukan persediaan), rek (kode rekening DPA sesungguhnya), status: cocok | periksa | tidak, ket }
   P.saranRekening = (keg, nama) => {
     const r = P.rekeningDpa(keg, nama);
     const bukan = P.makanMinum(nama) ? "makanan / minuman" : P.JASA.test(nama) || /\bservice\b|\bpaket serv/i.test(nama) ? "jasa" : P.MODAL.test(nama) || /\b(kursi|bangku) /i.test(nama) ? "belanja modal" : "";
-    if (!r) return bukan ? { kode: "-", status: "periksa", ket: "sepertinya " + bukan + ", tidak ketemu di DPA" } : { kode: "", status: "tidak", ket: (keg || {}).rincianDpa ? "tidak ketemu di DPA sub-kegiatan ini" : "rincian DPA sub-kegiatan ini belum diunggah" };
+    if (!r) {   // makanan tidak ketemu namanya, tetapi DPA hanya punya satu rekening makan minum → itu rekeningnya
+      const mk = P.makanMinum(nama) ? P.rekeningSub(keg).filter((x) => /makan|minum/i.test(x.nama)) : [];
+      if (mk.length === 1) return { kode: "-", rek: mk[0].kode, status: "periksa", ket: "sepertinya makanan / minuman — " + mk[0].nama };
+    }
+    if (!r) return bukan ? { kode: "-", rek: "", status: "periksa", ket: "sepertinya " + bukan + ", tidak ketemu di DPA" } : { kode: "", rek: "", status: "tidak", ket: (keg || {}).rincianDpa ? "tidak ketemu di DPA sub-kegiatan ini" : "rincian DPA sub-kegiatan ini belum diunggah" };
     const kode = r.kelompok ? r.kode : "-", asal = "di DPA: " + r.item + (r.kelompok ? "" : " (" + r.nama + ")");
-    if (r.ganda.length) return { kode, status: "periksa", ket: "ada di " + (r.ganda.length + 1) + " rekening DPA: " + [r.kode].concat(r.ganda).map((k) => P.kelKode(k) || k).join(", ") + " — pilih yang benar" };
-    if (r.kelompok && P.makanMinum(nama)) return { kode, status: "periksa", ket: asal };
-    return { kode, status: r.yakin && (r.kelompok || r.bukan) ? "cocok" : "periksa", ket: (r.yakin ? "" : "hanya mirip — ") + asal };
+    if (r.ganda.length) return { kode, rek: r.kode, status: "periksa", ket: "ada di " + (r.ganda.length + 1) + " rekening DPA: " + [r.kode].concat(r.ganda).map((k) => P.kelKode(k) || k).join(", ") + " — pilih yang benar" };
+    if (r.kelompok && P.makanMinum(nama)) return { kode, rek: r.kode, status: "periksa", ket: asal };
+    return { kode, rek: r.kode, status: r.yakin && (r.kelompok || r.bukan) ? "cocok" : "periksa", ket: (r.yakin ? "" : "hanya mirip — ") + asal };
   };
   P.bendaPos = (b) => (b && b.kelompok) === BENDA_POS;
   // sub-kegiatan sudah punya kontrak (barang kontrak yang berlaku s.d. batas)?

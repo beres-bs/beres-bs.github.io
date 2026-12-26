@@ -45,6 +45,9 @@ App.daftarModul({
     const angkaDari = (s) => { const a = String(s || "").replace(/\./g, "").replace(",", "."); const n = Number(a); return isFinite(n) ? n : 0; };
 
     // ---------- data ----------
+    await App.muatSkrip("inti/persediaan.js");
+    const P = App.Persediaan;
+    let DP = null, cRekBarang = new Map();   // data untuk P.rekeningSpj (sumber rekening yang sama dengan persediaan)
     let kegiatan = [], kontrak = [], penyedia = [], pejabat = [], cair = [], cairSemua = [], gagalMuat = [], fmt = null;
     const ID_FORMAT = "_format_" + T;
     async function muat() {
@@ -58,6 +61,7 @@ App.daftarModul({
       kontrak = kontrak.filter((c) => (c.tahun == null || c.tahun == T) && c.kegiatan && bolehKeg.has(c.kegiatan));
       cairSemua = cair.filter((p) => p.tahun == T && p.kegiatan);   // semua bidang: untuk nomor berkas / kwitansi berikutnya (tidak tampil)
       cair = cair.filter((p) => p.tahun == T && bolehKeg.has(p.kegiatan));
+      DP = { tahun: T, barang: await App.db.semua("barang").catch(() => []), kontrak, petaKeg: Object.fromEntries(kegiatan.map((k) => [k.id, k])) }; cRekBarang = new Map();
     }
     await muat();
     const cariKeg = (id) => kegiatan.find((k) => k.id === id) || {};
@@ -95,7 +99,7 @@ App.daftarModul({
     const ppnTarif = (p, i) => { const it = (p.items || [])[i] || {}; return it.ppnTarif != null ? Number(it.ppnTarif) || 0 : ppnDariKontrak(cariKontrak(p.kontrak), i); };
     // nilai satu baris barang: DPP (vol × harga), PPN, jumlah
     const nilaiBaris = (harga, vol, tarif) => { const dpp = Math.round((Number(vol) || 0) * (Number(harga) || 0)), ppn = Math.round(dpp * (Number(tarif) || 0)); return { dpp, ppn, jml: dpp + ppn }; };
-    const itemAktif = (p) => (p.items || []).map((x, i) => Object.assign({}, x, { ppnTarif: ppnTarif(p, i) })).filter((x) => Number(x.vol) > 0);
+    const itemAktif = (p) => (p.items || []).map((x, i) => Object.assign({}, x, { _i: i, ppnTarif: ppnTarif(p, i) })).filter((x) => Number(x.vol) > 0);
     const bruto = (p) => (p.items || []).reduce((s, x, i) => s + nilaiBaris(x.harga, x.vol, ppnTarif(p, i)).jml, 0);
 
     /* PENGIRIMAN: satu SPJ (pencairan) boleh beberapa kali pemeriksaan & serah terima (hari dan jumlah berbeda).
@@ -105,7 +109,7 @@ App.daftarModul({
       : [{ tanggal: p.tanggal || "", vol: (p.items || []).map((x) => Number(x.vol) || 0), noBapb: p.noBapb || "", noBasthp: p.noBasthp || "" }]);
     const kirimAktif = (p) => { const a = kirimDari(p).map((k, i) => Object.assign({ ke: i + 1 }, k)); const b = a.filter((k) => (k.vol || []).some((v) => Number(v) > 0)); return b.length ? b : a.slice(0, 1); };
     const banyakKirim = (p) => kirimDari(p).length > 1;
-    const itemKirim = (p, k) => (p.items || []).map((x, i) => Object.assign({}, x, { vol: Number((k.vol || [])[i]) || 0, ppnTarif: ppnTarif(p, i) })).filter((x) => x.vol > 0);
+    const itemKirim = (p, k) => (p.items || []).map((x, i) => Object.assign({}, x, { _i: i, vol: Number((k.vol || [])[i]) || 0, ppnTarif: ppnTarif(p, i) })).filter((x) => x.vol > 0);
     const sinkronVol = (p) => { if (Array.isArray(p.kirim) && p.kirim.length) (p.items || []).forEach((it, i) => (it.vol = p.kirim.reduce((s, k) => s + (Number((k.vol || [])[i]) || 0), 0))); };
     const pastikanKirim = (p) => { if (!Array.isArray(p.kirim) || !p.kirim.length) { p.kirim = kirimDari(p).map((k) => Object.assign({}, k, { vol: (k.vol || []).slice() })); delete p.noBapb; delete p.noBasthp; } return p.kirim; };
     /* pajak. Bila rincian punya data PPN per barang: PPN = PPN barang-barang yang kena PPN, dasar "DPP" = nilai tanpa PPN
@@ -138,17 +142,62 @@ App.daftarModul({
     }
     // "A", "A dan B", "A, B dan C"
     const gabungDan = (a) => (a.length < 2 ? a[0] || "" : a.slice(0, -1).join(", ") + " dan " + a[a.length - 1]);
-    /* Rekening per barang (rincian SP tidak memuat rekening): tiap barang dicocokkan ke rekening DPA sub-kegiatan;
-       kontrak gabungan (mis. cetak + ATK + kertas) → beberapa rekening. Hasil: { kode, nama, uraian, daftar } */
-    function rekGabung(c) {
-      const daftar = rekDpa(cariKeg(c.kegiatan)), umum = tebakRek(c), pakai = [];
-      if (!c.rekening && daftar.length > 1) (c.rincian || []).forEach((it) => {
-        const cari = new Set(kata(it.nama)); let best = null, skor = 0;
+    /* REKENING SATU BARANG SP → { kode, nama, status, ket }. Sumbernya sama dengan persediaan (P.rekeningSpj: 🏷 Rekening barang SP,
+       selain itu DPA sub-kegiatan). Tidak ketemu di mana pun → perkiraan dari kata di nama rekening (status "tidak"). Ongkos kirim ikut rekening barangnya. */
+    const samaNama = (a, b) => P.normNama(a) === P.normNama(b);
+    function rekBarang(c, i, nama) {
+      if (!c || /ongkos kirim/i.test(nama || "")) return { kode: "", nama: "", status: "ikut", ket: "" };
+      const R = c.rincian || [], j = R[i] && samaNama(R[i].nama, nama) ? i : R.findIndex((x) => samaNama(x.nama, nama)), kunci = c.id + "|" + j + "|" + nama;
+      if (cRekBarang.has(kunci)) return cRekBarang.get(kunci);
+      const k = cariKeg(c.kegiatan), daftar = rekDpa(k), namaRek = (kd) => (kd ? (daftar.find((x) => x.kode === kd) || P.rekeningSub(k).find((x) => x.kode === kd) || {}).nama || P.kelKode(kd) : "");
+      let h = P.rekeningSpj(DP, c, j, nama);
+      if (c.rekening && h.status !== "tetap") h = { kode: c.rekening, status: "tetap", ket: "diisi di Kontrak & Pencairan" };
+      if (!h.kode) {
+        const cari = new Set(kata(nama)); let best = null, skor = 0;
         daftar.forEach((r) => { const s = kata(r.nama).filter((w) => cari.has(w)).length; if (s > skor) { skor = s; best = r; } });
-        const r = best || (umum.kode ? umum : null); if (r && !pakai.some((y) => y.kode === r.kode)) pakai.push({ kode: r.kode, nama: r.nama });
-      });
+        h = { kode: (best || tebakRek(c)).kode || "", status: "tidak", ket: h.ket };
+      }
+      const hasil = Object.assign({}, h, { nama: namaRek(h.kode) });
+      cRekBarang.set(kunci, hasil); return hasil;
+    }
+    /* Rekening kontrak = gabungan rekening tiap barangnya (mis. cetak + ATK + kertas). Hasil: { kode, nama, uraian, daftar } */
+    function rekGabung(c) {
+      const umum = tebakRek(c), pakai = [];
+      (c.rincian || []).forEach((it, i) => { const r = rekBarang(c, i, it.nama); if (r.kode && !pakai.some((y) => y.kode === r.kode)) pakai.push({ kode: r.kode, nama: r.nama }); });
       if (!pakai.length && umum.kode) pakai.push(umum);
       return { kode: pakai.map((r) => r.kode).join(", "), nama: pakai.map((r) => r.nama).join(", "), uraian: uraianGabung(pakai.map((r) => r.nama)), daftar: pakai };
+    }
+    const TANDA_REK = { tetap: "🔒", cocok: "✅", periksa: "⚠", tidak: "❓", ikut: "" };
+    /* Bandingkan rekening yang tersimpan di SPJ dengan rekening barangnya:
+       { kurang: barang yang rekeningnya tidak tertulis di SPJ, lebih: kode di SPJ yang tidak dipakai barang mana pun } */
+    function bedaRek(p) {
+      const c = cariKontrak(p.kontrak), kd = String(p.rekKode || "").split(/\s*,\s*/).filter(Boolean); if (!c || !kd.length) return { kurang: [], lebih: [] };
+      const ada = (p.items || []).some((x) => Number(x.vol) > 0), semua = (p.items || []).map((x, i) => Object.assign({ x }, rekBarang(c, i, x.nama)));
+      return { kurang: semua.filter((r) => r.kode && r.status !== "tidak" && (!ada || Number(r.x.vol) > 0) && !kd.includes(r.kode)),
+        lebih: semua.some((r) => r.kode) ? kd.filter((k) => !semua.some((r) => r.kode === k)) : [] };
+    }
+    // tabel di bagian 2: nilai termin ini & nilai SP per rekening, dibanding pagu DPA
+    function tabelRek(p) {
+      const c = cariKontrak(p.kontrak); if (!c || !(p.items || []).length) return "";
+      const peta = new Map(), daftar = rekDpa(cariKeg(p.kegiatan)), isi = p.items.map((x, i) => ({ x, i, r: rekBarang(c, i, x.nama) }));
+      const utama = (isi.find((y) => y.r.kode) || { r: {} }).r;
+      isi.forEach(({ x, i, r }) => {
+        const q = r.status === "ikut" ? utama : r, kd = q.kode || "", t = ppnTarif(p, i);
+        if (!peta.has(kd)) peta.set(kd, { kode: kd, nama: q.nama || "", n: 0, ragu: 0, ini: 0, sp: 0 });
+        const g = peta.get(kd); g.n++; if (r.status === "periksa" || r.status === "tidak") g.ragu++;
+        g.ini += nilaiBaris(x.harga, x.vol, t).jml; g.sp += nilaiBaris(x.harga, x.volKontrak, t).jml;
+      });
+      const b = bedaRek(p), beda = b.kurang.length || b.lebih.length;
+      const rows = [...peta.values()].map((g) => { const d = daftar.find((y) => y.kode === g.kode), pagu = d ? Number(d.jumlah) || 0 : 0;
+        return `<tr><td>${e(g.kode || "(belum ketemu)")}<div class="kecil">${e(g.nama)}</div></td><td class="tengah">${P.kelKode(g.kode) ? "Ya" : "Tidak"}</td><td class="tengah">${g.n}${g.ragu ? `<div class="kecil">${g.ragu} perlu diperiksa</div>` : ""}</td><td class="angka">${rp(g.ini)}</td><td class="angka">${rp(g.sp)}</td>
+          <td class="angka${d && g.sp > pagu ? " merah" : ""}">${d ? rp(pagu) + (g.sp > pagu ? '<div class="kecil">SP melebihi pagu</div>' : "") : '<span class="kecil">tidak ada di DPA</span>'}</td></tr>`; }).join("");
+      const kodeKurang = [...new Map(b.kurang.map((r) => [r.kode, r])).values()];
+      return `<div style="margin:6px 0 2px"><b>Rekening barang di SP ini</b> <span class="kecil">— sama dengan yang dipakai persediaan</span></div>
+        <div class="tabel-bungkus"><table><thead><tr><th>Rekening DPA</th><th>Persediaan?</th><th>Jenis barang</th><th class="angka">Termin ini + PPN (Rp)</th><th class="angka">Nilai SP + PPN (Rp)</th><th class="angka">Pagu DPA (Rp)</th></tr></thead><tbody>${rows}</tbody></table></div>
+        ${beda ? `<div class="pita" style="margin:8px 0">⚠ <b>Rekening di SPJ ini berbeda dengan rekening barangnya.</b><ul style="margin:4px 0 0 18px;padding:0">
+          ${kodeKurang.map((r) => `<li>Belum tertulis di SPJ: ${e(r.kode)} ${e(r.nama)} (misalnya ${e(String(r.x.nama).split("\n")[0])})</li>`).join("")}${b.lebih.length ? `<li>Tertulis di SPJ tetapi tidak ada barangnya: ${e(b.lebih.join(", "))}</li>` : ""}</ul>
+          ${p.status === "Sudah cair" ? "SPJ ini <b>sudah cair</b>: cocokkan dulu dengan SPM / SP2D sebelum diubah." : ""}</div>` : ""}
+        <div class="baris-alat" style="margin:6px 0">${beda && bisaTulis ? '<button type="button" class="tombol kecil-btn utama" data-samakan-rek>Samakan rekening SPJ dengan barangnya</button>' : ""}<button type="button" class="tombol kecil-btn" data-rek-sp title="Rekening tiap barang di SP — dipakai persediaan dan SPJ">🏷 Rekening barang SP</button></div>`;
     }
     /* uraian dari beberapa nama rekening: awalan yang sama ditulis sekali, mis.
        "Belanja Alat/Bahan untuk Kegiatan Kantor-Kertas dan Cover, Bahan Cetak dan Alat Tulis Kantor" */
@@ -361,11 +410,14 @@ App.daftarModul({
     const daftarRekP = (p) => { const kd = String(p.rekKode || "").split(/\s*,\s*/).filter(Boolean), nm = String(p.rekNama || "").split(/\s*,\s*(?=Belanja)/i).filter(Boolean);
       return kd.length > 1 && kd.length === nm.length ? kd.map((k, i) => ({ kode: k, nama: nm[i] })) : null; };
     function kelompokRek(rekening, rows) {
-      const banyak = rekening && typeof rekening === "object" ? daftarRekP(rekening) : null;
+      const banyak = rekening && typeof rekening === "object" ? daftarRekP(rekening) : null, c0 = banyak && cariKontrak(rekening.kontrak);
       rows.forEach((x, i) => (x._no = i + 1));
       if (!banyak) { const t = rekening && typeof rekening === "object" ? rekTeks(rekening) : rekening; return [[t || "", rows]]; }
       const grup = banyak.map((r) => [r.kode + " " + r.nama, [], new Set(kata(r.nama))]);
-      rows.forEach((x) => { const w = kata(x.nama); let bi = 0, bs = 0; grup.forEach((g, gi) => { const s = w.filter((y) => g[2].has(y)).length; if (s > bs) { bs = s; bi = gi; } }); grup[bi][1].push(x); });
+      rows.forEach((x) => {
+        const kd = c0 ? rekBarang(c0, x._i, x.nama).kode : "", gk = kd ? banyak.findIndex((r) => r.kode === kd) : -1;   // rekening barangnya; tidak tertulis di SPJ → dari kata di nama
+        if (gk >= 0) { grup[gk][1].push(x); return; }
+        const w = kata(x.nama); let bi = 0, bs = 0; grup.forEach((g, gi) => { const s = w.filter((y) => g[2].has(y)).length; if (s > bs) { bs = s; bi = gi; } }); grup[bi][1].push(x); });
       let n = 0; const hasil = grup.filter((g) => g[1].length).map((g) => [g[0], g[1]]); hasil.forEach((g) => g[1].forEach((x) => (x._no = ++n)));
       return hasil;
     }
@@ -532,7 +584,7 @@ App.daftarModul({
       },
 
       ringkas: (p, x) => {
-        const items = (x.c.rincian || []).map((r, i) => ({ nama: r.nama, vol: r.jumlah, satuan: r.satuan, harga: r.harga, ppnTarif: (p.items && p.items[i] && p.items[i].ppnTarif != null) ? p.items[i].ppnTarif : ppnDariKontrak(x.c, i) }));
+        const items = (x.c.rincian || []).map((r, i) => ({ _i: i, nama: r.nama, vol: r.jumlah, satuan: r.satuan, harga: r.harga, ppnTarif: (p.items && p.items[i] && p.items[i].ppnTarif != null) ? p.items[i].ppnTarif : ppnDariKontrak(x.c, i) }));
         const waktu = String(x.c.waktu || "").replace(/^s\.?\s*d\.?\s*/i, "").trim();
         return `<section class="lembar-cetak surat">${kopS()}
         ${judul("RINGKASAN KONTRAK", null)}
@@ -588,6 +640,9 @@ App.daftarModul({
       const kurangPj = [[x.pa, "Pengguna Anggaran"], [x.pptk, "PPTK sub-kegiatan ini"], [x.bend, "Bendahara Pengeluaran"]].concat(dokAktif("lengkap") ? [[x.ppkSkpd, "PPK-SKPD (Penatausahaan Keuangan)"]] : [], dokAktif("bapb") && (p.bapbTtd || "ppkPptk") === "lama" ? [[x.pb, "Pengurus Barang"]] : []).filter(([o]) => !o.nama).map((y) => y[1]);
       if (kurangPj.length) a.push(`Penandatangan belum ada: ${kurangPj.join(", ")} (menu <a href="#/spj-penandatangan">Penandatangan</a>).`);
       if (!p.rekKode) a.push("Kode rekening belanja belum diisi.");
+      const bd = bedaRek(p), ragu = (p.items || []).filter((y, i) => Number(y.vol) > 0 && ["periksa", "tidak"].includes(rekBarang(x.c, i, y.nama).status)).length;
+      if (bd.kurang.length || bd.lebih.length) a.push("<b>Rekening di SPJ ini berbeda dengan rekening barangnya.</b> Lihat bagian 2, tombol <b>Samakan rekening SPJ dengan barangnya</b>.");
+      if (ragu) a.push(`${ragu} barang belum pasti rekeningnya (⚠ / ❓). Admin memeriksanya lewat tombol <b>🏷 Rekening barang SP</b> di bagian 2.`);
       if (p.status === "Sudah cair" && !p.tglCair) a.push('Status <b>Sudah cair</b> tetapi <b>Tanggal SP2D</b> belum diisi — pencairan ini belum masuk <a href="#/spj-laporan">Laporan SPJ Bulanan</a>.');
       if (!p.dpaNo) a.push("Nomor DPA belum diisi (dipakai di Pernyataan Fisik & Keuangan dan Ringkasan Kontrak).");
       if (!(p.pajak || []).length) a.push("Pajak belum diisi. Bila memang tanpa potongan pajak, abaikan.");
@@ -626,8 +681,8 @@ App.daftarModul({
       const noPhJ = (j, ke) => noOto(p, j, j === "sp" ? tglSp(p) : ["sptj", "sptjm", "data"].includes(j) ? tglPernyataan(p) : p.tanggal, ke);
       const KS = kirimDari(p), nK = KS.length;
       const angkaV = (v) => (Number(v) ? String(v).replace(".", ",") : "");
-      const barisItem = (p.items || []).map((it, i) => { const sisa = (Number(it.volKontrak) || 0) - volLain(p, i), t = ppnTarif(p, i);
-        return `<tr><td class="tengah">${i + 1}</td><td>${eb(it.nama)}</td><td class="tengah">${e(it.satuan)}</td><td class="angka">${rp(it.harga)}</td><td class="tengah">${t ? pctPpn(t) : "-"}</td><td class="angka">${rp(it.volKontrak)}</td><td class="angka${sisa < 0 ? " merah" : ""}">${rp(sisa)}</td>
+      const barisItem = (p.items || []).map((it, i) => { const sisa = (Number(it.volKontrak) || 0) - volLain(p, i), t = ppnTarif(p, i), rk = rekBarang(x.c.id ? x.c : null, i, it.nama);
+        return `<tr><td class="tengah">${i + 1}</td><td>${eb(it.nama)}${rk.kode ? `<div class="kecil" title="${e(rk.ket)}">${TANDA_REK[rk.status]} ${e(rk.kode)} ${e(P.kelKode(rk.kode) || rk.nama)}</div>` : ""}</td><td class="tengah">${e(it.satuan)}</td><td class="angka">${rp(it.harga)}</td><td class="tengah">${t ? pctPpn(t) : "-"}</td><td class="angka">${rp(it.volKontrak)}</td><td class="angka${sisa < 0 ? " merah" : ""}">${rp(sisa)}</td>
           ${KS.map((k, ki) => `<td><input data-kv="${ki}:${i}" inputmode="decimal" style="width:70px;text-align:right" value="${angkaV((k.vol || [])[i])}" aria-label="Volume pengiriman ${ki + 1}"${mati}></td>`).join("")}
           ${nK > 1 ? `<td class="angka vol-tot" data-i="${i}">${rp(it.vol)}</td>` : ""}<td class="angka sisa-akhir" data-i="${i}"></td><td class="angka jml-item" data-i="${i}"></td><td class="angka sisa-rp" data-i="${i}"></td></tr>`; }).join("")
         || `<tr><td colspan="${11 + nK}" class="kosong">Kontrak ini belum punya rincian barang.</td></tr>`;
@@ -669,7 +724,7 @@ App.daftarModul({
             ${inp("uraian", "Uraian belanja (ditulis di surat)", { ph: "Belanja Makanan dan Minuman Rapat" })}${inp("jenisBelanja", "Jenis belanja", { ph: "Belanja Bahan Habis Pakai" })}
             ${inp("program", "Program (Surat Pengantar Data Kontrak)")}${inp("kegiatanNama", "Kegiatan (Surat Pengantar Data Kontrak)")}
             <datalist id="spjls-rek">${rekList.map((r) => `<option value="${e(r.kode)}">${e(r.nama)}</option>`).join("")}</datalist>
-          </div></details>
+          </div><div class="rek-barang"></div></details>
           <details open><summary><b>3. Barang, pengiriman & pemeriksaan</b> — harga & PPN dari kontrak (harga e-Katalog belum termasuk PPN)</summary>
             <p class="kecil" style="margin:4px 0">Satu SPJ boleh beberapa kali pengiriman (hari & jumlah berbeda). Tiap pengiriman dibuatkan <b>BA Pemeriksaan</b> dan <b>BA Serah Terima</b> sendiri; Kwitansi & BA Pembayaran memakai jumlah semuanya.</p>
             ${bisaTulis ? `<div class="baris-alat" style="margin:6px 0">${(p.items || []).length ? '<button type="button" class="tombol kecil-btn" data-isi-sisa>Isi volume = sisa kontrak</button>' : ""}<button type="button" class="tombol kecil-btn" data-tambah-kirim>＋ Tambah pengiriman</button></div>` : ""}
@@ -712,6 +767,7 @@ App.daftarModul({
       el.querySelectorAll(".pj-jml").forEach((c) => { const t = x.pj[Number(c.dataset.i)]; c.textContent = t ? rp(t.jml) : ""; });
       const tb = el.querySelector(".tot-bruto"); if (tb) tb.textContent = rp(x.b);
       const tn = el.querySelector(".tot-net"); if (tn) tn.textContent = rp(x.net);
+      const rb = el.querySelector(".rek-barang"); if (rb) rb.innerHTML = tabelRek(p);
       el.querySelector(".periksa").innerHTML = periksa(p, x).map((s) => "<li>" + s + "</li>").join("");
       // BA Pemeriksaan & BA Serah Terima: satu lembar per pengiriman
       w.innerHTML = x.c.id ? DOK.filter(([kd]) => dokAktif(kd)).map(([kd]) => (kd === "bapb" || kd === "basthp" ? kirimAktif(p).map((k) => DOKUMEN[kd](p, x, k)).join("") : DOKUMEN[kd](p, x))).join("") || '<p class="kosong tak-cetak">Tidak ada berkas yang dicentang.</p>' : "";
@@ -833,7 +889,20 @@ App.daftarModul({
       }
       if ("word" in d && p) { const c = cariKontrak(p.kontrak) || {}; return App.keWord("SPJ LS " + (c.paket || "") + " Termin " + p.termin, el.querySelector(".pratinjau"), { ukuran: 11 }); }
       if ("semuaDok" in d) { DOK.forEach(([kd]) => (dokPilih[kd] = d.semuaDok === "1")); localStorage.setItem("beres_spjls_dok", JSON.stringify(dokPilih)); el.querySelectorAll(".pilih-dok-cek").forEach((c) => (c.checked = d.semuaDok === "1")); return segarkan(); }
+      if ("rekSp" in d && p) {
+        await simpanTunda(); await App.muatSkrip("inti/rekening-sp.js");
+        if (await App.rekeningSp({ sub: p.kegiatan })) { await muat(); gambar(); }
+        return;
+      }
       if (!p || !bisaTulis) return;
+      if ("samakanRek" in d) {
+        const r = rekGabung(cariKontrak(p.kontrak)); if (!r.kode) return;
+        const namaLama = String(p.rekNama || "").split(/\s*,\s*(?=Belanja)/).filter(Boolean);
+        if (!p.uraian || p.uraian === uraianGabung(namaLama) || p.uraian === p.rekNama) p.uraian = r.uraian;   // uraian yang diketik sendiri tidak ditimpa
+        if (!p.jenisBelanja || p.jenisBelanja === jenisDariRek(p.rekKode || "")) p.jenisBelanja = jenisDariRek(r.kode);
+        p.rekKode = r.kode; p.rekNama = r.nama; nantiSimpan(p); gambar();
+        return App.toast("Rekening SPJ sudah disamakan dengan rekening barangnya. Periksa juga uraian belanjanya.", 6000);
+      }
       if ("isiSisa" in d) {   // sisa kontrak diisikan ke pengiriman terakhir
         const ks = pastikanKirim(p), akhir = ks[ks.length - 1];
         p.items.forEach((it, i) => { const lainIni = ks.slice(0, -1).reduce((s, k) => s + (Number((k.vol || [])[i]) || 0), 0); (akhir.vol = akhir.vol || [])[i] = Math.max(0, (Number(it.volKontrak) || 0) - volLain(p, i) - lainIni); });

@@ -264,8 +264,8 @@ App.daftarModul({
       await App.muatSkrip("inti/rekening-sp.js");
       if (await App.rekeningSp({ sub: st.pilih && st.pilih !== "_tanpa" ? st.pilih : "" })) App.segarkan();
     };
-    App.muatSkrip("inti/persediaan.js").then(() => App.muatSkrip("inti/rekening-sp.js")).then(() => {
-      const n = App.barisRekeningSp({ tahun: T, kontrak: kontrakSemua, petaKeg }).filter((r) => r.status === "periksa" || r.status === "tidak").length;
+    App.muatSkrip("inti/persediaan.js").then(() => App.muatSkrip("inti/rekening-sp.js")).then(() => App.db.semua("barang").catch(() => [])).then((barang) => {
+      const n = App.barisRekeningSp({ tahun: T, kontrak: kontrakSemua, petaKeg, barang }).filter((r) => r.status === "periksa" || r.status === "tidak").length;
       if (n) tRek.textContent = `🏷 Rekening barang SP (${n} perlu diperiksa)`;
     }).catch((x) => console.error(x));
     if (bisaUbah) el.querySelector("[data-tambah-sp]").onclick = () => formSp(null);

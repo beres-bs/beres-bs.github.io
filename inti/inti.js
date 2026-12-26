@@ -43,17 +43,17 @@
     toastTimer = setTimeout(() => (el.hidden = true), lama || 3000);
   };
 
-  App.muatSkrip = (src) =>
+  const skripMuat = {};   // satu janji per file: pemanggil kedua ikut menunggu sampai file benar-benar selesai dimuat
+  App.muatSkrip = (src) => skripMuat[src] || (skripMuat[src] =
     new Promise((ok, gagal) => {
-      if (document.querySelector('script[data-src="' + src + '"]')) return ok();
       const s = document.createElement("script");
       // file aplikasi sendiri diberi ?v=VERSI (index.html) supaya sesudah pembaruan tidak tercampur file lama dari cache
       s.src = !/^https?:/i.test(src) && window.BERES_VERSI ? src + (src.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(window.BERES_VERSI) : src;
       s.dataset.src = src;
       s.onload = () => ok();
-      s.onerror = () => { s.remove(); gagal(new Error("Gagal memuat " + src)); };
+      s.onerror = () => { s.remove(); delete skripMuat[src]; gagal(new Error("Gagal memuat " + src)); };
       document.head.appendChild(s);
-    });
+    }));
 
   // unduh file (Blob / teks) — App.unduh(namaFile, isi, tipe); App.unduh("pdf"|"excel", wadah, nama) = unduh seperti cetakan (lihat di bawah)
   App.unduhFile = (namaFile, isi, tipe) => {

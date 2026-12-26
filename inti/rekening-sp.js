@@ -2,7 +2,8 @@
    REKENING BARANG SP — jendela periksa rekening belanja tiap barang di Surat Pesanan.
    SP e-Katalog tidak memuat rekening. Aplikasi mengisi dari DPA sub-kegiatan kontraknya, Admin memeriksa sekali:
      ✅ cocok dengan DPA · ⚠ perlu diperiksa (hanya mirip / ada di dua rekening) · ❓ tidak ada di DPA → dipilih sendiri
-   Disimpan di dokumen kontrak: rekSp = { "<urutan item>": { n: nama ternormal, k: kode rekening | "-" (bukan persediaan) } }.
+   Disimpan di dokumen kontrak: rekSp = { "<urutan item>": { n: nama ternormal, k: kode rekening | "-" (bukan persediaan), r: kode rekening DPA-nya bila k "-" } }.
+   SPJ LS memakai sumber yang sama (P.rekeningSpj), supaya rekening persediaan dan SPJ tidak berbeda.
    Sesudah ditetapkan, semua laporan memakai pilihan itu (P.rekPilihan, P.kelompokDi, P.targetBarang).
    App.rekeningSp({ sub }) → true bila ada yang disimpan. Selain Admin hanya melihat.
    ===================================================================== */
@@ -19,9 +20,14 @@
         const pil = P.rekPilihan(c, i, x.nama), s = P.saranRekening(D.petaKeg[c.kegiatan], x.nama);
         if (!s.kode) {   // tidak ketemu di DPA: perkiraan dari kelompoknya di Master Barang (tetap ❓, Admin yang memastikan)
           const n = P.normNama(x.nama), b = (D.barang || []).find((y) => y.kelompok && (P.normNama(y.nama) === n || (y.alias || []).some((z) => P.normNama(z) === n))), kd = b && (K.rekeningKelompok || {})[b.kelompok];
-          if (kd) { s.kode = kd; s.ket += " — perkiraan: " + b.kelompok; }
+          if (kd) { s.kode = s.rek = kd; s.ket += " — perkiraan: " + b.kelompok; }
         }
-        hasil.push({ c, i, x, k: D.petaKeg[c.kegiatan], pil, saran: s, kode: pil || s.kode, status: pil ? "tetap" : s.status });
+        if (!pil && s.kode === "-" && D.barang) {   // menurut DPA bukan persediaan, tetapi masih tercatat di persediaan → Admin memastikan
+          const b = P.barangSp(D, c, i);
+          if (b && b.kelompok && (b.kontrak || {})[`${D.tahun}|${c.id}`]) { s.status = "periksa"; s.ket += " — masih tercatat di persediaan sebagai " + b.kelompok; }
+        }
+        const pilR = pil ? P.rekPilihanAsli(c, i, x.nama) : "", rek = pil ? pilR || (pil === "-" && !P.kelKode(s.rek) ? s.rek : "") : s.rek;
+        hasil.push({ c, i, x, k: D.petaKeg[c.kegiatan], pil, pilR, rek: rek || "", saran: s, kode: pil || s.kode, status: pil ? "tetap" : s.status });
       });
     });
     return hasil.sort((a, b) => String(a.k.kode).localeCompare(String(b.k.kode), "id", { numeric: true }) || String(a.c.tglSp || "").localeCompare(String(b.c.tglSp || "")) || String(a.c.id).localeCompare(String(b.c.id)) || a.i - b.i);
@@ -43,15 +49,20 @@
       const semua = P.urutKelompok().filter((g) => rekKel[g]).map((g) => [rekKel[g], g]);
       return ada.size ? semua.filter(([kd]) => ada.has(kd)) : semua;
     })());
+    // rekening DPA lain (makan minum, jasa, modal, …): bukan persediaan, tetapi dipakai SPJ
+    const lainSub = (k) => P.rekeningSub(k).filter((x) => /^5\.(1\.02\.0[1-3]|2)/.test(x.kode) && !P.kelKode(x.kode)).sort((a, b) => a.kode.localeCompare(b.kode));
     const opsiRek = (r) => {
+      const nilai = r.kode === "-" ? r.rek || "-" : r.kode, bukan = lainSub(r.k);
+      if (r.kode === "-" && nilai !== "-" && !bukan.some((x) => x.kode === nilai)) bukan.push({ kode: nilai, nama: "rekening lain" });
       const ada = rekSub(r.k), lain = r.kode && r.kode !== "-" && !ada.some(([kd]) => kd === r.kode) ? [[r.kode, P.kelKode(r.kode) || "rekening lain"]] : [];
       return `<option value="">— pilih rekening —</option>` + ada.concat(lain).map(([kd, g]) => `<option value="${e(kd)}"${kd === r.kode ? " selected" : ""}>${e(kd)} ${e(g)}</option>`).join("") +
-        `<option value="-"${r.kode === "-" ? " selected" : ""}>✕ Bukan persediaan</option>`;
+        (bukan.length ? `<optgroup label="Bukan persediaan (tetap dipakai SPJ)">${bukan.map((x) => `<option value="${e(x.kode)}"${x.kode === nilai ? " selected" : ""}>${e(x.kode)} ${e(x.nama)}</option>`).join("")}</optgroup>` : "") +
+        `<option value="-"${nilai === "-" ? " selected" : ""}>✕ Bukan persediaan, rekening tidak ada di DPA</option>`;
     };
 
     const dlg = document.createElement("dialog");
     dlg.style.width = "min(1240px, calc(100vw - 24px))";
-    dlg.innerHTML = `<div class="dialog-kepala">🏷 Rekening barang SP<div class="kecil">Rekening tiap barang di Surat Pesanan, mengikuti DPA sub-kegiatannya</div></div>
+    dlg.innerHTML = `<div class="dialog-kepala">🏷 Rekening barang SP<div class="kecil">Rekening tiap barang di Surat Pesanan, mengikuti DPA sub-kegiatannya — dipakai persediaan dan SPJ LS</div></div>
       <div class="dialog-isi" style="max-height:72vh">
         <p class="kecil">✅ cocok dengan DPA · ⚠ perlu diperiksa · ❓ tidak ada di DPA, pilih sendiri · 🔒 sudah ditetapkan. ${ADMIN ? "Periksa barang ⚠ dan ❓, ubah rekeningnya bila salah, lalu centang kolom <b>Benar</b>. Hanya yang tercentang yang disimpan; sesudah itu aplikasi tidak menebak lagi." : "Yang bisa mengubah hanya Admin."}</p>
         <div class="baris-alat">
@@ -97,7 +108,7 @@
     tbody.onchange = (ev) => {
       const tr = ev.target.closest("[data-no]"); if (!tr) return;
       const r = baris[Number(tr.dataset.no)], c = tr.querySelector("[data-benar]");
-      if (ev.target.matches("[data-rek]")) { r.kode = ev.target.value; r.centang = !!r.kode; c.checked = r.centang; }
+      if (ev.target.matches("[data-rek]")) { const v = ev.target.value; r.kode = !v || P.kelKode(v) ? v : "-"; r.rek = v === "-" ? "" : v; r.centang = !!r.kode; c.checked = r.centang; }
       else if (ev.target.checked && !r.kode) { ev.target.checked = false; App.toast("Pilih dulu rekeningnya.", 3000); return; }
       else r.centang = ev.target.checked;
       ubah.add(r); info();
@@ -118,7 +129,7 @@
         lingkup.forEach((r) => {
           const simpan = r.centang && r.kode;
           if (!simpan && !(r.pil && ubah.has(r))) return;           // belum diperiksa → dibiarkan
-          if (simpan && r.pil === r.kode) return;                    // tidak berubah
+          if (simpan && r.pil === r.kode && (r.kode !== "-" || r.pilR === r.rek)) return;                   // tidak berubah
           (per[r.c.id] = per[r.c.id] || []).push([r, simpan ? r.kode : ""]);
         });
         if (!Object.keys(per).length) return App.toast("Tidak ada perubahan.", 3000);
@@ -130,7 +141,7 @@
           Object.entries(per).forEach(([id, isi]) => {
             const c = kini[id]; if (!c) return;
             const R = Object.assign({}, c.rekSp || {});
-            isi.forEach(([r, k]) => { const x = (c.rincian || [])[r.i]; if (!x || x.nama !== r.x.nama) return; n++; if (k) R[r.i] = { n: P.normNama(x.nama), k }; else delete R[r.i]; });
+            isi.forEach(([r, k]) => { const x = (c.rincian || [])[r.i]; if (!x || x.nama !== r.x.nama) return; n++; if (k) R[r.i] = k === "-" && r.rek ? { n: P.normNama(x.nama), k, r: r.rek } : { n: P.normNama(x.nama), k }; else delete R[r.i]; });
             docs.push(Object.assign({}, c, { rekSp: R }));
           });
           await App.db.simpanBanyak("kontrak", docs);
