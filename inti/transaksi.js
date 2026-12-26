@@ -136,9 +136,9 @@
           const bs = BAST[k] || {}, adaBeli = MASUK && grup[k].some((i) => (BARIS[i].jenisM || "Pembelian") === "Pembelian");
           tb += k === "_belum" ? `<tr class="subtotal"><td colspan="${kol}">Barang belum dipilih</td></tr>`
             : `<tr class="subtotal"><td colspan="${kol}"><b>${App.esc(rekKel[k] || "")} ${App.esc(k)}</b>
-              ${adaBeli ? `<span style="margin-left:12px;font-weight:normal">No. BAST/BASTHP <input data-bast-no="${App.esc(k)}" value="${App.esc(bs.no || "")}" placeholder="nomor BAST" style="width:190px"${bisa ? "" : " disabled"}>
-              Tanggal <input type="date" data-bast-tgl="${App.esc(k)}" value="${App.esc(bs.tgl || "")}"${bisa ? "" : " disabled"}>
-              ${bisa && kunci.length > 1 && gi === 0 ? '<a href="#" class="kecil" data-bast-semua>↓ pakai BAST ini untuk semua rekening</a>' : ""}</span>` : ""}</td></tr>`;
+              ${adaBeli ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:4px;font-weight:normal"><span>No. BAST/BASTHP</span><input data-bast-no="${App.esc(k)}" value="${App.esc(bs.no || "")}" placeholder="nomor BAST" title="${App.esc(bs.no || "")}" style="width:440px;max-width:100%"${bisa ? "" : " disabled"}>
+              <span data-buka-tgl style="margin-left:8px;cursor:pointer" title="Klik untuk membuka kalender">Tanggal</span><input type="date" style="width:145px" data-bast-tgl="${App.esc(k)}" value="${App.esc(bs.tgl || "")}"${bisa ? "" : " disabled"}>
+              ${bisa && kunci.length > 1 && gi === 0 ? '<a href="#" class="kecil" data-bast-semua>↓ pakai BAST ini untuk semua rekening</a>' : ""}</div>` : ""}</td></tr>`;
           tb += grup[k].map((i) => barisHtml(BARIS[i], i)).join("");
           tb += `<tr class="subtotal" data-jml-rek="${grup[k].join(",")}"><td colspan="${MASUK ? 6 : 5}" style="text-align:right">Jumlah ${k === "_belum" ? "barang belum dipilih" : App.esc(((rekKel[k] || "") + " " + k).trim())}</td><td class="angka" data-jml></td><td colspan="3"></td></tr>`;
         });
@@ -191,6 +191,12 @@
       on("[data-dari-spj]", () => { bacaIsian(); inputDariSpj(); });
       on("[data-sama-masuk]", () => { bacaIsian(); keluarSamaMasuk(); });
       on("[data-nihil-rek]", () => { bacaIsian(); nihilRekening(); });
+      wadah.querySelectorAll("[data-buka-tgl]").forEach((x) => (x.onclick = () => {
+        const t = x.nextElementSibling;
+        if (t.disabled) return;
+        t.focus();
+        try { t.showPicker(); } catch (_) { /* peramban lama: cukup fokus */ }
+      }));
       on("[data-bast-semua]", (e) => {
         e.preventDefault(); bacaIsian();
         const k0 = (wadah.querySelector("[data-bast-no]") || {}).dataset, sum = k0 && BAST[k0.bastNo];
