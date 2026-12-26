@@ -305,7 +305,7 @@ App.daftarModul({
     const KODE_SEKRE = (K.kodeBidang || {})["Sekretariat"] || "B.1";
     // tgl "kosong" = surat pernyataan / pengantar tanpa tanggal: bulan di nomor dikosongkan (". . ."), tahun = TA
     const polaNo = (p, dok, isi, tgl) => { const kosong = tgl === "kosong", d = kosong ? String(T) + "-01-01" : tgl || p.tanggal || hariIni;
-      return polaNomor().replace(/\{no\}/g, isi).replace(/\{jenis\}/g, kodeJenis(dok)).replace(/\{bidang\}/g, dok === "data" ? KODE_SEKRE : kodeBid(p)).replace(/\{bulan\}/g, kosong ? ". . ." : ROM[new Date(d + "T00:00:00").getMonth()]).replace(/\{tahun\}/g, String(d).slice(0, 4)).replace(/\/{2,}/g, "/"); };
+      return polaNomor().replace(/\{no\}/g, isi).replace(/\{jenis\}/g, kodeJenis(dok)).replace(/\{bidang\}/g, dok === "data" ? KODE_SEKRE : dok === "basthp" ? kodeBid(p).replace(".", "") : kodeBid(p))   /* BASTHP: B2 tanpa titik, sama dengan Barang Masuk */.replace(/\{bulan\}/g, kosong ? ". . ." : ROM[new Date(d + "T00:00:00").getMonth()]).replace(/\{tahun\}/g, String(d).slice(0, 4)).replace(/\/{2,}/g, "/"); };
     const noOto = (p, dok, tgl, ke) => polaNo(p, dok, p.noBerkas ? String(p.noBerkas) + (ke ? "." + ke : "") : " ........ ", tgl);
     const noAtau = (v, p, dok, tgl, ke) => e(v || noOto(p, dok, tgl, ke));
     // nomor berkas berikutnya: terbesar di bidang yang sama (TA ini) + 1
