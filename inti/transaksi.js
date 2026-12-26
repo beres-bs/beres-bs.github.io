@@ -125,7 +125,7 @@
           <td class="kecil" style="color:var(--bahaya)">${per.length ? "⚠ " + per.map(App.esc).join("; ") : ""}</td>
           <td>${bisa ? '<button class="tombol kecil-btn bahaya" type="button" data-hapus title="Hapus baris">✕</button>' : ""}</td></tr>`;
       };
-      const kol = MASUK ? 10 : 9;
+      const kol = MASUK ? 10 : 9, det = MASUK && bisa ? deteksi() : null;
       let tb = "";
       {
         // dikelompokkan per rekening belanja; Masuk: tiap rekening punya No. & tanggal BAST/BASTHP (boleh sama untuk beberapa rekening)
@@ -153,8 +153,8 @@
           ${!jmlTarget ? '<div class="pita">Sub-kegiatan ini belum punya barang DPA / kontrak di aplikasi — minta Admin mengunggah DPA Rincian / SP. Barang tetap bisa dipilih dari Master Barang (diberi ⚠).</div>' : ""}
           ${bisa ? `<div class="baris-alat" style="margin-top:8px">
             <button class="tombol" type="button" data-tambah>＋ Tambah manual</button>
-            ${MASUK ? `<button class="tombol${A.adaKontrak ? " utama" : ""}" type="button" data-dari-sp title="Barang persediaan dari kontrak / SP sub-kegiatan ini (makan minum, jasa, dan belanja modal tidak ikut)">⤓ Input dari Kontrak (SP)</button>
-            <button class="tombol${A.adaKontrak ? "" : " utama"}" type="button" data-dari-dpa title="Barang persediaan dari DPA sub-kegiatan ini, menurut rekening belanja persediaan">⤓ Input dari DPA</button>`
+            ${MASUK ? `<button class="tombol${det.sp ? " utama" : ""}" type="button" data-dari-sp title="Barang persediaan dari kontrak / SP sub-kegiatan ini (makan minum, jasa, dan belanja modal tidak ikut)">⤓ Input dari Kontrak (SP) — ${det.sp ? det.sp + " barang" : det.adaSp ? "tidak ada persediaan" : "belum ada SP"}</button>
+            <button class="tombol${!det.sp && det.dpa ? " utama" : ""}" type="button" data-dari-dpa title="Barang persediaan dari DPA sub-kegiatan ini, menurut rekening belanja persediaan">⤓ Input dari DPA — ${det.dpa ? det.dpa + " barang" + (det.sp ? " di luar SP" : "") : det.adaDpa ? "semua sudah di SP" : "tidak ada persediaan"}</button>`
               : '<button class="tombol" type="button" data-otomatis title="Barang yang ada stoknya (saldo awal bulan + barang masuk) — jumlah keluar = stok, bisa diubah">⤓ Input sesuai stok</button>'}
             ${MASUK ? '<button class="tombol" type="button" data-dari-spj title="Barang dari SPJ GU (belanja toko / meterai, menurut tanggal dibayar) dan SPJ LS (pengiriman / BA Serah Terima) bulan ini — dipilih dulu sebelum dimasukkan">⤓ Input dari SPJ</button>' : ""}
             ${MASUK ? "" : `<button class="tombol utama" type="button" data-sama-masuk title="Barang keluar = barang masuk bulan ini (barang, jumlah, dan harga sama)">= Sama dengan Barang Masuk ${App.esc(BLN[m - 1])}</button>`}
@@ -327,22 +327,32 @@
     const RE_MODAL = /^(?!.*(tinta|toner|cartridge|catridge|kertas|kabel)).*(printer|scanner|\bpc\b|laptop|komputer|computer|print scan|\bkursi\b|\bsofa\b|\bmeja\b|\blemari\b|\bac \d|drone|camera|kamera|proyektor)/i;
     const persediaan = (nama, b) => { if (b && Object.keys(b.dpa || {}).length && rekKel[b.kelompok]) return true;
       return !RE_MAKAN.test(nama || "") && !RE_JASA.test(nama || "") && !(b ? false : RE_MODAL.test(nama || "")); };
+    // deteksi per sub-kegiatan & bulan terpilih: apa yang tersedia di SP dan di DPA (dipakai tombol dan jendela pilihan)
+    function isiSp() { const semua = calonKontrak(), calon = semua.filter((c) => persediaan(c.teks, D.petaBarang[c.barang])); return { semua, calon }; }
+    function isiDpa() {
+      const A = acuan(), nihil = P.rekeningNihil(NR, st.sub, T, Number(st.bulan));   // rekening NIHIL (Admin) tidak ditawarkan
+      const dpa = D.barang.filter((b) => A.peta[b.id] && A.peta[b.id].dpa && rekKel[b.kelompok] && !nihil.has(b.kelompok));
+      const urut = P.urutKelompok(), rapi = (a) => a.sort((x, y) => urut.indexOf(x.kelompok) - urut.indexOf(y.kelompok) || String(x.nama).localeCompare(y.nama, "id"));
+      // sudah ada SP: barang yang seluruhnya sudah di SP tidak ditampilkan (agar tidak dobel); yang belum dikontrakkan tidak dicentang
+      return { dpa, langsung: rapi(dpa.filter((b) => !A.adaKontrak || (P.bendaPos(b) && !A.peta[b.id].kontrak))), belumK: rapi(belumDikontrak(A, nihil).filter((b) => dpa.includes(b))) };
+    }
+    let DET = null;
+    function deteksi() {
+      if (!DET || DET.D !== D || DET.NR !== NR || DET.k !== st.sub + "|" + st.bulan) { const s = isiSp(), d = isiDpa(); DET = { D, NR, k: st.sub + "|" + st.bulan, sp: s.calon.length, adaSp: s.semua.length > 0, dpa: d.langsung.length + d.belumK.length, adaDpa: d.dpa.length > 0 }; }
+      return DET;
+    }
     async function inputDariSp() {
-      const semua = calonKontrak(), bln = BLN[st.bulan - 1];
+      const { semua, calon } = isiSp(), bln = BLN[st.bulan - 1];
       if (!semua.length) return App.toast(`Belum ada kontrak (SP) sub-kegiatan ini s.d. akhir ${bln}. Pakai ⤓ Input dari DPA.`, 7000);
-      const calon = semua.filter((c) => persediaan(c.teks, D.petaBarang[c.barang])), lain = [...new Set(semua.filter((c) => !calon.includes(c)).map((c) => c.teks))];
+      const lain = [...new Set(semua.filter((c) => !calon.includes(c)).map((c) => c.teks))];
       if (!calon.length) return App.toast(`SP sub-kegiatan ini s.d. akhir ${bln} tidak berisi barang persediaan (isinya: ${lain.slice(0, 4).join(", ")}${lain.length > 4 ? ", …" : ""}). Pakai ⤓ Input dari DPA.`, 9000);
       const pilih = await pilihCalon("⤓ Barang persediaan dari Kontrak (SP)", `Diambil dari SP yang sudah terbit s.d. akhir ${bln} (harga + PPN; SP “PPN 12%” = 11% efektif). Ubah jumlahnya sesuai BAST.`
         + (lain.length ? ` <br><i>Tidak ditampilkan karena bukan persediaan (${lain.length}): ${App.esc(lain.join("; "))}.</i><br>` : ""), calon);
       if (pilih) terapkan(pilih, false);
     }
     async function inputDariDpa() {
-      const A = acuan(), bln = BLN[st.bulan - 1], nihil = P.rekeningNihil(NR, st.sub, T, Number(st.bulan));   // rekening NIHIL (Admin) tidak ditawarkan
-      const dpa = D.barang.filter((b) => A.peta[b.id] && A.peta[b.id].dpa && rekKel[b.kelompok] && !nihil.has(b.kelompok));
+      const { dpa, langsung, belumK } = isiDpa(), bln = BLN[st.bulan - 1];
       if (!dpa.length) return App.toast("DPA sub-kegiatan ini tidak punya barang persediaan, atau DPA Rincian belum diunggah (Admin: Pusat Upload).", 7000);
-      const urut = P.urutKelompok(), rapi = (a) => a.sort((x, y) => urut.indexOf(x.kelompok) - urut.indexOf(y.kelompok) || String(x.nama).localeCompare(y.nama, "id"));
-      // sudah ada SP: barang yang seluruhnya sudah di SP tidak ditampilkan (agar tidak dobel); yang belum dikontrakkan tidak dicentang
-      const langsung = rapi(dpa.filter((b) => !A.adaKontrak || (P.bendaPos(b) && !A.peta[b.id].kontrak))), belumK = rapi(belumDikontrak(A, nihil).filter((b) => dpa.includes(b)));
       const diSp = dpa.length - langsung.length - belumK.length, calon = calonDpa(langsung).concat(calonBelumKontrak(belumK));
       calon.forEach((c) => { const b = D.petaBarang[c.barang]; c.info = `${rekKel[b.kelompok]} ${b.kelompok} · ${c.info}`; });
       if (!calon.length) return App.toast("Semua barang persediaan di DPA sub-kegiatan ini sudah ada di SP. Pakai ⤓ Input dari Kontrak (SP).", 7000);
