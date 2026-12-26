@@ -89,6 +89,13 @@ App.daftarModul({
     const rekCocok = (jenis, daftar) => (jenis === "perjadin" ? daftar.find((r) => /perjalanan dinas biasa/i.test(r.nama || "")) || daftar.find((r) => /perjalanan dinas/i.test(r.nama || "") && !/dalam kota/i.test(r.nama || ""))
       : jenis === "perjadin_dk" ? daftar.find((r) => /perjalanan dinas dalam kota/i.test(r.nama || "")) || daftar.find((r) => /dalam kota/i.test(r.nama || "")) : jenis === "honor" ? daftar.find((r) => /honor/i.test(r.nama || ""))
       : jenis === "materai" ? daftar.find((r) => /m[ae]terai/i.test(r.nama || "")) || daftar.find((r) => /benda pos/i.test(r.nama || "")) : null) || null;
+    // perjalanan dinas: rekening baku, tidak diketik — diambil dari DPA sub-kegiatan yang berlaku pada tanggal dibayar
+    const REK_PD = { perjadin: ["5.1.02.04.001.00001", "Belanja Perjalanan Dinas Biasa"], perjadin_dk: ["5.1.02.04.001.00003", "Belanja Perjalanan Dinas Dalam Kota"] };
+    function rekPd(jenis, k, tgl) {
+      const daftar = rekDpa(k, tgl), [kode, nama] = REK_PD[jenis], r = daftar.find((x) => x.kode === kode) || rekCocok(jenis, daftar);
+      return { kode: r ? r.kode : kode, nama: (r && r.nama) || nama, pagu: r ? Number(r.jumlah) || 0 : 0, ada: !!r, adaDpa: daftar.length > 0 };
+    }
+    const pakaiPd = (kid, kode, kecuali) => gu.filter((x) => x.kegiatan === kid && x.rekKode === kode && x.id !== kecuali).reduce((s, x) => s + hitung(x).b, 0);
     const tokoLike = (p) => p.jenis === "toko" || p.jenis === "materai";
     // meterai: jumlah lembar dibeli (semua baris), dipakai (daftar penggunaan), sisa
     // kartu stok meterai (satu OPD, semua sub-kegiatan): berkas meterai selain Draf, urut tanggal; sisa pembelian sebelumnya terbawa
@@ -164,7 +171,8 @@ App.daftarModul({
       { uraian: "Biaya transport", vol: 1, satuan: "PP", tarif: 0, riil: false }];
     async function baru(jenis) {
       if (!bisaTulis || !sub) return;
-      const k = cariKeg(sub), daftar = rekDpa(k), r = rekCocok(jenis, daftar) || {};
+      if (PJ) { const c = rekPd(jenis, cariKeg(sub), hariIni); if (c.adaDpa && !c.ada) return App.toast("Rekening " + c.nama + " tidak ada di DPA sub-kegiatan ini.", 7000); }
+      const k = cariKeg(sub), daftar = rekDpa(k), r = (PJ ? rekPd(jenis, k, hariIni) : rekCocok(jenis, daftar)) || {};
       const prev = gu.filter((x) => x.kegiatan === sub && x.jenis === jenis).sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || ""))).slice(-1)[0];
       const p = { tahun: T, kegiatan: sub, jenis, status: "Draf", tanggal: hariIni, tglSurat: "", noBukti: "", rekKode: r.kode || (prev && prev.rekKode) || "", rekNama: r.nama || (prev && prev.rekNama) || "",
         uraian: r.nama || (prev && prev.uraian) || "" };
@@ -229,6 +237,8 @@ App.daftarModul({
           <label style="flex:1;min-width:280px">Sub-kegiatan <select class="pilih-sub" style="width:100%"><option value="">— pilih sub-kegiatan —</option>${opsi}</select></label>
           ${sub ? `${PJ ? "" : `<button type="button" class="tombol" data-kartu-mt>${kartuMt ? "← Daftar berkas" : "📮 Kartu stok meterai"}</button>`}<button type="button" class="tombol" data-cetak>🖨 Cetak ${kartuMt ? "kartu stok" : "daftar"}</button>` : ""}</div>
           ${sub && bisaTulis ? `<div class="baris-alat" style="margin:10px 0 0"><span class="kecil"><b>Buat berkas baru:</b></span>${Object.entries(JENIS).filter(([kd]) => isPj({ jenis: kd }) === PJ).map(([kd, j]) => `<button type="button" class="tombol utama" data-baru="${kd}" title="${e(j.ket)}">＋ ${j.ikon} ${e(j.label)}</button>`).join("")}</div>` : ""}
+          ${PJ && sub ? `<div class="tabel-bungkus" style="margin:10px 0 0"><table><thead><tr><th>Rekening menurut DPA</th><th class="angka">Pagu DPA (Rp)</th><th class="angka">Berkas di aplikasi (Rp)</th><th class="angka">Sisa (Rp)</th></tr></thead><tbody>${Object.keys(REK_PD).map((jn) => { const r = rekPd(jn, cariKeg(sub), hariIni), pk = pakaiPd(sub, r.kode);
+            return `<tr><td>${e(r.kode)} ${e(r.nama)}</td>${r.ada ? `<td class="angka">${rp(r.pagu)}</td><td class="angka">${rp(pk)}</td><td class="angka"${r.pagu < pk ? ' style="color:var(--bahaya);font-weight:700"' : ""}>${rp(r.pagu - pk)}</td>` : `<td colspan="3" class="kecil">${r.adaDpa ? "tidak dianggarkan di sub-kegiatan ini" : "DPA sub-kegiatan ini belum diunggah"}</td>`}</tr>`; }).join("")}</tbody></table></div>` : ""}
           <p class="kecil" style="margin:8px 0 0">Belanja yang dibayar <b>Bendahara Pengeluaran</b> (UP/GU). ${PJ ? "Satu berkas = satu SPT (bisa beberapa peserta)." : `Satu berkas = satu bukti pembayaran. Perjalanan dinas ada di menu <a href="#/spj-perjadin">Perjalanan Dinas</a>.`} Isi datanya, lalu cetak / unduh Word semua dokumennya.
           Berkas berstatus <b>Sudah dibayar</b> masuk otomatis ke <a href="#/spj-laporan">Laporan SPJ Bulanan</a> (kolom UP/GU/TU) pada bulan tanggal dibayarnya.
           Nama & NIP pegawai diambil dari menu <a href="#/spj-pegawai">Daftar Pegawai</a>; pejabat dari <a href="#/spj-penandatangan">Penandatangan</a>.</p></div>
@@ -476,6 +486,9 @@ App.daftarModul({
       if (kurangPj.length) a.push(`Penandatangan belum ada: ${kurangPj.join(", ")} (menu <a href="#/spj-penandatangan">Penandatangan</a>).`);
       if (!p.rekKode) a.push("Kode rekening belanja belum diisi.");
       if (!x.b) a.push("Jumlah uang masih 0.");
+      if (PJ) { const r = rekPd(p.jenis, x.k, p.tanggal); if (r.adaDpa && !r.ada) a.push(`Rekening <b>${e(r.nama)}</b> tidak ada di DPA sub-kegiatan ini.`);
+        else if (p.rekKode && p.rekKode !== r.kode) a.push("Rekening berkas ini berbeda dengan DPA — klik <b>Samakan dengan DPA</b>.");
+        if (r.ada && pakaiPd(p.kegiatan, r.kode, p.id) + x.b > r.pagu) a.push(`Melebihi pagu DPA rekening ini sebesar <b>Rp ${rp(pakaiPd(p.kegiatan, r.kode, p.id) + x.b - r.pagu)}</b>.`); }
       if (tokoLike(p) && !(p.toko || {}).nama) a.push("Nama toko / penyedia belum diisi.");
       if (p.jenis === "materai") { const st = stokMt(p); if (!st.beli) a.push("Jumlah lembar meterai yang dibeli masih 0."); if (st.sisa < 0) a.push(`Meterai dipakai (${angkaV(st.pakai)}) lebih banyak dari yang tersedia (${angkaV(st.ada)}).`); }
       if (p.jenis === "honor") { if (!(p.orang || []).length) a.push("Belum ada penerima honor."); (p.orang || []).forEach((o, i) => { if (!o.nama) a.push(`Nama penerima ke-${i + 1} belum diisi.`); }); }
@@ -484,6 +497,13 @@ App.daftarModul({
         (p.peserta || []).forEach((o) => { if (!totPeserta(o)) a.push(`Rincian biaya <b>${e(o.nama || "peserta")}</b> masih 0.`); }); }
       if (p.status === "Sudah dibayar" && !p.tanggal) a.push("Status <b>Sudah dibayar</b> tetapi tanggal dibayar kosong — belum masuk Laporan SPJ Bulanan.");
       return a.length ? a : ["Semua isian sudah lengkap."];
+    }
+    function rekPdHtml(p, k) {
+      const r = rekPd(p.jenis, k, p.tanggal), beda = p.rekKode !== r.kode;
+      return `<label class="lebar">Rekening belanja <input value="${e(((p.rekKode || "") + " " + (p.rekNama || "")).trim())}" readonly tabindex="-1" style="background:#f1f3f5"></label>
+        ${beda && bisaTulis ? `<div class="lebar" style="grid-column:1/-1"><button type="button" class="tombol kecil-btn" data-samakan-rek>Samakan dengan DPA: ${e(r.kode)} ${e(r.nama)}</button></div>` : ""}
+        <div class="kecil" style="grid-column:1/-1">${r.ada ? `Pagu DPA <b>Rp ${rp(r.pagu)}</b> · berkas lain Rp ${rp(pakaiPd(p.kegiatan, r.kode, p.id))} · berkas ini Rp <span data-h="rk:ini"></span> · sisa <b>Rp <span data-h="rk:sisa"></span></b>`
+          : r.adaDpa ? "⚠ Rekening ini tidak dianggarkan di DPA sub-kegiatan ini." : "DPA sub-kegiatan ini belum diunggah, jadi pagu belum bisa ditampilkan."}</div>`;
     }
     function gambarDetail(p) {
       const x = konteks(p), mati = bisaTulis ? "" : " disabled", k = x.k, J = JENIS[p.jenis] || JENIS.toko;
@@ -582,8 +602,8 @@ App.daftarModul({
             ${inp("tglSurat", "Tanggal kwitansi & surat (kosong = tanggal & bulan ditulis tangan)", { tipe: "date" })}
             ${tokoLike(p) ? inp("noKwitansi", "Nomor Kwitansi (otomatis +1, bisa diubah; kosong = tulis tangan)", { ph: kwBerikut(p) ? "berikutnya: " + kwBerikut(p) : "isi nomor pertama" }) : ""}
           </div></details>
-          <details open><summary><b>2. Rekening & uraian</b></summary><div class="form-spj">
-            ${inp("rekKode", "Kode rekening belanja", { list: "spjgu-rek" })}${inp("rekNama", "Nama rekening belanja")}
+          <details open><summary><b>2. Rekening${PJ ? " (otomatis dari DPA)" : " & uraian"}</b></summary><div class="form-spj">
+            ${PJ ? rekPdHtml(p, k) : inp("rekKode", "Kode rekening belanja", { list: "spjgu-rek" }) + inp("rekNama", "Nama rekening belanja")}
             ${tokoLike(p) ? inp("uraian", "Uraian belanja (ditulis di kwitansi)", { ph: "Belanja Materai", lebar: 1 }) : ""}
             <datalist id="spjgu-rek">${rekList.map((r) => `<option value="${e(r.kode)}">${e(r.nama)}</option>`).join("")}</datalist>
           </div></details>
@@ -597,6 +617,7 @@ App.daftarModul({
     function segarkan() {
       const p = cariGu(buka), w = el.querySelector(".pratinjau"); if (!p || !w) return;
       const x = konteks(p), set = (key, v) => el.querySelectorAll(`[data-h="${key}"]`).forEach((c) => (c.textContent = v));
+      if (PJ) { const r = rekPd(p.jenis, x.k, p.tanggal); set("rk:ini", rp(x.b)); set("rk:sisa", rp(r.pagu - pakaiPd(p.kegiatan, r.kode, p.id) - x.b)); }
       set("tot:b", rp(x.b)); set("tot:net", rp(x.net)); set("tot:pj", rp(x.b - x.net));
       (p.items || []).forEach((it, i) => set("it:" + i, rp(jmlBaris(it.vol, it.harga))));
       x.pj.forEach((t, i) => set("pj:" + i, rp(t.jml)));
@@ -668,6 +689,7 @@ App.daftarModul({
       if ("word" in d && p) return App.keWord((PJ ? "SPJ " : "SPJ GU ") + judulBerkas(p), el.querySelector(".pratinjau"), { ukuran: 11 });
       if (!p || !bisaTulis) return;
       const ulang = () => { nantiSimpan(p); gambar(); };
+      if ("samakanRek" in d) { const r = rekPd(p.jenis, cariKeg(p.kegiatan), p.tanggal); p.rekKode = r.kode; p.rekNama = r.nama; return ulang(); }
       if ("tambahIt" in d) { (p.items = p.items || []).push({ nama: "", vol: 1, satuan: "", harga: 0 }); return ulang(); }
       if ("hapusIt" in d) { p.items.splice(Number(d.hapusIt), 1); return ulang(); }
       if ("tambahPj" in d) { const t0 = PRESET[Number(d.tambahPj)]; (p.pajak = p.pajak || []).push(t0 ? { nama: t0[0], tarif: t0[1], dasar: t0[2] } : { nama: "Pajak", tarif: 0, dasar: "bruto" }); return ulang(); }
@@ -704,7 +726,7 @@ App.daftarModul({
         if (d.isi === "tanggal" && !val) { t.value = p.tanggal || hariIni; return; }
         if (d.isi === "rekKode") { const r = rekDpa(cariKeg(p.kegiatan)).find((y) => y.kode === val); if (r) { p.rekNama = r.nama; if (tokoLike(p) && !p.uraian) p.uraian = r.nama; } }
         p[d.isi] = val; nantiSimpan(p);
-        return ["status", "rekKode"].includes(d.isi) ? gambar() : segarkan();
+        return ["status", "rekKode"].concat(PJ ? "tanggal" : []).includes(d.isi) ? gambar() : segarkan();
       }
       if (d.spt) { p.spt = p.spt || {}; let vs = v; if (d.oto != null) { if (vs === d.oto) vs = ""; if (!vs) t.value = d.oto; } p.spt[d.spt] = vs; nantiSimpan(p); return ["tglBerangkat", "tglKembali", "tgl"].includes(d.spt) ? gambar() : segarkan(); }
       if (d.toko) { p.toko = p.toko || {}; p.toko[d.toko] = v;
