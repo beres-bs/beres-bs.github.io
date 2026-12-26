@@ -19,7 +19,7 @@ App.daftarModul({
     const NIHIL = await App.db.semua("nihil").catch(() => []);   // bulan yang dinyatakan nihil per sub-kegiatan (menu Input per Sub-Kegiatan)
     const NR = await App.db.semua("nihilrek").catch(() => []);   // rekening belanja yang dinihilkan Admin per sub-kegiatan
     let NIHIL_REK = new Set();                                   // kelompok nihil untuk lembar sub-kegiatan yang sedang disusun
-    // untuk cetak "Kontrol DPA & Kontrak/SP"
+    // untuk cetak "Kontrol DPA" dan "Kontrol Kontrak/SP"
     await App.muatSkrip("inti/kontrol.js");
     const REAL = (await App.db.semua("realisasi").catch(() => [])).filter((r) => r.tahun == D.tahun);
     const PNY = await App.db.semua("penyedia").catch(() => []);
@@ -314,9 +314,9 @@ App.daftarModul({
       if (st.cakupan === "sub") {
         const ids = subIds();
         html = ids.map((id) => lembar(p, lots.filter((l) => l.sub === id), id, "LAPORAN PERSEDIAAN BARANG PAKAI HABIS PER SUB KEGIATAN", infoSub(id), id === "_tanpa" ? null : pptkSub(id))).join("");
-      } else if (st.cakupan === "kontrol") {
+      } else if (st.cakupan === "kontrol" || st.cakupan === "kontrolk") {
         const ids = subIds().filter((id) => id !== "_tanpa");
-        html = ids.map((id) => App.htmlKontrolPersediaan(D, { sub: id, bulan: p.sampai, realisasi: REAL, penyedia: PNY, pejabat: pj, pptk: pptkSub(id), nihilRek: P.rekeningNihil(NR, id, T, p.sampai, p.sampai) }).html).join("")
+        html = ids.map((id) => App.htmlKontrolPersediaan(D, { jenis: st.cakupan === "kontrol" ? "dpa" : "kontrak", sub: id, bulan: p.sampai, realisasi: REAL, penyedia: PNY, pejabat: pj, pptk: pptkSub(id), nihilRek: P.rekeningNihil(NR, id, T, p.sampai, p.sampai) }).html).join("")
           || '<div class="pita">Belum ada sub-kegiatan dengan barang DPA / kontrak.</div>';
       } else if (st.cakupan === "rincian") {
         html = lembar(p, lots, null, "LAPORAN PERSEDIAAN BARANG PAKAI HABIS (RINCIAN)", infoOpd(), null);
@@ -330,8 +330,8 @@ App.daftarModul({
       el.querySelector(".p-bulan").hidden = !(st.jenis === "bulan" || st.jenis === "sd");
       el.querySelector(".p-tw").hidden = st.jenis !== "tw";
       el.querySelector(".p-smt").hidden = st.jenis !== "smt";
-      el.querySelector(".p-sub").hidden = !(st.cakupan === "sub" || st.cakupan === "opname" || st.cakupan === "kontrol");
-      el.querySelector(".p-kendali").hidden = st.cakupan === "opname" || st.cakupan === "kontrol";
+      el.querySelector(".p-sub").hidden = !(st.cakupan === "sub" || st.cakupan === "opname" || /^kontrol/.test(st.cakupan));
+      el.querySelector(".p-kendali").hidden = st.cakupan === "opname" || /^kontrol/.test(st.cakupan);
       el.querySelectorAll("[data-kendali]").forEach((b) => b.classList.toggle("utama", b.dataset.kendali === (st.kendali || "")));
     }
 
@@ -349,7 +349,7 @@ App.daftarModul({
           <label class="p-smt">Semester <select class="c-smt">${opsi([[1, "I (Jan–Jun)"], [2, "II (Jul–Des)"]], st.smt)}</select></label>
         </div>
         <div class="baris-alat"${sembunyi}>
-          <label>Cetak <select class="c-cakupan">${opsi(ADMIN ? [["sub", "Per sub-kegiatan"], ["kontrol", "Kontrol DPA & Kontrak/SP per sub-kegiatan"], ["rincian", "Rincian semua barang (OPD)"], ["rekap", "Rekap (per rekening & per sub-kegiatan)"], ["opname", "Lembar stock opname"]] : [["sub", "Per sub-kegiatan"], ["kontrol", "Kontrol DPA & Kontrak/SP per sub-kegiatan"]], st.cakupan)}</select></label>
+          <label>Cetak <select class="c-cakupan">${opsi(ADMIN ? [["sub", "Per sub-kegiatan"], ["kontrol", "Kontrol DPA per sub-kegiatan"], ["kontrolk", "Kontrol Kontrak/SP per sub-kegiatan"], ["rincian", "Rincian semua barang (OPD)"], ["rekap", "Rekap (per rekening & per sub-kegiatan)"], ["opname", "Lembar stock opname"]] : [["sub", "Per sub-kegiatan"], ["kontrol", "Kontrol DPA per sub-kegiatan"], ["kontrolk", "Kontrol Kontrak/SP per sub-kegiatan"]], st.cakupan)}</select></label>
           <label class="p-sub">Sub-kegiatan <select class="c-sub" style="max-width:420px">${opsi([["_semua", "— Semua sub-kegiatan (satu halaman per sub) —"]].concat(subList.map((k) => [k.id, labelSub(k.id)]), [["_tanpa", labelSub("_tanpa")]]), st.sub)}</select></label>
           <label${ADMIN ? "" : ' hidden'}>Cakupan <select class="c-bidang" style="max-width:340px">${P.pilihanBidang().map((o) => `<option value="${App.esc(o.nilai)}"${o.nilai === st.bidang ? " selected" : ""}>${App.esc(o.label)}</option>`).join("")}</select></label>
         </div>
@@ -386,7 +386,7 @@ App.daftarModul({
     // beberapa lembar (mis. semua sub-kegiatan) → dicetak satu per satu agar nomor halaman tiap sub-kegiatan mulai dari 1
     el.querySelector("[data-cetak]").onclick = () => App.cetakPerLembar(el.querySelector(".wadah-cetak"));
     // unduh langsung, tampilan sama dengan cetakan (tiap sub-kegiatan: halaman PDF sendiri / sheet Excel sendiri)
-    const namaUnduh = () => { const p = periode(); return (st.cakupan === "kontrol" ? "Kontrol DPA Kontrak " : "Laporan Persediaan ") + (st.sub !== "_semua" && D.petaKeg[st.sub] ? D.petaKeg[st.sub].kode + " " : "") + p.judul.replace(/[^\w .-]/g, ""); };
+    const namaUnduh = () => { const p = periode(); return (st.cakupan === "kontrol" ? "Kontrol DPA " : st.cakupan === "kontrolk" ? "Kontrol Kontrak SP " : "Laporan Persediaan ") + (st.sub !== "_semua" && D.petaKeg[st.sub] ? D.petaKeg[st.sub].kode + " " : "") + p.judul.replace(/[^\w .-]/g, ""); };
     el.querySelector("[data-pdf]").onclick = () => App.unduh("pdf", el.querySelector(".wadah-cetak"), namaUnduh());
     el.querySelector("[data-excel]").onclick = () => App.unduh("excel", el.querySelector(".wadah-cetak"), namaUnduh());    if (st.sub !== "_semua" && st.sub !== "_tanpa" && !D.petaKeg[st.sub]) st.sub = "_semua";
     gambar();

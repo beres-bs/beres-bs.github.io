@@ -15,24 +15,24 @@ App.daftarModul({
     const st = { sub: "", bulan: App.bulanIni(), tab: "masuk" };
     try { Object.assign(st, JSON.parse(sessionStorage.getItem("transaksi_sub") || "{}"), JSON.parse(sessionStorage.getItem("persediaan_sub_tab") || "{}")); } catch (e) {}
     if (!pilihSub.some((x) => x.nilai === st.sub)) st.sub = (pilihSub[0] || {}).nilai || "";
-    const TAB = [["masuk", "📥 Barang Masuk (Pembelian)"], ["keluar", "📤 Barang Keluar (Pemakaian)"], ["laporan", "🖨 Cetak Laporan"], ["kontrol", "📊 Kontrol DPA & Kontrak/SP"]];
-    // tab Kontrol: DPA vs Kontrak/SP vs Pembelian (BAST) vs SPJ Fungsional, per rekening & per barang (s.d. bulan terpilih)
-    async function tabKontrol(wadah) {
+    const TAB = [["masuk", "📥 Barang Masuk (Pembelian)"], ["keluar", "📤 Barang Keluar (Pemakaian)"], ["laporan", "🖨 Cetak Laporan"], ["kontrol", "📊 Kontrol DPA"], ["kontrolk", "📑 Kontrol Kontrak/SP"]];
+    // tab Kontrol DPA (DPA vs pembelian vs SPJ Fungsional) dan Kontrol Kontrak/SP (SP vs pembelian), s.d. bulan terpilih
+    async function tabKontrol(wadah, jenis) {
       await App.muatSkrip("inti/persediaan.js");
       await App.muatSkrip("inti/kontrol.js");
       const P = App.Persediaan;
       const [D, realisasi, penyedia, pj, ttd] = await Promise.all([P.muat(), App.db.semua("realisasi").catch(() => []), App.db.semua("penyedia").catch(() => []), P.pejabat(), App.db.semua("penandatangan").catch(() => [])]);
       const pptk = App.pptkDari(st.sub, { penandatangan: App.versiPada(ttd), kegiatan: D.kegiatan, kontrak: D.kontrak }) || {};
       const NR = await App.db.semua("nihilrek").catch(() => []);
-      const H = App.htmlKontrolPersediaan(D, { sub: st.sub || "_kosong", bulan: st.bulan, realisasi: realisasi.filter((r) => r.tahun == T), penyedia, pejabat: pj, pptk, nihilRek: P.rekeningNihil(NR, st.sub, T, Number(st.bulan), Number(st.bulan)) });
+      const H = App.htmlKontrolPersediaan(D, { jenis, sub: st.sub || "_kosong", bulan: st.bulan, realisasi: realisasi.filter((r) => r.tahun == T), penyedia, pejabat: pj, pptk, nihilRek: P.rekeningNihil(NR, st.sub, T, Number(st.bulan), Number(st.bulan)) });
       wadah.innerHTML = `<style>@page { size: 330mm 215mm; margin: 8mm 8mm; }</style>
         <div class="kartu tak-cetak"><div class="baris-alat"><button class="tombol utama" type="button" data-cetak-k>🖨 Cetak (F4)</button><button class="tombol" type="button" data-pdf-k>⤓ PDF</button><button class="tombol" type="button" data-excel-k>⤓ Excel</button>
-          <span class="kecil">Kontrol s.d. bulan terpilih: pagu DPA per rekening, barang DPA vs kontrak / SP, pembelian (BAST), dan SPJ Fungsional. ⚠ = perlu dicek.</span></div></div>
+          <span class="kecil">${jenis === "dpa" ? "Kontrol DPA s.d. bulan terpilih: pagu per rekening, barang DPA, pembelian (BAST), SPJ Fungsional, dan sisa DPA." : "Kontrol Kontrak/SP s.d. bulan terpilih: barang persediaan di SP, pembelian (BAST), dan sisa kontrak."} ⚠ = perlu dicek.</span></div></div>
         <div class="wadah-cetak">${H.html}</div>`;
       document.getElementById("kop-cetak").innerHTML = "";
       wadah.querySelector("[data-cetak-k]").onclick = () => window.print();
       const k = D.petaKeg[st.sub] || {};
-      const nama = `Kontrol DPA Kontrak ${k.kode || ""} s.d. ${App.BULAN[st.bulan - 1]} ${T}`;
+      const nama = `Kontrol ${jenis === "dpa" ? "DPA" : "Kontrak SP"} ${k.kode || ""} s.d. ${App.BULAN[st.bulan - 1]} ${T}`;
       wadah.querySelector("[data-pdf-k]").onclick = () => App.unduh("pdf", wadah.querySelector(".wadah-cetak"), nama);
       wadah.querySelector("[data-excel-k]").onclick = () => App.unduh("excel", wadah.querySelector(".wadah-cetak"), nama);
     }
@@ -54,10 +54,10 @@ App.daftarModul({
     async function gambar() {
       try { sessionStorage.setItem("transaksi_sub", JSON.stringify({ sub: st.sub, bulan: st.bulan })); sessionStorage.setItem("persediaan_sub_tab", JSON.stringify({ tab: st.tab })); } catch (e) {}
       el.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("utama", b.dataset.tab === st.tab));
-      if (!st.sub && !["laporan", "kontrol"].includes(st.tab)) { wadah.innerHTML = '<div class="pita">Belum ada sub-kegiatan TA ' + T + '. Admin perlu mengunggah Rekap Belanja DPA di Pusat Upload. Format laporan kosong tetap bisa dicetak di tab 🖨 Cetak Laporan.</div>'; return; }
+      if (!st.sub && !["laporan", "kontrol", "kontrolk"].includes(st.tab)) { wadah.innerHTML = '<div class="pita">Belum ada sub-kegiatan TA ' + T + '. Admin perlu mengunggah Rekap Belanja DPA di Pusat Upload. Format laporan kosong tetap bisa dicetak di tab 🖨 Cetak Laporan.</div>'; return; }
       wadah.innerHTML = '<p class="kecil">Memuat…</p>';
       try {
-        if (st.tab === "kontrol") await tabKontrol(wadah);
+        if (st.tab === "kontrol" || st.tab === "kontrolk") await tabKontrol(wadah, st.tab === "kontrol" ? "dpa" : "kontrak");
         else if (st.tab === "laporan") {
           App._laporanTertanam = { sub: st.sub, bulan: st.bulan };
           // modul laporan tidak lagi ada di menu → dimuat saat tab ini dibuka

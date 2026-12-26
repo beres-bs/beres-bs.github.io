@@ -71,7 +71,7 @@ window.KONFIG = {
     { judul: "Barang", ikon: "📦", sub: [
         { judul: "Persediaan", ikon: "🗃️", modul: [
             "barang",              // Master Barang (Admin)
-            "persediaan-sub",      // pilih sub-kegiatan & bulan → tab Barang Masuk (pembelian, BAST per rekening) · Barang Keluar (pemakaian) · Cetak Laporan · Kontrol DPA & Kontrak
+            "persediaan-sub",      // pilih sub-kegiatan & bulan → tab Barang Masuk (pembelian, BAST per rekening) · Barang Keluar (pemakaian) · Cetak Laporan · Kontrol DPA · Kontrol Kontrak/SP
             "laporan-persediaan",  // KHUSUS ADMIN: Cetak Laporan Persediaan lengkap — bulan / triwulan / semester / akhir tahun / s.d.,
                                    // per sub-kegiatan (satu / semua), rincian & rekap OPD, stock opname, kontrol semua sub-kegiatan
             "cek-realisasi",       // Cek Kesesuaian SPJ: Barang Masuk vs SPJ Fungsional / LRA (operator: bidangnya; upload SPJ hanya Admin)
