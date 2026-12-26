@@ -166,6 +166,70 @@
     App.toast("✅ PDF diunduh.", 3000);
   };
 
+  /* =================================== PDF SURAT ===================================
+     App.unduhPdfSurat(wadah, nama): surat F4 tegak (SPT, SPD, kwitansi, dll.) persis seperti hasil Cetak.
+     Lembar disusun browser di bingkai tersembunyi memakai gaya cetak, lalu tiap kata, garis, dan gambar ditulis ke PDF
+     di posisi yang sama (teks asli, bukan gambar) → cetak susulan juga pas dengan blankonya. */
+  const gayaCetak = () => { const jalan = (rules) => [...rules].map((r) => {
+      if (r instanceof CSSMediaRule) { const m = r.media.mediaText; return /print/.test(m) ? jalan(r.cssRules) : /screen/.test(m) ? "" : `@media ${m} { ${jalan(r.cssRules)} }`; }
+      return r instanceof CSSPageRule ? "" : r.cssText; }).join("\n");
+    return [...document.styleSheets].map((s) => { if (s.media && /print/.test(s.media.mediaText) === false && s.media.mediaText && !/all|screen/.test(s.media.mediaText)) return ""; try { return jalan(s.cssRules); } catch (x) { return ""; } }).join("\n"); };
+  App.unduhPdfSurat = async (wadah, namaFile) => {
+    const ls = daftarLembar(wadah); if (!ls.length) return App.toast("Tidak ada lembar untuk diunduh.", 4000);
+    App.toast("Menyusun PDF…", 20000);
+    await App.muatSkrip(CDN + "jspdf/2.5.1/jspdf.umd.min.js");
+    const f = document.createElement("iframe"); f.setAttribute("aria-hidden", "true"); f.style.cssText = "position:fixed;left:-20000px;top:0;width:720px;height:1300px;border:0"; document.body.appendChild(f);
+    try {
+      const d = f.contentDocument, w = f.contentWindow; d.open(); d.write("<!doctype html><html lang=id><head><meta charset=utf-8></head><body></body></html>"); d.close();   // doctype: tanpa ini jarak baris tabel berbeda dari hasil Cetak
+      d.body.style.cssText = "margin:0;padding:0;background:#fff";
+      const g = d.createElement("style"); g.textContent = gayaCetak(); d.head.appendChild(g);
+      const akar = d.createElement("div"); akar.id = "isi"; akar.style.cssText = "margin:0;padding:0;border:0;width:180mm;max-width:none"; akar.innerHTML = '<div class="spj-akar"><div class="pratinjau"><div class="surat-wadah"></div></div></div>'; d.body.appendChild(akar);
+      const kelas = [...(ls[0].closest(".spj-akar") ? [] : ["-"])]; if (kelas.length) akar.firstChild.className = "";
+      const salin = ls.map((l) => akar.querySelector(".surat-wadah").appendChild(d.importNode(l, true)));
+      await Promise.all([...d.images].map((im) => (im.complete ? 0 : new Promise((ok) => { im.onload = im.onerror = ok; setTimeout(ok, 5000); }))));
+      // jarak atas isi pertama ikut dihitung (saat mencetak, browser juga memakainya di awal halaman)
+      salin.forEach((l) => { l.style.display = "flow-root"; if (l.lastElementChild) l.lastElementChild.style.marginBottom = "0"; });
+      let doc = null; const hal = []; const { jsPDF } = window.jspdf;
+      const warna = (c) => { const m = String(c).match(/[\d.]+/g) || [0, 0, 0]; return m.length > 3 && Number(m[3]) === 0 ? null : m.slice(0, 3).map(Number); }, hitam = (c) => { const k = warna(c) || [0, 0, 0]; return Math.max(...k) < 90 ? [0, 0, 0] : k; };
+      for (const l of salin) {
+        const datar = l.classList.contains("lanskap"), U = datar ? { w: 330, h: 215, l: 15, t: 12, b: 12, r: 12 } : { w: 215, h: 330, l: 20, t: 12, b: 12, r: 15 }, lebar = l.getBoundingClientRect().width;
+        // isi lebih lebar dari kertas (mis. empat tanda tangan di kwitansi): lembar itu dikecilkan sampai muat, seperti Chrome saat mencetak
+        if (!l.classList.contains("spd-lembar") && l.scrollWidth > lebar + 1) l.style.width = l.scrollWidth + 1 + "px";
+        const R = l.getBoundingClientRect(), MM = (25.4 / 96) * Math.min(1, lebar / R.width), H = (U.h - U.t - U.b) / MM;
+        // pembagian halaman: baris tabel, paragraf, dan blok tanda tangan tidak terpotong
+        const utuh = [...l.querySelectorAll("tr, p, li, .ttd-surat")].map((x) => x.getBoundingClientRect()).filter((b) => b.height && b.height < H * 0.6).map((b) => [b.top - R.top, b.bottom - R.top]);
+        const potong = [0]; for (let a = 0, i = 0; R.height - a > H + 2 && i < 60; i++) { let c = a + H, lagi = true; while (lagi) { lagi = false; for (const [x, y] of utuh) if (x < c - 0.5 && y > c + 0.5 && x > a + 40) { c = x; lagi = true; } } potong.push(c); a = c; }
+        const awal = hal.length; potong.forEach(() => { if (doc) doc.addPage([U.w, U.h], datar ? "landscape" : "portrait"); else doc = new jsPDF({ orientation: datar ? "landscape" : "portrait", unit: "mm", format: [U.w, U.h], compress: true }); hal.push({ U, susul: l.classList.contains("susulan") }); });
+        const ke = (y) => { let i = potong.length - 1; while (i > 0 && y - R.top < potong[i] - 0.5) i--; doc.setPage(awal + i + 1); return U.t + (y - R.top - potong[i]) * MM; }, X = (x) => U.l + (x - R.left) * MM;
+        const semua = [l, ...l.querySelectorAll("*")].map((x) => [x, w.getComputedStyle(x)]).filter(([x, c]) => c.visibility !== "hidden" && c.display !== "none" && x.getClientRects().length);
+        for (const [x, c] of semua) { const k = warna(c.backgroundColor), b = x.getBoundingClientRect(); if (k && x !== l && k.join() !== "255,255,255") { const y = ke(b.top); doc.setFillColor(...k); doc.rect(X(b.left), y, b.width * MM, b.height * MM, "F"); } }
+        for (const [x, c] of semua) { const b = x.getBoundingClientRect(), rapat = c.borderCollapse === "collapse" && /^T[DH]$/.test(x.tagName); if (x === l) continue;
+          for (const [s, x1, y1, x2, y2, dx, dy] of [["Top", b.left, b.top, b.right, b.top, 0, 1], ["Bottom", b.left, b.bottom, b.right, b.bottom, 0, -1], ["Left", b.left, b.top, b.left, b.bottom, 1, 0], ["Right", b.right, b.top, b.right, b.bottom, -1, 0]]) {
+            const t = parseFloat(c["border" + s + "Width"]) || 0, j = c["border" + s + "Style"], k = warna(c["border" + s + "Color"]); if (!t || !k || /none|hidden/.test(j)) continue;
+            doc.setDrawColor(...k); const garis = (tebal, geser) => { doc.setLineWidth(tebal * MM); const yy = ke(b.top) - b.top * MM; doc.line(X(x1 + dx * geser), y1 * MM + yy + dy * geser * MM, X(x2 + dx * geser), y2 * MM + yy + dy * geser * MM); };
+            if (j === "double" && t >= 3) { garis(t / 3, t / 6); garis(t / 3, t * 5 / 6); } else garis(t, rapat ? 0 : t / 2); }
+          // garis tipis kedua di bawah kop (::after)
+          const s = w.getComputedStyle(x, "::after"), g2 = parseFloat(s.borderBottomWidth) || 0; if (s.content !== "none" && s.position === "absolute" && g2 && s.borderBottomStyle === "solid") { const y = ke(b.bottom - (parseFloat(c.borderBottomWidth) || 0) - (parseFloat(s.bottom) || 0) - g2 / 2); doc.setDrawColor(0); doc.setLineWidth(g2 * MM); doc.line(X(b.left), y, X(b.right), y); } }
+        for (const [x] of semua) if (x.tagName === "IMG" && x.naturalWidth) { const b = x.getBoundingClientRect(); try { const cv = document.createElement("canvas"); cv.width = Math.min(x.naturalWidth, 600); cv.height = Math.round(cv.width * x.naturalHeight / x.naturalWidth); cv.getContext("2d").drawImage(x, 0, 0, cv.width, cv.height); const y = ke(b.top); doc.addImage(cv.toDataURL("image/png"), "PNG", X(b.left), y, b.width * MM, b.height * MM, undefined, "FAST"); } catch (e) { console.warn("Gambar tidak ikut di PDF:", e); } }
+        const garisBawah = (x) => { for (let y = x; y && y !== l; y = y.parentElement) { const c = w.getComputedStyle(y); if (/underline/.test(c.textDecorationLine)) return true; if (/inline-block|flex/.test(c.display)) return false; } return false; };
+        const tulis = (t, x, atas, c, fs, lbr) => { t = t.replace(/\u2212/g, "-").replace(/\u2192/g, "->"); const kc = MM / (25.4 / 96); doc.setTextColor(...hitam(c.color)); doc.setFont("helvetica", (Number(c.fontWeight) >= 600 ? "bold" : "") + (c.fontStyle === "italic" ? "italic" : "") || "normal"); doc.setFontSize(fs * 0.75 * kc);
+          // jarak huruf disesuaikan sedikit supaya lebar kata persis seperti di browser
+          const sp = lbr ? (lbr * MM - [...t].reduce((s, h) => s + doc.getTextWidth(h), 0)) / t.length : 0, y = ke(atas) + fs * 0.905 * MM; doc.text(t, X(x), y, Math.abs(sp) > 0.001 ? { charSpace: sp } : undefined); return y; };
+        for (const [x, c] of semua) { const fs = parseFloat(c.fontSize);
+          if (x.tagName === "LI" && x.parentElement.tagName === "OL" && !/none/.test(c.listStyleType)) { const b = x.getBoundingClientRect(), t = [...x.parentElement.children].indexOf(x) + (x.parentElement.start || 1) + ".", p = parseFloat(c.lineHeight) || fs * 1.3; doc.setFontSize(fs * 0.75 * MM / (25.4 / 96)); doc.setFont("helvetica", "normal"); tulis(t, b.left - doc.getTextWidth(t) / MM - 5, b.top + (p - fs * 1.117) / 2, c, fs); }
+          for (const n of x.childNodes) { if (n.nodeType !== 3 || !n.data.trim()) continue; const u = garisBawah(x), r = d.createRange(), brs = [];
+            const satu = (a, b) => { r.setStart(n, a); r.setEnd(n, b); return [...r.getClientRects()].filter((q) => q.width > 0); };
+            for (const m of n.data.matchAll(/[^\s]+/g)) { const a = m.index, b = a + m[0].length, q = satu(a, b); if (!q.length) continue;
+              const bagian = q.length === 1 ? [[m[0], q[0]]] : []; if (q.length > 1) for (let i = a; i < b; i++) { const s = satu(i, i + 1)[0]; if (!s) continue; const z = bagian[bagian.length - 1]; if (z && Math.abs(z[1].top - s.top) < 2) { z[0] += n.data[i]; z[1] = { left: z[1].left, right: s.right, top: s.top }; } else bagian.push([n.data[i], s]); }
+              for (const [t, k] of bagian) { const y = tulis(c.textTransform === "uppercase" ? t.toUpperCase() : t, k.left, k.top, c, fs, k.right - k.left), z = brs[brs.length - 1]; if (z && Math.abs(z.y - y) < 0.3 && z.hal === doc.getCurrentPageInfo().pageNumber) z.x2 = k.right; else brs.push({ x1: k.left, x2: k.right, y, hal: doc.getCurrentPageInfo().pageNumber }); } }
+            if (u) brs.forEach((z) => { doc.setPage(z.hal); doc.setDrawColor(...hitam(c.color)); doc.setLineWidth(fs * 0.06 * MM); doc.line(X(z.x1), z.y + fs * 0.12 * MM, X(z.x2), z.y + fs * 0.12 * MM); }); } }
+      }
+      hal.forEach((h, i) => { if (h.susul) return; doc.setPage(i + 1); doc.setFont("helvetica", "italic"); doc.setFontSize(6.5); doc.setTextColor(136, 136, 136); doc.text(`Halaman ${i + 1} dari ${hal.length}`, h.U.w - h.U.r, h.U.h - 5.5, { align: "right" }); });
+      unduhBlob(doc.output("blob"), (namaFile || "Surat").replace(/[\\/:*?"<>|\n]/g, " ").slice(0, 140) + ".pdf");
+      App.toast("✅ PDF diunduh (F4).", 3000);
+    } finally { f.remove(); }
+  };
+
   /* =================================== EXCEL =================================== */
   const angkaDari = (t) => {
     const s = String(t || "").trim();
