@@ -525,7 +525,7 @@ App.daftarModul({
             ${blok("V.", `Tiba kembali di : ${e(s.dari || KOTA)}<br>(Tempat kedudukan)<br>Pada tanggal : ${v("tgl", tglPanjang(s.tglKembali), tglAtauTitik(""))}`, `Telah diperiksa dengan keterangan bahwa perjalanan tersebut atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya.<div style="text-align:center">Pengguna Anggaran,<div class="ruang-ttd-kecil"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}</div>`)}
             ${blok("VI.", "Catatan Lain-lain", "")}
             <tr><td class="tengah">VII.</td><td colspan="2">PERHATIAN :<br>Pengguna Anggaran / PPK yang menerbitkan SPD, pegawai yang melakukan perjalanan dinas, para pejabat yang mengesahkan tanggal berangkat/tiba, serta bendahara pengeluaran bertanggung jawab berdasarkan peraturan-peraturan Keuangan Negara/Daerah apabila negara/daerah menderita rugi akibat kesalahan, kelalaian, dan kealpaannya.</td></tr>
-          </tbody></table><p class="kecil" style="margin-top:6px">SPD a.n. ${v("org", o.nama)}</p></section>`).join(""); },
+          </tbody></table></section>`).join(""); },
       // satu lembar gabungan semua peserta (kwitansi tetap masing-masing)
       rincian: (p, x) => { const s = p.spt || {}, ps = (p.peserta || []).filter((o) => o.nama), satu = ps.length === 1, tot = ps.reduce((t, o) => t + totPeserta(o), 0);
         if (!ps.length) return "";
@@ -805,7 +805,7 @@ App.daftarModul({
       (p.peserta || []).forEach((o, i) => { set("ps:" + i, rp(totPeserta(o))); (o.biaya || []).forEach((b, j) => set(`by:${i}:${j}`, rp(jmlBaris(b.vol, b.tarif)))); });
       const ul = el.querySelector(".periksa"); if (ul) ul.innerHTML = periksa(p, x).map((t) => `<li>${t}</li>`).join("");
       const D = DOKUMEN[p.jenis] || {}, dokTab = PJ ? TAB_PD.find(([kd]) => kd === tabPd)[2] : null;
-      w.innerHTML = `${isPj(p) && spdSusul() ? "<style>@page { @bottom-right { content: none; } @bottom-center { content: none; } @bottom-left { content: none; } }</style>" : ""}<div class="surat-wadah">${(DOK[p.jenis] || []).filter(([kd]) => (dokTab ? dokTab.includes(kd) : dokAktif(p.jenis, kd)) && D[kd] && !(kd === "laporan" && !hasilBuka(p))).map(([kd]) => D[kd](p, x)).join("") || (PJ && tabPd === "hasil" ? "" : '<p class="kosong tak-cetak">' + (PJ && tabPd !== "semua" ? "Suratnya muncul di sini setelah peserta ditambahkan." : "Tidak ada berkas yang dipilih.") + "</p>")}</div>`;
+      w.innerHTML = `<div class="surat-wadah">${(DOK[p.jenis] || []).filter(([kd]) => (dokTab ? dokTab.includes(kd) : dokAktif(p.jenis, kd)) && D[kd] && !(kd === "laporan" && !hasilBuka(p))).map(([kd]) => D[kd](p, x)).join("") || (PJ && tabPd === "hasil" ? "" : '<p class="kosong tak-cetak">' + (PJ && tabPd !== "semua" ? "Suratnya muncul di sini setelah peserta ditambahkan." : "Tidak ada berkas yang dipilih.") + "</p>")}</div>`;
     }
     function gambar() {
       document.getElementById("kop-cetak").innerHTML = "";
@@ -855,7 +855,9 @@ App.daftarModul({
         .spj-akar .spd-nm .spd-v { display: block; width: 100%; } .spj-akar .spd-np .spd-v { width: 18ch; text-align: left; }
         @media screen { .spj-akar .susulan, .spj-akar .susulan * { color: #c3c9cf !important; border-color: #e3e6e9 !important; } .spj-akar .susulan img { opacity: .25; } .spj-akar .susulan .spd-isi { color: #000 !important; } }
         /* tulisan yang lewat tepi tidak boleh mengecilkan halaman (Chrome menyusutkan semua lembar): posisi blanko & susulan harus sama */
-        @media print { .spj-akar .spd-lembar { overflow: clip; overflow-clip-margin: 3px; border-radius: 0; } }
+        /* SPD tanpa nomor halaman & catatan kaki */
+        @page spd { @bottom-right { content: none; } @bottom-center { content: none; } @bottom-left { content: none; } }
+        @media print { .spj-akar .spd-lembar { page: spd; overflow: clip; overflow-clip-margin: 3px; border-radius: 0; } }
         @media print { .spj-akar .susulan, .spj-akar .susulan * { visibility: hidden !important; } .spj-akar .susulan .spd-isi { visibility: visible !important; } }
         @media print {
           .spj-akar .surat, .spj-akar .surat.lanskap { max-width: none; font-size: 11pt; line-height: 1.3; } .lembar-cetak.lanskap { width: 303mm; margin-left: 0; margin-right: 0; }
