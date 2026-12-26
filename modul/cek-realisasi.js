@@ -36,7 +36,7 @@ App.daftarModul({
         if (r.jenis === "Saldo awal" || !r.kegiatan || !D.petaKeg[r.kegiatan]) return;
         const b = Number(r.bulan) || 1;
         if (b > m) return;
-        const kode = D.petaKeg[r.kegiatan].kode || r.kegiatan, kel = P.barangDari(D, r.barang).kelompok || "-";
+        const kode = D.petaKeg[r.kegiatan].kode || r.kegiatan, kel = P.barangDi(D, r.barang, r.kegiatan).kelompok || "-";
         const x = ((masuk[kode] = masuk[kode] || {})[kel] = masuk[kode][kel] || { b: 0, sd: 0 });
         const v = (Number(r.jumlah) || 0) * (Number(r.harga) || 0);
         x.sd += v; if (b === m) x.b += v;

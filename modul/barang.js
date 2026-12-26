@@ -32,6 +32,7 @@
 
   // tebakan kelompok untuk barang dari Kontrak (rincian SP tidak memuat rekening)
   const TEBAK = [
+    ["Bahan Cetak", /foto\s*(kopi|copy)|jilid/i],   // sebelum "kertas" & "cover": Foto Kopi Kertas, Penjilidan + Cover
     ["Bahan Komputer", /tinta|toner|cartridge|catridge|flash ?disk|hard ?dis[kc]|mouse|keyboard|\bcd\b|dvd|ribbon|usb/i],
     ["Kertas dan Cover", /kertas|hvs|amplop|\bncr\b|sticky|post.?it|karton|cover|manila|kalkir/i],
     ["Benda Pos", /mat[e]?rai|perangko/i],
@@ -350,7 +351,7 @@
   App.imporBarangKontrak = async (opsiPanggil) => {
     await App.muatSkrip("inti/persediaan.js");
     const kontrak = await App.db.semua("kontrak").catch(() => []);
-    const kodeSub = Object.fromEntries((await App.db.semua("kegiatan").catch(() => [])).map((k) => [k.id, k.kode || ""]));
+    const KEG = Object.fromEntries((await App.db.semua("kegiatan").catch(() => [])).map((k) => [k.id, k])), kodeSub = (id) => (KEG[id] || {}).kode || "";
     const calon = [], ragu = [];
     kontrak.forEach((k) => {
       const it = k.rincian || [];
@@ -361,10 +362,12 @@
         if (!x.nama || /ongkos kirim/i.test(x.nama)) return;
         const kenaPpn = ppn.semua ? ppn.tarif > 0 : /\d/.test(x.ppn || "");
         const hPpn = Math.round((x.harga || 0) * (1 + (kenaPpn ? ppn.tarif : 0)) * 100) / 100;
-        const bukan = App.Persediaan.makanMinum(x.nama) || (BUKAN.test(x.nama) && !tebakKelompok(x.nama));
-        const kel = bukan ? "" : tebakKelompok(x.nama);
-        calon.push({ nama: x.nama, kelompok: kel, satuan: x.satuan || "", sumber: k.noSp || k.paket || "Kontrak", pakai: !bukan, subKode: kodeSub[k.kegiatan] || "",
-          catatan: bukan ? "kemungkinan bukan barang persediaan" : !kel ? "pilih kelompoknya" : "",
+        // kelompok = rekening barang itu di DPA sub-kegiatan kontraknya; tidak ketemu di DPA → ditebak dari namanya
+        const rd = App.Persediaan.rekeningDpa(KEG[k.kegiatan], x.nama), tebak = tebakKelompok(x.nama);
+        const bukan = rd && rd.kelompok ? App.Persediaan.makanMinum(x.nama) && rd.skor < 0.9 : (rd && rd.bukan) || App.Persediaan.makanMinum(x.nama) || (BUKAN.test(x.nama) && !tebak);
+        const kel = bukan ? "" : (rd && rd.kelompok) || tebak;
+        calon.push({ nama: x.nama, kelompok: kel, satuan: x.satuan || "", sumber: k.noSp || k.paket || "Kontrak", pakai: !bukan, subKode: kodeSub(k.kegiatan),
+          catatan: bukan ? (rd && rd.bukan ? "bukan persediaan — di DPA: " + rd.nama : "kemungkinan bukan barang persediaan") : !kel ? "pilih kelompoknya" : "",
           kontrak: { kunci: T() + "|" + k.id, e: Object.assign({ v: x.jumlah || 0, h: hPpn, hp: x.harga || 0, ppn: kenaPpn ? ppn.tarif : 0, sp: k.noSp || "", f: k.id },
             // riwayat adendum (AD01, AD02 …): volume per tanggal adendum; cadangan: volume sebelum adendum
             Array.isArray(x.riwayat) && x.riwayat.length > 1 ? { vr: x.riwayat.map((r) => [r.t || "", Number(r.v) || 0]), va: Number(x.riwayat[0].v) || 0 }
@@ -372,7 +375,7 @@
       });
     });
     const jmlK = kontrak.filter((k) => (k.rincian || []).length).length;
-    const info = [`${jmlK} kontrak ber-rincian di TA ${T()}, ${calon.length} baris barang. Harga = harga produk + PPN (SP “PPN 12%” dihitung 11% efektif — DPP 11/12 — sesuai nilai total SP). Kelompok ditebak dari nama barang, periksa sebelum menyimpan.`];
+    const info = [`${jmlK} kontrak ber-rincian di TA ${T()}, ${calon.length} baris barang. Harga = harga produk + PPN (SP “PPN 12%” dihitung 11% efektif — DPP 11/12 — sesuai nilai total SP). Kelompok mengikuti rekening barang itu di DPA sub-kegiatannya; yang tidak ketemu di DPA ditebak dari namanya — periksa sebelum menyimpan.`];
     if (ragu.length) info.push("⚠ PPN tidak bisa dipastikan dari nilai total untuk: " + ragu.slice(0, 6).map(App.esc).join(", ") + (ragu.length > 6 ? " …" : "") + " (mungkin ada ongkos kirim) — periksa harganya.");
     const n = await periksa("⤒ Ambil barang dari Kontrak (TA " + T() + ")", calon, info, { jenis: "kontrak", bersihkan: true });
     if (n && !(opsiPanggil && opsiPanggil.tanpaSegar)) App.segarkan();

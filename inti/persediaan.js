@@ -33,6 +33,30 @@
     return D;
   };
   P.barangDari = (D, id) => D.petaBarang[id] || { nama: "(barang terhapus)", kelompok: "-", satuan: "" };
+  /* Kelompok (rekening belanja) barang DI SUB-KEGIATAN tertentu, mengikuti DPA sub-kegiatan itu:
+     barang yang memang ada di DPA sub itu → kelompoknya sudah dari rekening DPA; barang dari SP / input manual → dicari
+     rekeningnya di DPA sub itu menurut nama; tidak ketemu → kelompok di Master Barang. */
+  P.kelompokDi = (D, b, sub) => {
+    if (!b) return "";
+    const k = D.petaKeg[sub];
+    if (!k || !k.rincianDpa) return b.kelompok || "";
+    const c = D._kelDi || (D._kelDi = {}), kunci = b.id + "|" + sub;
+    if (c[kunci] == null) {
+      if (Object.entries(b.dpa || {}).some(([x, e]) => x.split("|")[1] === k.kode && Number((e || {}).v) > 0)) c[kunci] = b.kelompok || "";
+      else {
+        const r = [b.nama].concat(b.alias || []).map((n) => P.rekeningDpa(k, n)).filter((x) => x && x.kelompok).sort((x, y) => y.skor - x.skor)[0];
+        c[kunci] = (r && r.kelompok) || b.kelompok || "";
+      }
+    }
+    return c[kunci];
+  };
+  // data barang dengan kelompok menurut sub-kegiatan (Master Barang tidak berubah)
+  P.barangDi = (D, id, sub) => {
+    const b = P.barangDari(D, id), kel = b.id ? P.kelompokDi(D, b, sub) : b.kelompok;
+    if (kel === (b.kelompok || "") || kel === b.kelompok) return b;
+    const c = D._barangDi || (D._barangDi = {}), kunci = id + "|" + kel;
+    return c[kunci] || (c[kunci] = Object.assign({}, b, { kelompok: kel }));
+  };
   const saldoAwalTahun = (r) => r.jenis === "Saldo awal";
 
   // Posisi tiap lot untuk bulan m
@@ -93,7 +117,7 @@
     const hasil = {};
     baris.forEach((r) => {
       const kid = r.kegiatan && D.petaKeg[r.kegiatan] ? r.kegiatan : "_tanpa";
-      const b = P.barangDari(D, r.barang);
+      const b = P.barangDi(D, r.barang, r.kegiatan);
       const h = hasil[kid] || (hasil[kid] = { kegiatanId: kid, kegiatan: D.petaKeg[kid] || null, perKelompok: {}, total: 0, rincian: [] });
       const nilai = (Number(r.jumlah) || 0) * (Number(r.harga) || 0);
       h.perKelompok[b.kelompok || "-"] = (h.perKelompok[b.kelompok || "-"] || 0) + nilai;
@@ -112,7 +136,7 @@
     const lot = {};
     const ambil = (barangId, harga, sub) => {
       const k = barangId + "|" + (Number(harga) || 0) + "|" + sub;
-      return lot[k] || (lot[k] = { kunci: k, barangId, barang: P.barangDari(D, barangId), harga: Number(harga) || 0, sub,
+      return lot[k] || (lot[k] = { kunci: k, barangId, barang: P.barangDi(D, barangId, sub), harga: Number(harga) || 0, sub,
         saldo: 0, awal: 0, beli: 0, pakai: 0, beliKum: 0, pertama: 99, ket: [], bast: [] });
     };
     const subAda = (r) => !!(r.kegiatan && D.petaKeg[r.kegiatan]);
@@ -176,6 +200,33 @@
   // makanan & minuman bukan barang persediaan (belanja makan minum) — alat makannya (gelas, piring, …) tetap Perabot Kantor
   const MAKAN = /makan|minum|snack|kudapan|konsumsi|\bnasi\b|\bkue\b|\broti\b|\bkopi\b(?! *kertas)|\bmie?\b|\bgula\b|\bsusu\b|\bteh\b|keripik|bay tat|air (mineral|galon)|isi ulang air/i;
   P.makanMinum = (nama) => MAKAN.test(nama || "") && !/^\s*(gelas|piring|sendok|garpu|mangko?k|teko|termos|dispenser|tempat|kotak|kertas|tisu|tissue)\b/i.test(nama);
+  /* Rekening belanja sebuah barang SP menurut DPA sub-kegiatannya (rincian SP tidak memuat rekening).
+     Nama di SP jarang persis sama dengan DPA → dicocokkan menurut kata yang sama (huruf dobel / salah ketik "kertass" diabaikan); angka di nama ikut menentukan.
+     Hasil: { kode, nama, kelompok ("" = bukan persediaan), bukan, skor } atau null bila tidak ada yang cukup mirip. */
+  const kataRek = (s) => new Set(String(s || "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().replace(/([a-z])\1+/g, "$1").replace(/foto\s*(copy|kopi)s?/g, "foto kopi").replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length > 1));
+  const simpanRek = new WeakMap();
+  P.rekeningDpa = (keg, nama) => {
+    const RD = (keg || {}).rincianDpa;
+    if (!RD) return null;
+    let it = simpanRek.get(RD);
+    if (!it) {
+      it = [RD.murni].concat(App.versiPerubahan(RD)).filter(Boolean).flatMap((d) => (d.rekening || []).flatMap((r) => (r.item || []).map((x) => ({ kode: r.kode, nama: r.nama || "", kata: kataRek(x.n) }))));
+      simpanRek.set(RD, it);
+    }
+    const w = kataRek(nama), angka = (k) => [...k].filter((x) => /\d/.test(x)).sort().join(" "), aw = angka(w);
+    let best = null, s0 = 0;
+    it.forEach((x) => {
+      let sama = 0; w.forEach((z) => { if (x.kata.has(z)) sama++; });
+      let s = (2 * sama) / (w.size + x.kata.size || 1) + (angka(x.kata) === aw ? 0.02 : 0);
+      if (sama === w.size && w.size >= 2) s = Math.max(s, 0.6 + 0.4 * s);   // seluruh kata SP ada di nama DPA (nama SP lebih singkat)
+      if (s > s0 + 1e-9) { s0 = s; best = x; }
+    });
+    if (!best || s0 < 0.6) return null;
+    const kel = (Object.entries(App.K.rekeningKelompok || {}).find(([, kd]) => kd === best.kode) || [""])[0];
+    // pasti bukan persediaan: di luar belanja barang pakai habis (5.1.02.01), atau natura & makan minum
+    const bukan = !kel && (!/^5\.1\.02\.01\./.test(best.kode) || /natura|makan|minum/i.test(best.nama));
+    return { kode: best.kode, nama: best.nama, kelompok: kel, bukan, skor: s0 };
+  };
   P.bendaPos = (b) => (b && b.kelompok) === BENDA_POS;
   // sub-kegiatan sudah punya kontrak (barang kontrak yang berlaku s.d. batas)?
   P.punyaKontrak = (D, subId, batas) => {
@@ -243,7 +294,7 @@
   P.gabungLot = (lots) => {
     const peta = {};
     lots.forEach((l) => {
-      const k = l.barangId + "|" + l.harga;
+      const k = l.barangId + "|" + l.harga + "|" + (l.barang.kelompok || "");   // rekening bisa beda antar sub-kegiatan
       const x = peta[k] || (peta[k] = { barangId: l.barangId, barang: l.barang, harga: l.harga, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [], subs: [] });
       ["awal", "beli", "pakai", "sisa", "beliKum"].forEach((f) => (x[f] += l[f] || 0));
       (l.ket || []).forEach((t) => { if (!x.ket.includes(t)) x.ket.push(t); });

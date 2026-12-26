@@ -65,15 +65,17 @@
     // tidak ada di kontrak sama sekali, atau volume DPA > volume kontrak. Benda Pos tidak termasuk (memang tanpa kontrak).
     const belumDikontrak = (A, nihil) => !A.adaKontrak ? [] : D.barang.filter((b) => {
       const p = A.peta[b.id];
-      return p && p.dpa && !P.bendaPos(b) && !(nihil && nihil.has(b.kelompok)) && (!p.kontrak || p.dpa.v > p.kontrak.v + 1e-9);
+      return p && p.dpa && !P.bendaPos(b) && !(nihil && nihil.has(kelB(b))) && (!p.kontrak || p.dpa.v > p.kontrak.v + 1e-9);
     });
-    const labelB = (b, A) => (A.peta[b.id] && A.peta[b.id].tampil ? "✓ " : "") + b.nama + " — " + (b.kelompok || "") + (b.satuan ? " (" + b.satuan + ")" : "");
+    const labelB = (b, A) => (A.peta[b.id] && A.peta[b.id].tampil ? "✓ " : "") + b.nama + " — " + ((A.peta[b.id] ? kelB(b) : b.kelompok) || "") + (b.satuan ? " (" + b.satuan + ")" : "");
     // pilihan barang: barang DPA yang disembunyikan (sudah ada kontrak) tidak ditawarkan, kecuali sudah ada di daftar
     const opsiBarang = (A) => D.barang.filter((b) => !(A.peta[b.id] && !A.peta[b.id].tampil) || BARIS.some((r) => r.barang === b.id))
       .sort((a, b) => { const ta = !!(A.peta[a.id] && A.peta[a.id].tampil), tb = !!(A.peta[b.id] && A.peta[b.id].tampil); return ta === tb ? String(a.nama).localeCompare(b.nama, "id") : ta ? -1 : 1; })
       .map((b) => ({ nilai: b.id, label: labelB(b, A) }));
     const rekKel = K.rekeningKelompok || {};
-    const kelDari = (r) => (r.barang && (D.petaBarang[r.barang] || {}).kelompok) || "";
+    // rekening barang mengikuti DPA sub-kegiatan terpilih
+    const kelB = (b) => P.kelompokDi(D, b, st.sub);
+    const kelDari = (r) => (r.barang && kelB(D.petaBarang[r.barang])) || "";
     // stok per barang|harga sub-kegiatan pada awal bulan + masuk bulan ini (untuk keluar)
     function stok() {
       const m = Number(st.bulan), s = {};
@@ -334,7 +336,7 @@
         if (r) Object.assign(r, { barang: c.barang, jumlah: c.jumlah, harga: c.harga || r.harga, ket: c.ket || r.ket });
         else BARIS.push({ id: c.id, asli: c.id ? D.masuk.find((x) => x.id === c.id) : undefined, barang: c.barang, jumlah: c.jumlah, harga: c.harga, ket: c.ket || "", jenisM: "Pembelian" });
         // No. & tanggal BAST dari Excel → BAST rekening barang itu (bila belum diisi)
-        if (MASUK && c.noBast) { const kel = (D.petaBarang[c.barang] || {}).kelompok || ""; if (!BAST[kel] || !BAST[kel].no) BAST[kel] = { no: c.noBast, tgl: c.tglBast || "" }; }
+        if (MASUK && c.noBast) { const kel = kelDari(c); if (!BAST[kel] || !BAST[kel].no) BAST[kel] = { no: c.noBast, tgl: c.tglBast || "" }; }
         n++;
       });
       if (n) App.toast(`${n} barang masuk ke daftar — periksa lalu 💾 Simpan.`, 6000);
@@ -347,13 +349,15 @@
              dari namanya (makan minum, jasa, publikasi, belanja modal → tidak ditampilkan, tetapi disebutkan di jendela). */
     const RE_JASA = /\bjasa\b|sewa|honor|pemeliharaan|perawatan|perbaikan|maintenance|hosting|server|servi[cs]e?\b|servis|perjalanan|transport|penginapan|langganan|internet|petugas|front office|pramusaji|sopir|penjaga|advertorial|\badv\b|publikasi|berita|pariwara|ucapan|pengumuman|karangan bunga|plugin/i;
     const RE_MODAL = /^(?!.*(tinta|toner|cartridge|catridge|kertas|kabel)).*(printer|scanner|\bpc\b|laptop|komputer|computer|print scan|\bkursi\b|\bsofa\b|\bmeja\b|\blemari\b|\bac \d|drone|camera|kamera|proyektor)/i;
-    const persediaan = (nama, b) => { if (b && Object.keys(b.dpa || {}).length && rekKel[b.kelompok]) return true;
+    const persediaan = (nama, b) => { const rd = P.rekeningDpa(D.petaKeg[st.sub], nama);   // rekening di DPA sub-kegiatan ini yang menentukan
+      if (rd && rd.bukan) return false;
+      if ((rd && rd.kelompok && !P.makanMinum(nama)) || (b && Object.keys(b.dpa || {}).length && rekKel[b.kelompok])) return true;
       return !P.makanMinum(nama) && !RE_JASA.test(nama || "") && !(b ? false : RE_MODAL.test(nama || "")); };
     // deteksi per sub-kegiatan & bulan terpilih: apa yang tersedia di SP dan di DPA (dipakai tombol dan jendela pilihan)
     function isiSp() { const semua = calonKontrak(), calon = semua.filter((c) => persediaan(c.teks, D.petaBarang[c.barang])); return { semua, calon }; }
     function isiDpa() {
       const A = acuan(), nihil = P.rekeningNihil(NR, st.sub, T, Number(st.bulan));   // rekening NIHIL (Admin) tidak ditawarkan
-      const dpa = D.barang.filter((b) => A.peta[b.id] && A.peta[b.id].dpa && rekKel[b.kelompok] && !nihil.has(b.kelompok));
+      const dpa = D.barang.filter((b) => A.peta[b.id] && A.peta[b.id].dpa && rekKel[b.kelompok] && !nihil.has(kelB(b)));
       const urut = P.urutKelompok(), rapi = (a) => a.sort((x, y) => urut.indexOf(x.kelompok) - urut.indexOf(y.kelompok) || String(x.nama).localeCompare(y.nama, "id"));
       // sudah ada SP: barang yang seluruhnya sudah di SP tidak ditampilkan (agar tidak dobel); yang belum dikontrakkan tidak dicentang
       return { dpa, langsung: rapi(dpa.filter((b) => !A.adaKontrak || (P.bendaPos(b) && !A.peta[b.id].kontrak))), belumK: rapi(belumDikontrak(A, nihil).filter((b) => dpa.includes(b))) };
@@ -481,7 +485,7 @@
         sudah.add(bid);
         calon.push({ teks: (D.petaBarang[bid] || {}).nama || "", info: "stok " + App.rp(v) + (A.peta[bid] && A.peta[bid].tampil ? "" : " · di luar kontrak / DPA"), barang: bid, jumlah: v, harga: Number(h), ket: "", centang: true });
       });
-      D.barang.filter((b) => A.peta[b.id] && A.peta[b.id].tampil && !sudah.has(b.id) && !(nihil && nihil.has(b.kelompok))).forEach((b) => {
+      D.barang.filter((b) => A.peta[b.id] && A.peta[b.id].tampil && !sudah.has(b.id) && !(nihil && nihil.has(kelB(b)))).forEach((b) => {
         const t = A.peta[b.id].kontrak || A.peta[b.id].dpa;
         calon.push({ teks: b.nama, info: "stok 0 — belum ada Barang Masuk (" + (A.peta[b.id].kontrak ? "kontrak" : "DPA") + ")", barang: b.id, jumlah: 0, harga: r2(t.h), ket: "", centang: false });
       });
@@ -527,7 +531,7 @@
       if (MASUK) daftar = D.barang.filter((b) => A.peta[b.id] && A.peta[b.id].tampil).map((b) => ({ b, h: r2((A.peta[b.id].kontrak || A.peta[b.id].dpa).h) }));
       else daftar = Object.entries(stok()).filter(([, v]) => v > 0).map(([k, v]) => { const [bid, h] = k.split("|"); return { b: D.petaBarang[bid] || { nama: bid }, h: Number(h), stok: v }; });
       const posisi = (k) => { const i = urut.indexOf(k || ""); return i < 0 ? 99 : i; };
-      daftar.sort((x, y) => posisi(x.b.kelompok) - posisi(y.b.kelompok) || String(x.b.nama).localeCompare(y.b.nama, "id"));
+      daftar.sort((x, y) => posisi(kelB(x.b)) - posisi(kelB(y.b)) || String(x.b.nama).localeCompare(y.b.nama, "id"));
       await App.muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js");
       const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet(MASUK ? "Barang Masuk" : "Barang Keluar", { pageSetup: { paperSize: 14, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
       // kolom (huruf Excel): Masuk  A No · B Kode Rek · C Rekening · D Nama · E Satuan · F Volume · G Harga · H Jumlah (=F×G) · I No. BAST · J Tgl BAST · K Ket
@@ -557,13 +561,13 @@
       let r = 6, no = 0;
       const selSub = [];
       const grupList = [];
-      daftar.forEach((x) => { const g = grupList[grupList.length - 1]; if (g && g.kel === (x.b.kelompok || "")) g.isi.push(x); else grupList.push({ kel: x.b.kelompok || "", isi: [x] }); });
+      daftar.forEach((x) => { const g = grupList[grupList.length - 1]; if (g && g.kel === kelB(x.b)) g.isi.push(x); else grupList.push({ kel: kelB(x.b), isi: [x] }); });
       grupList.forEach((g) => {
         const awal = r;
         g.isi.forEach((x) => {
           no++;
-          const nilai = MASUK ? [no, rekKel[x.b.kelompok] || "", x.b.kelompok || "", x.b.nama, x.b.satuan || "", null, x.h, null, "", null, ""]
-            : [no, rekKel[x.b.kelompok] || "", x.b.kelompok || "", x.b.nama, x.b.satuan || "", x.stok, null, x.h, null, ""];
+          const nilai = MASUK ? [no, rekKel[kelB(x.b)] || "", kelB(x.b), x.b.nama, x.b.satuan || "", null, x.h, null, "", null, ""]
+            : [no, rekKel[kelB(x.b)] || "", kelB(x.b), x.b.nama, x.b.satuan || "", x.stok, null, x.h, null, ""];
           const row = ws.getRow(r);
           nilai.forEach((v, j) => {
             const c = row.getCell(j + 1), kol = j + 1;
@@ -707,8 +711,8 @@
       const m = Number(st.bulan), A = acuan(), rekKel = K.rekeningKelompok || {};
       const idBulan = `nr_${st.sub}_${T}_${m}`, idTahun = `nr_${st.sub}_${T}_0`;
       const dBulan = NR.find((x) => x.id === idBulan), dTahun = NR.find((x) => x.id === idTahun);
-      const adaDi = (k) => D.barang.some((b) => b.kelompok === k && A.peta[b.id] && (A.peta[b.id].dpa || A.peta[b.id].kontrak));
-      const transaksi = (k) => D.masuk.concat(D.keluar).some((r) => r.kegiatan === st.sub && Number(r.bulan) === m && (D.petaBarang[r.barang] || {}).kelompok === k);
+      const adaDi = (k) => D.barang.some((b) => A.peta[b.id] && kelB(b) === k && (A.peta[b.id].dpa || A.peta[b.id].kontrak));
+      const transaksi = (k) => D.masuk.concat(D.keluar).some((r) => r.kegiatan === st.sub && Number(r.bulan) === m && kelDari(r) === k);
       const dlg = document.createElement("dialog");
       dlg.style.width = "min(760px, calc(100vw - 24px))";
       const baris = (P.urutKelompok() || []).map((k) => {

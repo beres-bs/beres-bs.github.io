@@ -51,7 +51,7 @@
       if (beli.length && !(tk && tk.v)) per.push("dibeli di luar kontrak / SP");
       }
       if (beli.some((r) => !r.noBast)) per.push("ada pembelian tanpa No. BAST");
-      baris.push({ b, td, tk, volB, nilB, sp, bast, per });
+      baris.push({ b: P.barangDi(D, b.id, sub), td, tk, volB, nilB, sp, bast, per });
     });
     const grup = {};
     baris.forEach((x) => (grup[x.b.kelompok || "-"] = grup[x.b.kelompok || "-"] || []).push(x));

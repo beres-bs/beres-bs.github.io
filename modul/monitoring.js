@@ -73,7 +73,7 @@ App.daftarModul({
         // laporan bulan m: ada transaksi / dinyatakan nihil / belum
         const transBln = D.masuk.some((r) => r.kegiatan === k.id && r.jenis !== "Saldo awal" && Number(r.bulan) === m) || D.keluar.some((r) => r.kegiatan === k.id && Number(r.bulan) === m);
         // nihil: seluruh sub-kegiatan dinyatakan nihil bulan ini, ATAU semua rekening persediaannya dinihilkan Admin
-        const kelTarget = new Set(D.barang.filter((b) => P.targetTampil(D, b, k.id, batas)).map((b) => b.kelompok));
+        const kelTarget = new Set(D.barang.filter((b) => P.targetTampil(D, b, k.id, batas)).map((b) => P.kelompokDi(D, b, k.id)));
         const nihilRek = P.rekeningNihil(NR, k.id, T, m, m);
         const semuaRekNihil = kelTarget.size > 0 && [...kelTarget].every((g) => nihilRek.has(g));
         const lapor = transBln ? "ada" : NIHIL.some((x) => x.kegiatan === k.id && Number(x.bulan) === m) || semuaRekNihil ? "nihil" : "belum";

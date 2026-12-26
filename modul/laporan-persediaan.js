@@ -78,7 +78,7 @@ App.daftarModul({
     function susun(lots, subId, kendali) {
       const peta = {};
       lots.forEach((l) => {
-        const k = l.barangId + "|" + l.harga;
+        const k = l.barangId + "|" + l.harga + "|" + (l.barang.kelompok || "");
         const x = peta[k] || (peta[k] = { barangId: l.barangId, barang: l.barang, harga: l.harga, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [], subs: [] });
         ["awal", "beli", "pakai", "sisa", "beliKum"].forEach((f) => (x[f] += l[f]));
         l.ket.forEach((t) => { if (!x.ket.includes(t)) x.ket.push(t); });
@@ -91,12 +91,12 @@ App.daftarModul({
       // Pengendalian DPA / Kontrak: semua barang DPA / kontrak.
       if (subId) {
         D.barang.forEach((b) => {
-          if (NIHIL_REK.has(b.kelompok)) return;   // rekening dinihilkan Admin: barangnya tidak ditagihkan
           const t = kendali ? P.targetBarang(D, b, subId, kendali, BATAS) : P.targetTampil(D, b, subId, BATAS);
           if (!t || !t.v) return;
+          if (NIHIL_REK.has(P.kelompokDi(D, b, subId))) return;   // rekening dinihilkan Admin: barangnya tidak ditagihkan
           const ada = rows.filter((r) => r.barangId === b.id);
           if (ada.length) { ada[0].target = true; return; }   // saldo 0 tetap tampil karena ada di DPA / kontrak
-          rows.push({ barangId: b.id, barang: b, harga: Math.round(t.h * 100) / 100, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [], subs: [], target: true });
+          rows.push({ barangId: b.id, barang: P.barangDi(D, b.id, subId), harga: Math.round(t.h * 100) / 100, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [], subs: [], target: true });
         });
       }
       if (kendali) {
@@ -105,7 +105,7 @@ App.daftarModul({
         Object.keys(target).forEach((bid) => {
           const milik = rows.filter((r) => r.barangId === bid).sort((a, b) => a.harga - b.harga);
           const t = target[bid];
-          if (!milik.length) { const r = { barangId: bid, barang: P.barangDari(D, bid), harga: Math.round(t.h * 100) / 100, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [], subs: [] }; rows.push(r); milik.push(r); }
+          if (!milik.length) { const r = { barangId: bid, barang: P.barangDi(D, bid, subId), harga: Math.round(t.h * 100) / 100, awal: 0, beli: 0, pakai: 0, sisa: 0, beliKum: 0, ket: [], subs: [] }; rows.push(r); milik.push(r); }
           const dibeli = milik.reduce((s, r) => s + r.beliKum, 0);
           milik[0].kendali = { v: t.v, dibeli, sisa: t.v - dibeli, h: t.h };
         });
@@ -203,7 +203,7 @@ App.daftarModul({
       const kendali = st.kendali || "";
       const kN = kendali === "dpa" ? "DPA" : "Kontrak";
       const nilai = (ls) => ({ awal: ls.reduce((s, l) => s + l.awal * l.harga, 0), beli: ls.reduce((s, l) => s + l.beli * l.harga, 0), pakai: ls.reduce((s, l) => s + l.pakai * l.harga, 0), sisa: ls.reduce((s, l) => s + l.sisa * l.harga, 0) });
-      const nilaiTarget = (subId, kel) => !kendali ? 0 : subId ? D.barang.filter((b) => !kel || b.kelompok === kel).reduce((s, b) => { const t = P.targetBarang(D, b, subId, kendali, BATAS); return s + (t ? t.v * t.h : 0); }, 0)
+      const nilaiTarget = (subId, kel) => !kendali ? 0 : subId ? D.barang.reduce((s, b) => { const t = P.targetBarang(D, b, subId, kendali, BATAS); return s + (t && (!kel || P.kelompokDi(D, b, subId) === kel) ? t.v * t.h : 0); }, 0)
         : subCakupan().reduce((s, k) => s + nilaiTarget(k.id, kel), 0);
       // sisa kontrak/DPA dihitung per sub-kegiatan (sama dengan lembar per sub), lalu dijumlah per kelompok / per sub
       const sisaK = {};   // sisaK[sub][kelompok] = nilai sisa
