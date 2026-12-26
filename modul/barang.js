@@ -106,6 +106,11 @@
       const vs = varian.get(norm(c.nama)) || [];
       if (!vs.length) return null;
       if (opsi.jenis === "dpa") return vs.find((b) => b.kelompok === c.kelompok) || null;   // rekening DPA menentukan kelompok
+      if (c.tetap) {   // rekening ditetapkan Admin
+        const pas = vs.find((b) => b.kelompok === c.kelompok);
+        if (pas || c.dua) return pas || null;
+        return vs.find((b) => !Object.entries(b.dpa || {}).some(([k, e]) => k.split("|")[1] === c.subKode && Number((e || {}).v) > 0)) || null;
+      }
       if (c.subKode) { const v = vs.find((b) => Object.keys(b.dpa || {}).some((k) => k.split("|")[1] === c.subKode)); if (v) return v; }   // ikut DPA sub-kegiatan kontraknya
       return vs.find((b) => b.kelompok === c.kelompok) || vs[0];
     };
@@ -139,7 +144,7 @@
     const nBaru = semua.filter((c) => !c.lama).length, nLama = semua.length - nBaru;
     semua.forEach((c) => {
       if (c.lama) return;
-      c.mirip = ada.filter((b) => opsi.jenis !== "dpa" || b.kelompok === c.kelompok)   // DPA: hanya kelompok (rekening) yang sama
+      c.mirip = ada.filter((b) => (opsi.jenis !== "dpa" && !c.tetap) || b.kelompok === c.kelompok)   // DPA: hanya kelompok (rekening) yang sama
         .map((b) => ({ b, s: skor(c.nama, b.nama) + (b.kelompok && b.kelompok === c.kelompok ? 0.05 : 0), angkaSama: angkaNama(c.nama) === angkaNama(b.nama) }))
         .filter((x) => x.s >= 0.4).sort((x, y) => y.s - x.s || y.angkaSama - x.angkaSama).slice(0, 4);
     });
@@ -352,22 +357,25 @@
     await App.muatSkrip("inti/persediaan.js");
     const kontrak = await App.db.semua("kontrak").catch(() => []);
     const KEG = Object.fromEntries((await App.db.semua("kegiatan").catch(() => [])).map((k) => [k.id, k])), kodeSub = (id) => (KEG[id] || {}).kode || "";
-    const calon = [], ragu = [];
+    const calon = [], ragu = [], pilNama = {};
+    // satu nama ditetapkan Admin di dua rekening dalam sub-kegiatan yang sama → dua barang terpisah
+    kontrak.forEach((k) => (k.rincian || []).forEach((x, i) => { const p = App.Persediaan.kelKode(App.Persediaan.rekPilihan(k, i, x.nama)); if (p) { const q = k.kegiatan + "|" + norm(x.nama); (pilNama[q] = pilNama[q] || new Set()).add(p); } }));
     kontrak.forEach((k) => {
       const it = k.rincian || [];
       if (!it.length) return;
       const ppn = tarifPpn(k);
       if (!ppn.pasti) ragu.push(k.noSp || k.paket);
-      it.forEach((x) => {
+      it.forEach((x, i) => {
         if (!x.nama || /ongkos kirim/i.test(x.nama)) return;
         const kenaPpn = ppn.semua ? ppn.tarif > 0 : /\d/.test(x.ppn || "");
         const hPpn = Math.round((x.harga || 0) * (1 + (kenaPpn ? ppn.tarif : 0)) * 100) / 100;
         // kelompok = rekening barang itu di DPA sub-kegiatan kontraknya; tidak ketemu di DPA → ditebak dari namanya
         const rd = App.Persediaan.rekeningDpa(KEG[k.kegiatan], x.nama), tebak = tebakKelompok(x.nama);
-        const bukan = rd && rd.kelompok ? App.Persediaan.makanMinum(x.nama) && rd.skor < 0.9 : (rd && rd.bukan) || App.Persediaan.makanMinum(x.nama) || (BUKAN.test(x.nama) && !tebak);
-        const kel = bukan ? "" : (rd && rd.kelompok) || tebak;
-        calon.push({ nama: x.nama, kelompok: kel, satuan: x.satuan || "", sumber: k.noSp || k.paket || "Kontrak", pakai: !bukan, subKode: kodeSub(k.kegiatan),
-          catatan: bukan ? (rd && rd.bukan ? "bukan persediaan — di DPA: " + rd.nama : "kemungkinan bukan barang persediaan") : !kel ? "pilih kelompoknya" : "",
+        const pil = App.Persediaan.rekPilihan(k, i, x.nama), tetap = App.Persediaan.kelKode(pil);   // 🏷 ditetapkan Admin
+        const bukan = pil ? !tetap : rd && rd.kelompok ? App.Persediaan.makanMinum(x.nama) && rd.skor < 0.9 : (rd && rd.bukan) || App.Persediaan.makanMinum(x.nama) || (BUKAN.test(x.nama) && !tebak);
+        const kel = bukan ? "" : tetap || (rd && rd.kelompok) || tebak;
+        calon.push({ nama: x.nama, kelompok: kel, satuan: x.satuan || "", sumber: k.noSp || k.paket || "Kontrak", pakai: !bukan, subKode: kodeSub(k.kegiatan), tetap: !!tetap, dua: (pilNama[k.kegiatan + "|" + norm(x.nama)] || new Set()).size > 1,
+          catatan: pil === "-" ? "bukan persediaan — ditetapkan Admin" : bukan ? (rd && rd.bukan ? "bukan persediaan — di DPA: " + rd.nama : "kemungkinan bukan barang persediaan") : !kel ? "pilih kelompoknya" : "",
           kontrak: { kunci: T() + "|" + k.id, e: Object.assign({ v: x.jumlah || 0, h: hPpn, hp: x.harga || 0, ppn: kenaPpn ? ppn.tarif : 0, sp: k.noSp || "", f: k.id },
             // riwayat adendum (AD01, AD02 …): volume per tanggal adendum; cadangan: volume sebelum adendum
             Array.isArray(x.riwayat) && x.riwayat.length > 1 ? { vr: x.riwayat.map((r) => [r.t || "", Number(r.v) || 0]), va: Number(x.riwayat[0].v) || 0 }

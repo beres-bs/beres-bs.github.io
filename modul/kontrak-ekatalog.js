@@ -241,6 +241,7 @@ App.daftarModul({
         ${bisaImpor ? '<button class="tombol utama" type="button" data-impor>⤒ Upload SP</button><input type="file" accept=".pdf" multiple hidden data-file>' : ""}
         ${bisaUbah ? '<button class="tombol" data-tambah-sp>＋ Tambah SP</button>' : ""}
         <label class="centang-ringan"><input type="checkbox" class="s-semua"${st.semuaSub ? " checked" : ""}> Tampilkan semua sub-kegiatan</label>
+        <button class="tombol" type="button" data-rek-sp title="Rekening belanja tiap barang di SP, mengikuti DPA sub-kegiatannya">🏷 Rekening barang SP</button>
         <button class="tombol" data-kembali hidden>← Kembali ke rekap</button>
         <button class="tombol" data-cetak>🖨 Cetak</button>
         <button class="tombol" type="button" data-pdf>⤓ PDF</button><button class="tombol" data-excel>⤓ Excel</button>
@@ -257,6 +258,16 @@ App.daftarModul({
       const sesudah = async () => { App.db.lupakan(); await App.segarkan(); if (App.imporBarangKontrak) App.imporBarangKontrak({ tanpaSegar: true }).catch((e) => console.error(e)); };
       f.onchange = async () => { const fs = [...f.files]; f.value = ""; if (fs.length) await App.imporSp(fs, Object.assign(tujuanUpload ? { kegiatan: tujuanUpload } : {}, { sesudah })); };
     }
+    // 🏷 rekening tiap barang SP: periksa & tetapkan (Admin), selain Admin hanya melihat
+    const tRek = el.querySelector("[data-rek-sp]");
+    tRek.onclick = async () => {
+      await App.muatSkrip("inti/rekening-sp.js");
+      if (await App.rekeningSp({ sub: st.pilih && st.pilih !== "_tanpa" ? st.pilih : "" })) App.segarkan();
+    };
+    App.muatSkrip("inti/persediaan.js").then(() => App.muatSkrip("inti/rekening-sp.js")).then(() => {
+      const n = App.barisRekeningSp({ tahun: T, kontrak: kontrakSemua, petaKeg }).filter((r) => r.status === "periksa" || r.status === "tidak").length;
+      if (n) tRek.textContent = `🏷 Rekening barang SP (${n} perlu diperiksa)`;
+    }).catch((x) => console.error(x));
     if (bisaUbah) el.querySelector("[data-tambah-sp]").onclick = () => formSp(null);
     el.querySelector(".s-semua").onchange = (e) => { st.semuaSub = e.target.checked; gambar(); };
     el.querySelector("[data-kembali]").onclick = () => { st.pilih = ""; gambar(); };

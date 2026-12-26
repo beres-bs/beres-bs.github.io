@@ -39,16 +39,46 @@
   P.kelompokDi = (D, b, sub) => {
     if (!b) return "";
     const k = D.petaKeg[sub];
-    if (!k || !k.rincianDpa) return b.kelompok || "";
+    if (!k) return b.kelompok || "";
     const c = D._kelDi || (D._kelDi = {}), kunci = b.id + "|" + sub;
     if (c[kunci] == null) {
       if (Object.entries(b.dpa || {}).some(([x, e]) => x.split("|")[1] === k.kode && Number((e || {}).v) > 0)) c[kunci] = b.kelompok || "";
       else {
-        const r = [b.nama].concat(b.alias || []).map((n) => P.rekeningDpa(k, n)).filter((x) => x && x.kelompok).sort((x, y) => y.skor - x.skor)[0];
-        c[kunci] = (r && r.kelompok) || b.kelompok || "";
+        // rekening yang ditetapkan Admin di SP sub-kegiatan ini (🏷 Rekening barang SP) mengalahkan pencocokan nama
+        const pil = P.pilihanDi(D, b, sub).map(P.kelKode).filter(Boolean);
+        if (pil.length) c[kunci] = pil.includes(b.kelompok) ? b.kelompok : pil[0];
+        else {
+          const r = [b.nama].concat(b.alias || []).map((n) => P.rekeningDpa(k, n)).filter((x) => x && x.kelompok).sort((x, y) => y.skor - x.skor)[0];
+          c[kunci] = (r && r.kelompok) || b.kelompok || "";
+        }
       }
     }
     return c[kunci];
+  };
+  /* PILIHAN REKENING per barang SP (kontrak.rekSp, lihat inti/rekening-sp.js): kode rekening, "-" = bukan persediaan, "" = belum ditetapkan */
+  P.normNama = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  P.kelKode = (kode) => (Object.entries(App.K.rekeningKelompok || {}).find(([, kd]) => kd === kode) || [""])[0];
+  P.rekPilihan = (c, i, nama) => {
+    const R = (c || {}).rekSp; if (!R) return "";
+    const n = P.normNama(nama), x = R[i];
+    if (x && x.n === n) return x.k;
+    const y = Object.values(R).find((z) => z.n === n);   // urutan item berubah (SP diunggah ulang / item ditambah)
+    return y ? y.k : "";
+  };
+  const namaBarang = (b) => [b.nama].concat(b.alias || []).map(P.normNama);
+  // semua pilihan untuk barang ini di SP sebuah sub-kegiatan (kontrakId: hanya SP itu)
+  P.pilihanDi = (D, b, sub, kontrakId) => {
+    const X = D._pilSp || (D._pilSp = (() => { const m = {}; (D.kontrak || []).forEach((c) => c.rekSp && (c.rincian || []).forEach((x, i) => { const k = P.rekPilihan(c, i, x.nama); if (k) { const q = c.kegiatan + "|" + P.normNama(x.nama); (m[q] = m[q] || []).push({ id: c.id, k }); } })); return m; })());
+    return [...new Set(namaBarang(b).flatMap((n) => X[sub + "|" + n] || []).filter((x) => !kontrakId || x.id === kontrakId).map((x) => x.k))];
+  };
+  // barang Master Barang untuk item ke-i sebuah SP yang rekeningnya sesuai pilihan Admin (null = belum ada)
+  P.barangSp = (D, c, i) => {
+    const x = (c.rincian || [])[i] || {}, n = P.normNama(x.nama), pil = P.rekPilihan(c, i, x.nama), kel = P.kelKode(pil);
+    const calon = D.barang.filter((b) => namaBarang(b).includes(n)).sort((a, b) => !!(b.kontrak || {})[`${D.tahun}|${c.id}`] - !!(a.kontrak || {})[`${D.tahun}|${c.id}`]);
+    if (!kel) return calon[0] || null;
+    // satu nama dipakai di dua rekening dalam sub-kegiatan yang sama → masing-masing barang tersendiri
+    const dua = calon[0] && P.pilihanDi(D, calon[0], c.kegiatan).filter(P.kelKode).length > 1;
+    return calon.find((b) => (dua ? b.kelompok : P.kelompokDi(D, b, c.kegiatan)) === kel) || null;
   };
   // data barang dengan kelompok menurut sub-kegiatan (Master Barang tidak berubah)
   P.barangDi = (D, id, sub) => {
@@ -199,6 +229,9 @@
   const BENDA_POS = "Benda Pos";   // rekening belanja tanpa kontrak (dibeli langsung sesuai DPA)
   // makanan & minuman bukan barang persediaan (belanja makan minum) — alat makannya (gelas, piring, …) tetap Perabot Kantor
   const MAKAN = /makan|minum|snack|kudapan|konsumsi|\bnasi\b|\bkue\b|\broti\b|\bkopi\b(?! *kertas)|\bmie?\b|\bgula\b|\bsusu\b|\bteh\b|keripik|bay tat|air (mineral|galon)|isi ulang air/i;
+  // jasa / publikasi dan belanja modal, dikenali dari namanya
+  P.JASA = /\bjasa\b|sewa|honor|pemeliharaan|perawatan|perbaikan|maintenance|hosting|server|servi[cs]e?\b|servis|perjalanan|transport|penginapan|langganan|petugas|internet|petugas|front office|pramusaji|sopir|penjaga|advertorial|\badv\b|publikasi|berita|pariwara|ucapan|pengumuman|karangan bunga|plugin/i;
+  P.MODAL = /^(?!.*(tinta|toner|cartridge|catridge|kertas|kabel)).*(printer|scanner|\bpc\b|laptop|komputer|computer|print scan|\bkursi\b|\bsofa\b|\bmeja\b|\blemari\b|\bac \d|drone|camera|kamera|proyektor)/i;
   P.makanMinum = (nama) => MAKAN.test(nama || "") && !/^\s*(gelas|piring|sendok|garpu|mangko?k|teko|termos|dispenser|tempat|kotak|kertas|tisu|tissue)\b/i.test(nama);
   /* Rekening belanja sebuah barang SP menurut DPA sub-kegiatannya (rincian SP tidak memuat rekening).
      Nama di SP jarang persis sama dengan DPA → dicocokkan menurut kata yang sama (huruf dobel / salah ketik "kertass" diabaikan); angka di nama ikut menentukan.
@@ -210,22 +243,37 @@
     if (!RD) return null;
     let it = simpanRek.get(RD);
     if (!it) {
-      it = [RD.murni].concat(App.versiPerubahan(RD)).filter(Boolean).flatMap((d) => (d.rekening || []).flatMap((r) => (r.item || []).map((x) => ({ kode: r.kode, nama: r.nama || "", kata: kataRek(x.n) }))));
+      it = [RD.murni].concat(App.versiPerubahan(RD)).filter(Boolean).flatMap((d) => (d.rekening || []).flatMap((r) => (r.item || []).map((x) => ({ kode: r.kode, nama: r.nama || "", item: x.n || "", kata: kataRek(x.n) }))));
       simpanRek.set(RD, it);
     }
     const w = kataRek(nama), angka = (k) => [...k].filter((x) => /\d/.test(x)).sort().join(" "), aw = angka(w);
     let best = null, s0 = 0;
+    const skor = new Map();
     it.forEach((x) => {
       let sama = 0; w.forEach((z) => { if (x.kata.has(z)) sama++; });
       let s = (2 * sama) / (w.size + x.kata.size || 1) + (angka(x.kata) === aw ? 0.02 : 0);
       if (sama === w.size && w.size >= 2) s = Math.max(s, 0.6 + 0.4 * s);   // seluruh kata SP ada di nama DPA (nama SP lebih singkat)
+      if (s >= 0.45) skor.set(x.kode, Math.max(skor.get(x.kode) || 0, s));
       if (s > s0 + 1e-9) { s0 = s; best = x; }
     });
     if (!best || s0 < 0.6) return null;
     const kel = (Object.entries(App.K.rekeningKelompok || {}).find(([, kd]) => kd === best.kode) || [""])[0];
     // pasti bukan persediaan: di luar belanja barang pakai habis (5.1.02.01), atau natura & makan minum
     const bukan = !kel && (!/^5\.1\.02\.01\./.test(best.kode) || /natura|makan|minum/i.test(best.nama));
-    return { kode: best.kode, nama: best.nama, kelompok: kel, bukan, skor: s0 };
+    const lain = [...skor.entries()].filter(([kd]) => kd !== best.kode);
+    const ganda = lain.filter(([, s]) => s >= s0 - 0.03).map(([kd]) => kd);        // nama yang sama ada di rekening lain
+    const yakin = !ganda.length && (s0 >= 0.9 || !lain.length);                      // semua barang DPA yang mirip satu rekening
+    return { kode: best.kode, nama: best.nama, item: best.item, kelompok: kel, bukan, skor: s0, ganda, yakin };
+  };
+  // saran untuk jendela 🏷 Rekening barang SP: { kode, status: cocok | periksa | tidak, ket }
+  P.saranRekening = (keg, nama) => {
+    const r = P.rekeningDpa(keg, nama);
+    const bukan = P.makanMinum(nama) ? "makanan / minuman" : P.JASA.test(nama) || /\bservice\b|\bpaket serv/i.test(nama) ? "jasa" : P.MODAL.test(nama) || /\b(kursi|bangku) /i.test(nama) ? "belanja modal" : "";
+    if (!r) return bukan ? { kode: "-", status: "periksa", ket: "sepertinya " + bukan + ", tidak ketemu di DPA" } : { kode: "", status: "tidak", ket: (keg || {}).rincianDpa ? "tidak ketemu di DPA sub-kegiatan ini" : "rincian DPA sub-kegiatan ini belum diunggah" };
+    const kode = r.kelompok ? r.kode : "-", asal = "di DPA: " + r.item + (r.kelompok ? "" : " (" + r.nama + ")");
+    if (r.ganda.length) return { kode, status: "periksa", ket: "ada di " + (r.ganda.length + 1) + " rekening DPA: " + [r.kode].concat(r.ganda).map((k) => P.kelKode(k) || k).join(", ") + " — pilih yang benar" };
+    if (r.kelompok && P.makanMinum(nama)) return { kode, status: "periksa", ket: asal };
+    return { kode, status: r.yakin && (r.kelompok || r.bukan) ? "cocok" : "periksa", ket: (r.yakin ? "" : "hanya mirip — ") + asal };
   };
   P.bendaPos = (b) => (b && b.kelompok) === BENDA_POS;
   // sub-kegiatan sudah punya kontrak (barang kontrak yang berlaku s.d. batas)?
@@ -257,7 +305,8 @@
       e = App.dpaBerlaku(b.dpa, D.tahun, batas).filter((x) => !subId || x.sub === kode);
     } else if (sumber === "kontrak") {
       const petaK = D._petaKontrak || (D._petaKontrak = Object.fromEntries((D.kontrak || []).map((k) => [k.id, k])));
-      e = App.kontrakBerlaku(b.kontrak, D.tahun, petaK, batas).filter((x) => !subId || x.kegiatan === subId);
+      e = App.kontrakBerlaku(b.kontrak, D.tahun, petaK, batas).filter((x) => !subId || x.kegiatan === subId)
+        .filter((x) => { const p = P.pilihanDi(D, b, x.kegiatan, x.id); return !(p.length && p.every((k) => k === "-")); });   // ditetapkan Admin: bukan persediaan
     }
     if (!e.length) return null;
     const v = e.reduce((s, x) => s + (Number(x.v) || 0), 0);

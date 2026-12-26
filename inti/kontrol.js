@@ -97,7 +97,7 @@
     // ---- C. daftar SP ----
     // hanya SP yang berisi barang persediaan (SP makan minum, jasa, dan modal tidak ditampilkan)
     const spSub = (D.kontrak || []).filter((c) => c.kegiatan === sub && (c.tahun == null || c.tahun == T));
-    const sps = spSub.filter((c) => D.barang.some((b) => (b.kontrak || {})[`${T}|${c.id}`])).sort((a, b) => String(a.tglSp || "").localeCompare(String(b.tglSp || "")));
+    const sps = spSub.filter((c) => D.barang.some((b) => { if (!(b.kontrak || {})[`${T}|${c.id}`]) return false; const p = P.pilihanDi(D, b, sub, c.id); return !(p.length && p.every((x) => x === "-")); })).sort((a, b) => String(a.tglSp || "").localeCompare(String(b.tglSp || "")));
     const tC = sps.map((c, i) => {
       const ket = (i === 0 ? "SP awal" : "SP tambahan ke-" + (i + 1)) + (c.noAdendum ? " · adendum " + c.noAdendum : "") + (c.tglSp && c.tglSp > batas ? " · bertanggal sesudah periode ini" : "");
       return `<tr><td class="tengah">${i + 1}</td><td class="kecil">${App.esc(c.noSp || "-")}</td><td>${App.esc(c.tglSp || "")}</td><td>${App.esc(c.paket || "")}</td><td>${App.esc((pny[c.penyedia] || {}).nama || "")}</td>

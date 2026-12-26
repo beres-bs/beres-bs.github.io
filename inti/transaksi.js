@@ -347,14 +347,13 @@
        DPA : rekening belanjanya jelas → barang di Master Barang yang kelompoknya rekening persediaan (config.rekeningKelompok).
        SP  : rincian SP tidak memuat rekening. Barang yang ada di DPA rekening persediaan = pasti persediaan; selebihnya dikenali
              dari namanya (makan minum, jasa, publikasi, belanja modal → tidak ditampilkan, tetapi disebutkan di jendela). */
-    const RE_JASA = /\bjasa\b|sewa|honor|pemeliharaan|perawatan|perbaikan|maintenance|hosting|server|servi[cs]e?\b|servis|perjalanan|transport|penginapan|langganan|internet|petugas|front office|pramusaji|sopir|penjaga|advertorial|\badv\b|publikasi|berita|pariwara|ucapan|pengumuman|karangan bunga|plugin/i;
-    const RE_MODAL = /^(?!.*(tinta|toner|cartridge|catridge|kertas|kabel)).*(printer|scanner|\bpc\b|laptop|komputer|computer|print scan|\bkursi\b|\bsofa\b|\bmeja\b|\blemari\b|\bac \d|drone|camera|kamera|proyektor)/i;
-    const persediaan = (nama, b) => { const rd = P.rekeningDpa(D.petaKeg[st.sub], nama);   // rekening di DPA sub-kegiatan ini yang menentukan
+    const persediaan = (nama, b, pil) => { if (pil) return pil !== "-";   // ditetapkan Admin di 🏷 Rekening barang SP
+      const rd = P.rekeningDpa(D.petaKeg[st.sub], nama);   // rekening di DPA sub-kegiatan ini yang menentukan
       if (rd && rd.bukan) return false;
       if ((rd && rd.kelompok && !P.makanMinum(nama)) || (b && Object.keys(b.dpa || {}).length && rekKel[b.kelompok])) return true;
-      return !P.makanMinum(nama) && !RE_JASA.test(nama || "") && !(b ? false : RE_MODAL.test(nama || "")); };
+      return !P.makanMinum(nama) && !P.JASA.test(nama || "") && !(b ? false : P.MODAL.test(nama || "")); };
     // deteksi per sub-kegiatan & bulan terpilih: apa yang tersedia di SP dan di DPA (dipakai tombol dan jendela pilihan)
-    function isiSp() { const semua = calonKontrak(), calon = semua.filter((c) => persediaan(c.teks, D.petaBarang[c.barang])); return { semua, calon }; }
+    function isiSp() { const semua = calonKontrak(), calon = semua.filter((c) => persediaan(c.teks, D.petaBarang[c.barang], c.pil)); return { semua, calon }; }
     function isiDpa() {
       const A = acuan(), nihil = P.rekeningNihil(NR, st.sub, T, Number(st.bulan));   // rekening NIHIL (Admin) tidak ditawarkan
       const dpa = D.barang.filter((b) => A.peta[b.id] && A.peta[b.id].dpa && rekKel[b.kelompok] && !nihil.has(kelB(b)));
@@ -441,14 +440,15 @@
         if (!x.nama || /ongkos kirim/i.test(x.nama)) return;
         const id = `kb_${c.id}_${i}`;
         const lain = D.masuk.find((r) => r.id === id);
-        const tautan = D.barang.find((q) => (q.kontrak || {})[`${T}|${c.id}`] && (norm(q.nama) === norm(x.nama) || (q.alias || []).some((z) => norm(z) === norm(x.nama))));
+        const pil = P.rekPilihan(c, i, x.nama);
+        const tautan = (P.kelKode(pil) && P.barangSp(D, c, i)) || D.barang.find((q) => (q.kontrak || {})[`${T}|${c.id}`] && (norm(q.nama) === norm(x.nama) || (q.alias || []).some((z) => norm(z) === norm(x.nama))));
         const hit = tautan ? { b: tautan, pasti: true } : cariBarang(x.nama), b = hit && hit.b;
         const ent = b && (b.kontrak || {})[`${T}|${c.id}`];
         const h = r2(ent && ent.h ? ent.h : (x.harga || 0) * (/\d/.test(x.ppn || "") ? 1.11 : 1));
         const diBulanLain = lain && Number(lain.bulan) !== m;
         const jml = jumlahPada(x, c);
         const catAd = c.noAdendum ? (jml !== (Number(x.jumlah) || 0) ? " · volume sebelum adendum (adendum " + (c.tglAdendum || "") + ")" : " · sesudah adendum") : "";
-        calon.push({ id, teks: x.nama, info: "SP " + (c.noSp || c.paket || "") + (c.tglBast || c.tglSp ? " · " + (c.tglBast || c.tglSp) : "") + catAd + (diBulanLain ? " · sudah dimasukkan bulan " + BLN[(lain.bulan || 1) - 1] + " (dicentang = dipindah ke bulan ini)" : BARIS.some((r) => r.id === id) ? " · sudah ada di daftar" : ""),
+        calon.push({ id, pil, teks: x.nama, info: "SP " + (c.noSp || c.paket || "") + (c.tglBast || c.tglSp ? " · " + (c.tglBast || c.tglSp) : "") + catAd + (diBulanLain ? " · sudah dimasukkan bulan " + BLN[(lain.bulan || 1) - 1] + " (dicentang = dipindah ke bulan ini)" : BARIS.some((r) => r.id === id) ? " · sudah ada di daftar" : ""),
           barang: b ? b.id : "", jumlah: jml, harga: h, ket: "SP " + (c.noSp || c.paket || ""), centang: !!b && !diBulanLain && jml > 0 });
       }));
       return calon;
