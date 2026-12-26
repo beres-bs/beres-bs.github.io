@@ -186,7 +186,7 @@ App.daftarModul({
     if (sub && !kegiatan.some((k) => k.id === sub)) sub = "";
     if (buka && !cariGu(buka)) buka = "";
     async function pindah(s, b) {
-      await simpanTunda(); sub = s; buka = b;
+      await simpanTunda(); sub = s; buka = b; spdMode = "lengkap";
       try { sessionStorage.setItem("spjgu_sub", sub); sessionStorage.setItem(KUNCI, buka); } catch (x) {}
       gambar(); window.scrollTo(0, 0);
     }
@@ -220,7 +220,7 @@ App.daftarModul({
     const lencana = (s) => `<span class="lencana spj-${s === "Sudah dibayar" ? "cair" : s === "Diajukan" ? "aju" : "draf"}">${e(s || "Draf")}</span>`;
     const penerimaTeks = (p) => (tokoLike(p) ? (p.toko || {}).nama || "" : p.jenis === "honor" ? (p.orang || []).map((o) => o.nama).filter(Boolean).join(", ") : (p.peserta || []).map((o) => o.nama).filter(Boolean).join(", "));
     const judulBerkas = (p) => (isPj(p) ? (p.jenis === "perjadin_dk" ? "Perjalanan dinas dalam kota" : "Perjalanan dinas") + ((p.spt || {}).tujuan ? " ke " + p.spt.tujuan : "") : p.jenis === "honor" ? "Honorarium " + (p.acara || "") : p.uraian || "Belanja");
-    let kartuMt = false;
+    let kartuMt = false, spdMode = "lengkap";
     function kartuMeterai() {
       const ev = [];
       mtBerkas().forEach((x) => { const k = cariKeg(x.kegiatan), it = (x.items || []).filter((y) => Number(y.vol));
@@ -365,6 +365,23 @@ App.daftarModul({
     const pangkatSpt = (o) => [String(o.pangkat || PANGKAT[o.gol] || "").replace(/Tingkat I\b/, "Tk.I"), String(o.gol || "").replace("/", ".")].filter(Boolean).join(" / ");
     const waktuTeks = (s) => { const n = lamaHari(s); return `${n ? n + " ( " + kap(tb(n)) + " ) Hari" : "........ Hari"} tanggal ${rentangTgl(s)}`; };
     const biayaTeks = (b) => `${e(b.uraian || "")}${Number(b.vol) !== 1 || b.satuan ? ` (${e(angkaV(b.vol))} ${e(b.satuan || "")} × Rp ${rp(b.tarif)})` : ""}`;
+    /* SPD: lengkap / blanko (sebagian dikosongkan) / susulan (dicetak di atas lembar blanko: hanya isian yang tadinya kosong).
+       Isian yang bisa dikosongkan ditulis lewat v() dengan lebar 0, jadi tata letak ketiga cetakan persis sama. */
+    const SPD_MODE = { lengkap: ["Lengkap — semua terisi", []], blanko1: ["Blanko 1 — nomor, tanggal, dan penandatangan tempat tujuan kosong", ["no", "tgl", "ttd"]], blanko2: ["Blanko 2 — hanya penandatangan tempat tujuan kosong", ["ttd"]],
+      susul1: ["Susulan Blanko 1 — cetak nomor, tanggal, dan penandatangan saja", ["no", "tgl", "ttd"]], susul2: ["Susulan Blanko 2 — cetak penandatangan saja", ["ttd"]] };
+    const spdSusul = () => /^susul/.test(spdMode);
+    const v = (g, teks, titik, batas) => { const kena = SPD_MODE[spdMode][1].includes(g), t = String(teks || "").trim();
+      const isi = kena && !spdSusul() ? "" : t || (kena ? "" : titik || ""), kecil = batas && isi.length > batas ? ` style="font-size:${Math.max(55, Math.round((batas / isi.length) * 100))}%"` : "";
+      return `<span class="spd-v${kena && spdSusul() ? " spd-isi" : ""}"${kecil}>${isi ? e(isi) : "&nbsp;"}</span>`; };
+    const kelasSpd = () => "lembar-cetak surat" + (spdSusul() ? " susulan" : "");
+    // tempat tujuan & pejabatnya (SPD lembar II angka II–IV): bawaan dari tujuan & tanggal SPT, bisa diganti di isian
+    function singgah(p) {
+      const s = p.spt || {}, tj = String(s.tujuan || "").split(p.jenis === "perjadin_dk" ? "," : "\n").map((x) => x.trim()).filter(Boolean), sg = s.singgah || [], satu = tj.length < 2, sehari = s.tglBerangkat && s.tglBerangkat === (s.tglKembali || s.tglBerangkat);
+      const L = [0, 1, 2].map((i) => { const b = { tempat: tj[i] || "", tiba: tj[i] && (satu || sehari) ? s.tglBerangkat || "" : "", brkt: tj[i] && (satu || sehari) ? s.tglKembali || s.tglBerangkat || "" : "", jabatan: "", nama: "", nip: "" }, o = sg[i] || {};
+        const h = { oto: b }; Object.keys(b).forEach((f) => (h[f] = o[f] || b[f])); return h; });
+      L.forEach((x, i) => { x.ke = x.tempat ? (L[i + 1] && L[i + 1].tempat) || s.dari || KOTA : ""; });
+      return L;
+    }
     const pjDok = {
       // format SPT mengikuti contoh Bappeda-Litbang (SPT DES): Dasar & Untuk bernomor, Kepada = Nama / Pangkat/gol. / Nip. / Jabatan
       spt: (p, x) => { const s = p.spt || {}, ps = p.peserta || [], n = lamaHari(s);
@@ -382,8 +399,8 @@ App.daftarModul({
           <p style="margin-top:12px">Demikian surat tugas ini untuk dapat dilaksanakan sebagaimana mestinya.</p>
           <table class="ttd-surat tanpa-garis"><tr><td style="width:58%"></td><td style="text-align:left">${s.tgl ? e(KOTA) + ", " + e(tglPanjang(s.tgl)) : e(KOTA) + ",&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; " + T}<br>Kepala,
             <div class="ruang-ttd"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}</td></tr></table></section>`; },      sppd: (p, x) => { const s = p.spt || {}, n = lamaHari(s);
-        return (p.peserta || []).filter((o) => o.nama).map((o) => `<section class="lembar-cetak surat">${kopS()}
-          <table class="tanpa-garis" style="margin-left:auto"><tr><td>Lembar ke</td><td>:</td><td>${KOSONG}</td></tr><tr><td>Kode No.</td><td>:</td><td>${KOSONG}</td></tr><tr><td>Nomor</td><td>:</td><td>${o.noSppd ? e(o.noSppd) : KOSONG + KOSONG}</td></tr></table>
+        return (p.peserta || []).filter((o) => o.nama).map((o) => `<section class="${kelasSpd()}">${kopS()}
+          <table class="tanpa-garis" style="margin-left:auto"><tr><td>Lembar ke</td><td>:</td><td>${KOSONG}</td></tr><tr><td>Kode No.</td><td>:</td><td>${KOSONG}</td></tr><tr><td>Nomor</td><td>:</td><td style="width:290px">${v("no", o.noSppd, "", 44)}</td></tr></table>
           ${judul("SURAT PERJALANAN DINAS (SPD)", null)}
           <table class="tabel-surat spd"><tbody>
             <tr><td class="tengah" style="width:5%">1.</td><td style="width:42%">Pengguna Anggaran / Pejabat Pembuat Komitmen</td><td colspan="2">${e(x.pa.nama || TITIK)}</td></tr>
@@ -392,22 +409,25 @@ App.daftarModul({
             <tr><td class="tengah">4.</td><td>Maksud Perjalanan Dinas</td><td colspan="2">${e(s.maksud || TITIK)}</td></tr>
             <tr><td class="tengah">5.</td><td>Alat angkutan yang dipergunakan</td><td colspan="2">${e(s.angkut || TITIK)}</td></tr>
             <tr><td class="tengah">6.</td><td>a. Tempat berangkat<br>b. Tempat Tujuan</td><td colspan="2">a. ${e(s.dari || KOTA)}<br>b. ${e(s.tujuan || TITIK)}</td></tr>
-            <tr><td class="tengah">7.</td><td>a. Lamanya Perjalanan Dinas<br>b. Tanggal berangkat<br>c. Tanggal harus kembali / tiba di tempat baru</td><td colspan="2">a. ${n ? n + " (" + tb(n).trim() + ") hari" : TITIK}<br>b. ${e(tglAtauTitik(s.tglBerangkat))}<br>c. ${e(tglAtauTitik(s.tglKembali))}</td></tr>
+            <tr><td class="tengah">7.</td><td>a. Lamanya Perjalanan Dinas<br>b. Tanggal berangkat<br>c. Tanggal harus kembali / tiba di tempat baru</td><td colspan="2">a. ${n ? n + " (" + tb(n).trim() + ") hari" : TITIK}<br>b. ${v("tgl", tglPanjang(s.tglBerangkat), tglAtauTitik(""))}<br>c. ${v("tgl", tglPanjang(s.tglKembali), tglAtauTitik(""))}</td></tr>
             <tr><td class="tengah">8.</td><td>Pengikut : Nama</td><td style="width:22%">Tanggal Lahir</td><td>Keterangan</td></tr>
             <tr><td></td><td>1.<br>2.</td><td></td><td></td></tr>
             <tr><td class="tengah">9.</td><td>Pembebanan Anggaran<br>a. Instansi<br>b. Akun</td><td colspan="2"><br>a. ${e(SING)} Kabupaten ${e(KAB)}<br>b. ${e(p.rekKode || TITIK)}</td></tr>
-            <tr><td class="tengah">10.</td><td>Keterangan lain-lain</td><td colspan="2">SPT Nomor ${sptNo(p)}</td></tr></tbody></table>
-          <table class="ttd-surat tanpa-garis"><tr><td style="width:50%"></td><td style="text-align:left">Dikeluarkan di : ${e(KOTA)}<br>Tanggal : ${s.tgl ? e(tglPanjang(s.tgl)) : "...................... " + T}<br>
+            <tr><td class="tengah">10.</td><td>Keterangan lain-lain</td><td colspan="2">SPT Nomor ${v("no", String(s.no || "").trim() || NO_SPT(p))}</td></tr></tbody></table>
+          <table class="ttd-surat tanpa-garis"><tr><td style="width:50%"></td><td style="text-align:left">Dikeluarkan di : ${e(KOTA)}<br>Tanggal : ${v("tgl", tglPanjang(s.tgl), tglAtauTitik(""))}<br>
             Pengguna Anggaran,<div class="ruang-ttd"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}</td></tr></table></section>`).join(""); },
       sppd2: (p, x) => { const s = p.spt || {};
         const blok = (r, kiri, kanan) => `<tr><td class="tengah" style="width:5%">${r}</td><td style="width:47%">${kiri}</td><td>${kanan}</td></tr>`;
-        const tiba = "Tiba di : ................................<br>Pada tanggal : ......................<br>Kepala : ................................<div class=\"ruang-ttd-kecil\"></div>(................................................)<br>NIP.";
-        const brkt = "Berangkat dari : ......................<br>Ke : ................................<br>Pada tanggal : ......................<br>Kepala : ................................<div class=\"ruang-ttd-kecil\"></div>(................................................)<br>NIP.";
-        return (p.peserta || []).filter((o) => o.nama).map((o) => `<section class="lembar-cetak surat">
+        const TT = "................................", TG = "......................", L = singgah(p);
+        const tpt = (x, t) => (x.oto.tempat ? e(t) : v("ttd", t, TT, 34));   // tempat yang sudah diketahui dari SPT tetap tercetak di blanko
+        const pejabat = (x) => `Kepala : ${v("ttd", x.jabatan, TT, 40)}<div class="ruang-ttd-kecil"></div><b>${v("ttd", x.nama, "(................................................)", 40)}</b><br>NIP. ${v("ttd", x.nip)}`;
+        const tiba = (x) => `Tiba di : ${tpt(x, x.tempat)}<br>Pada tanggal : ${v("tgl", tglPanjang(x.tiba), TG)}<br>${pejabat(x)}`;
+        const brkt = (x) => `Berangkat dari : ${tpt(x, x.tempat)}<br>Ke : ${tpt(x, x.ke)}<br>Pada tanggal : ${v("tgl", tglPanjang(x.brkt), TG)}<br>${pejabat(x)}`;
+        return (p.peserta || []).filter((o) => o.nama).map((o) => `<section class="${kelasSpd()}">
           <table class="tabel-surat spd"><tbody>
-            ${blok("I.", "", `Berangkat dari : ${e(s.dari || KOTA)}<br>(Tempat kedudukan)<br>Ke : ${e(s.tujuan || TITIK)}<br>Pada tanggal : ${e(tglAtauTitik(s.tglBerangkat))}<br>Pengguna Anggaran,<div class="ruang-ttd-kecil"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}`)}
-            ${blok("II.", tiba, brkt)}${blok("III.", tiba, brkt)}${blok("IV.", tiba, brkt)}
-            ${blok("V.", `Tiba kembali di : ${e(s.dari || KOTA)}<br>(Tempat kedudukan)<br>Pada tanggal : ${e(tglAtauTitik(s.tglKembali))}`, `Telah diperiksa dengan keterangan bahwa perjalanan tersebut atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya.<br>Pengguna Anggaran,<div class="ruang-ttd-kecil"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}`)}
+            ${blok("I.", "", `Berangkat dari : ${e(s.dari || KOTA)}<br>(Tempat kedudukan)<br>Ke : ${e(s.tujuan || TITIK)}<br>Pada tanggal : ${v("tgl", tglPanjang(s.tglBerangkat), tglAtauTitik(""))}<br>Pengguna Anggaran,<div class="ruang-ttd-kecil"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}`)}
+            ${["II.", "III.", "IV."].map((r, i) => blok(r, tiba(L[i]), brkt(L[i]))).join("")}
+            ${blok("V.", `Tiba kembali di : ${e(s.dari || KOTA)}<br>(Tempat kedudukan)<br>Pada tanggal : ${v("tgl", tglPanjang(s.tglKembali), tglAtauTitik(""))}`, `Telah diperiksa dengan keterangan bahwa perjalanan tersebut atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya.<br>Pengguna Anggaran,<div class="ruang-ttd-kecil"></div><b><u>${e(x.pa.nama || TITIK)}</u></b><br>NIP. ${e(x.pa.nip || TITIK)}`)}
             ${blok("VI.", "Catatan Lain-lain", "")}
             <tr><td class="tengah">VII.</td><td colspan="2">PERHATIAN :<br>Pengguna Anggaran / PPK yang menerbitkan SPD, pegawai yang melakukan perjalanan dinas, para pejabat yang mengesahkan tanggal berangkat/tiba, serta bendahara pengeluaran bertanggung jawab berdasarkan peraturan-peraturan Keuangan Negara/Daerah apabila negara/daerah menderita rugi akibat kesalahan, kelalaian, dan kealpaannya.</td></tr>
           </tbody></table><p class="kecil" style="margin-top:6px">SPD a.n. ${e(o.nama)}</p></section>`).join(""); },
@@ -611,7 +631,10 @@ App.daftarModul({
             ${bisaTulis ? `<div class="baris-alat" style="margin:6px 0"><select class="tambah-pg" data-ke="peserta">${opsiPg}</select><span class="kecil">Pilih pegawai untuk ditambahkan sebagai peserta (rincian biaya otomatis: ${p.jenis === "perjadin_dk" ? "transportasi kecamatan tujuan menurut DPA" : "uang harian " + (n || 1) + " OH, penginapan, transport"}).</span></div>` : ""}
             ${blokPs || '<p class="kosong">Belum ada peserta.</p>'}
             <p class="kecil">Centang <b>Riil</b> pada biaya yang tidak ada bukti/kwitansinya (mis. transport lokal) — baris itu masuk <b>Daftar Pengeluaran Riil</b>.</p></details>
-          <details open><summary><b>5. Hasil perjalanan dinas</b> (untuk Laporan Perjalanan Dinas)</summary>${hasilBuka(p) ? `<div class="form-spj">${inpS("hasil", "Hasil (satu paragraf per baris)", { area: 5, lebar: 1 })}</div>` : `<p class="kecil">Diisi setelah dibayar. Ubah <b>Status</b> di bagian 1 menjadi <b>Sudah dibayar</b>, lalu isian hasil dan Laporan Perjalanan Dinas muncul.</p>`}</details>`;
+          <details open><summary><b>5. Tempat tujuan & penandatangannya</b> (SPD lembar II) — boleh kosong dulu, diisi setelah diketahui</summary>
+            <div class="tabel-bungkus"><table class="isi-singgah"><thead><tr><th></th><th>Tempat tujuan</th><th>Tanggal tiba</th><th>Tanggal berangkat</th><th>Kepala / jabatan</th><th>Nama penandatangan</th><th>NIP</th></tr></thead><tbody>${singgah(p).map((y, i) => `<tr><td>${["II", "III", "IV"][i]}</td>${[["tempat", 170], ["tiba", 130], ["brkt", 130], ["jabatan", 190], ["nama", 190], ["nip", 160]].map(([f, w]) => `<td><input data-sg="${i}:${f}"${f === "tiba" || f === "brkt" ? ' type="date"' : ""} value="${e(y[f])}" style="width:${w}px"${mati}></td>`).join("")}</tr>`).join("")}</tbody></table></div>
+            <p class="kecil">Tempat dan tanggal terisi otomatis dari SPT, bisa diganti. Berlaku untuk semua peserta di berkas ini.</p></details>
+          <details open><summary><b>6. Hasil perjalanan dinas</b> (untuk Laporan Perjalanan Dinas)</summary>${hasilBuka(p) ? `<div class="form-spj">${inpS("hasil", "Hasil (satu paragraf per baris)", { area: 5, lebar: 1 })}</div>` : `<p class="kecil">Diisi setelah dibayar. Ubah <b>Status</b> di bagian 1 menjadi <b>Sudah dibayar</b>, lalu isian hasil dan Laporan Perjalanan Dinas muncul.</p>`}</details>`;
       }
       const dokList = DOK[p.jenis] || [];
       return `
@@ -636,7 +659,9 @@ App.daftarModul({
             <datalist id="spjgu-rek">${rekList.map((r) => `<option value="${e(r.kode)}">${e(r.nama)}</option>`).join("")}</datalist>
           </div></details>
           ${bagian3}
-          <details open><summary><b>${isPj(p) ? 6 : p.jenis === "materai" ? 5 : 4}. Berkas yang dicetak</b></summary>
+          <details open><summary><b>${isPj(p) ? 7 : p.jenis === "materai" ? 5 : 4}. Berkas yang dicetak</b></summary>
+            ${isPj(p) ? `<div style="margin:6px 0"><label style="font-size:13px"><b>Isi SPD yang dicetak:</b> <select class="spd-mode" style="max-width:100%">${Object.entries(SPD_MODE).map(([kd, m]) => `<option value="${kd}"${kd === spdMode ? " selected" : ""}>${e(m[0])}</option>`).join("")}</select></label>
+              ${spdMode === "lengkap" ? "" : `<div class="pita" style="margin:6px 0 0">${spdSusul() ? "<b>Cetak susulan:</b> masukkan lagi lembar blanko yang sudah dicetak ke printer (sisi dan arah sama), lalu klik Cetak. Hanya tulisan hitam yang tercetak; yang abu-abu tidak. Skala cetak harus <b>100%</b> dan margin <b>Default</b>, sama seperti waktu mencetak blankonya. Isian lain (maksud, peserta, alat angkutan) jangan diubah sesudah blanko dicetak, supaya posisinya tetap pas. Coba dulu di kertas biasa." : "Hanya lembar SPD yang tampil. Setelah datanya diketahui, isi di atas lalu pilih <b>Susulan " + (spdMode === "blanko1" ? "Blanko 1" : "Blanko 2") + "</b> untuk mencetak di lembar yang sama, atau pilih <b>Lengkap</b> untuk mencetak lembar baru."}</div>`}</div>` : ""}
             <div class="pilih-dok">${dokList.map(([kd, l], i) => `<label><input type="checkbox" class="pilih-dok-cek" data-dok="${kd}"${dokAktif(p.jenis, kd) ? " checked" : ""}> ${i + 1}. ${e(l)}${kd === "laporan" && !hasilBuka(p) ? " (muncul setelah Sudah dibayar)" : ""}</label>`).join("")}</div></details>
           <div class="pita" style="margin:10px 0 0"><b>Periksa dulu:</b><ul class="periksa" style="margin:4px 0 0 18px;padding:0"></ul></div>
         </div>
@@ -654,7 +679,7 @@ App.daftarModul({
       (p.peserta || []).forEach((o, i) => { set("ps:" + i, rp(totPeserta(o))); (o.biaya || []).forEach((b, j) => set(`by:${i}:${j}`, rp(jmlBaris(b.vol, b.tarif)))); });
       const ul = el.querySelector(".periksa"); if (ul) ul.innerHTML = periksa(p, x).map((t) => `<li>${t}</li>`).join("");
       const D = DOKUMEN[p.jenis] || {};
-      w.innerHTML = `<div class="surat-wadah">${(DOK[p.jenis] || []).filter(([kd]) => dokAktif(p.jenis, kd) && D[kd] && !(kd === "laporan" && !hasilBuka(p))).map(([kd]) => D[kd](p, x)).join("") || '<p class="kosong tak-cetak">Tidak ada berkas yang dipilih.</p>'}</div>`;
+      w.innerHTML = `${isPj(p) && spdSusul() ? "<style>@page { @bottom-right { content: none; } @bottom-center { content: none; } @bottom-left { content: none; } }</style>" : ""}<div class="surat-wadah">${(DOK[p.jenis] || []).filter(([kd]) => (isPj(p) && spdMode !== "lengkap" ? /^sppd/.test(kd) : dokAktif(p.jenis, kd)) && D[kd] && !(kd === "laporan" && !hasilBuka(p))).map(([kd]) => D[kd](p, x)).join("") || '<p class="kosong tak-cetak">Tidak ada berkas yang dipilih.</p>'}</div>`;
     }
     function gambar() {
       document.getElementById("kop-cetak").innerHTML = "";
@@ -694,6 +719,9 @@ App.daftarModul({
         .spj-akar .pilih-dok { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 14px; font-size: 13px; margin: 6px 0; }
         .spj-akar .kartu-ps { border: 1px solid #d0d7de; border-radius: 6px; padding: 8px 10px; margin: 8px 0; background: #fafbfc; }
         .lencana.spj-draf { background: #eceff1; color: #455a64; } .lencana.spj-aju { background: #fff3cd; color: #7a5d00; } .lencana.spj-cair { background: #e3f4e5; color: #1e6b2a; }
+        .spj-akar .spd-v { display: inline-block; width: 0; white-space: nowrap; overflow: visible; }
+        @media screen { .spj-akar .susulan, .spj-akar .susulan * { color: #c3c9cf !important; border-color: #e3e6e9 !important; } .spj-akar .susulan img { opacity: .25; } .spj-akar .susulan .spd-isi { color: #000 !important; } }
+        @media print { .spj-akar .susulan, .spj-akar .susulan * { visibility: hidden !important; } .spj-akar .susulan .spd-isi { visibility: visible !important; } }
         @media print {
           .spj-akar .surat, .spj-akar .surat.lanskap { max-width: none; font-size: 11pt; line-height: 1.3; } .lembar-cetak.lanskap { width: 303mm; margin-left: 0; margin-right: 0; }
           .spj-akar .surat p, .spj-akar .surat ol li { font-size: 11pt; } .spj-akar .surat table.tanpa-garis, .spj-akar .surat .tanpa-garis td { font-size: 11pt !important; }
@@ -714,6 +742,7 @@ App.daftarModul({
       if ("cetak" in d) return window.print();
       if ("baru" in d) return baru(d.baru);
       if ("kartuMt" in d) { kartuMt = !kartuMt; return gambar(); }
+      if ("word" in d && p && isPj(p) && spdSusul()) return App.toast("Cetak susulan hanya lewat tombol Cetak, supaya posisinya pas dengan blanko.", 6000);
       if ("word" in d && p) return App.keWord((PJ ? "SPJ " : "SPJ GU ") + judulBerkas(p), el.querySelector(".pratinjau"), { ukuran: 11 });
       if (!p || !bisaTulis) return;
       const ulang = () => { nantiSimpan(p); gambar(); };
@@ -739,6 +768,7 @@ App.daftarModul({
     akar.onchange = (ev) => {
       const t = ev.target, d = t.dataset, p = cariGu(buka);
       if (t.classList.contains("pilih-sub")) return pindah(t.value, "");
+      if (t.classList.contains("spd-mode") && p) { spdMode = t.value; return gambar(); }
       if (t.classList.contains("pilih-dok-cek") && p) { dokPilih[p.jenis + ":" + d.dok] = t.checked; localStorage.setItem("beres_spjgu_dok", JSON.stringify(dokPilih)); return segarkan(); }
       if (!p || !bisaTulis) return;
       const v = t.type === "checkbox" ? t.checked : String(t.value).trim();
@@ -782,6 +812,7 @@ App.daftarModul({
       if (d.pk) { const [i, f] = d.pk.split(":"); p.pakai[Number(i)][f] = f === "jml" ? (t.value = angkaV(angkaDari(t.value)), angkaDari(t.value)) : v; nantiSimpan(p); return segarkan(); }
       if (d.pj != null) { const r = p.pajak[Number(d.pj)]; r[d.f] = d.f === "tarif" ? angkaDari(t.value) : v; nantiSimpan(p); return segarkan(); }
       if (d.or) { const [i, f] = d.or.split(":"), o = p.orang[Number(i)]; o[f] = angkaF.includes(f) ? isiAngka(f) : v; if (f === "gol" && (o.pph == null || o.pph === "")) o.pph = pphGol(v); nantiSimpan(p); return segarkan(); }
+      if (d.sg) { const [i, f] = d.sg.split(":"), s = (p.spt = p.spt || {}), oto = singgah(p)[Number(i)].oto[f], sg = [0, 1, 2].map((z) => Object.assign({}, (s.singgah || [])[z])); sg[Number(i)][f] = v === oto ? "" : v; s.singgah = sg; if (!v) t.value = oto; nantiSimpan(p); return segarkan(); }
       if (d.ps) { const [i, f] = d.ps.split(":"); p.peserta[Number(i)][f] = v; nantiSimpan(p); return segarkan(); }
       if (d.by) { const [i, j, f] = d.by.split(":"), b = p.peserta[Number(i)].biaya[Number(j)]; b[f] = f === "riil" ? v : angkaF.includes(f) ? isiAngka(f) : v; nantiSimpan(p); return segarkan(); }
     };
