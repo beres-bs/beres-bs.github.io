@@ -63,6 +63,7 @@ window.KONFIG = {
 
     { judul: "Anggaran", ikon: "💰", modul: [
         "kegiatan",            // Sub-Kegiatan & Pagu DPA / DPA Perubahan
+        "rincian-dpa",         // Rincian Belanja DPA per rekening & barang (lihat / cetak F4)
         "kontrak-ekatalog",    // Surat Pesanan e-Katalog per sub-kegiatan vs pagu
         "realisasi-anggaran",  // hasil upload LRA & SPJ Fungsional per bulan (upload & hapus: Admin)
     ]},

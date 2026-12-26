@@ -82,11 +82,12 @@
         ${versi.length ? (versi.length > 1 ? `<div class="baris-alat"><label>Tampilkan <select class="v-rinci">${VERSI_R.map((x) => `<option value="${x.id}">${App.esc(x.label + (x.d.tanggal ? " · " + x.d.tanggal : ""))}</option>`).join("")}</select></label></div>` : "") + `<div class="wadah-rinci">${htmlRinci(versi[0])}</div>`
           : `<p class="kecil">Belum ada rincian belanja DPA untuk sub-kegiatan ini. Unggah PDF / Excel <b>DPA Rincian Belanja</b> sub-kegiatan ini di menu <a href="#/impor">Pusat Upload</a>.</p>`}
       </div>
-      <div class="dialog-kaki"><a class="tombol" href="#/spj-kontrak" style="text-decoration:none">Buka menu Kontrak &amp; Pencairan</a><button class="tombol utama" type="button" data-tutup>Tutup</button></div>`;
+      <div class="dialog-kaki"><a class="tombol" href="#/rincian-dpa" data-ke-rincian style="text-decoration:none">📑 Buka Rincian Belanja DPA</a><a class="tombol" href="#/spj-kontrak" style="text-decoration:none">Buka menu Kontrak &amp; Pencairan</a><button class="tombol utama" type="button" data-tutup>Tutup</button></div>`;
     document.body.appendChild(dlg);
     dlg.addEventListener("close", () => dlg.remove());
     dlg.querySelector("[data-tutup]").onclick = () => dlg.close();
     dlg.querySelectorAll("a").forEach((a) => (a.onclick = () => dlg.close()));
+    dlg.querySelector("[data-ke-rincian]").addEventListener("click", () => { try { sessionStorage.setItem("rincian_dpa", JSON.stringify({ sub: k.id })); } catch (e) {} });
     const vr = dlg.querySelector(".v-rinci");
     if (vr) vr.onchange = () => (dlg.querySelector(".wadah-rinci").innerHTML = htmlRinci(vr.value));
     dlg.querySelector("tbody").onclick = (e) => {

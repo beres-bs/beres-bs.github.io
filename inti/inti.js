@@ -1153,7 +1153,7 @@
   // kunci sesi "tampilan" per menu yang dihapus saat menu diklik (lihat menu.onclick)
   const SESI_AWAL = {
     "spj-gu": ["spjgu_buka"], "spj-perjadin": ["spjpd_buka"], "spj-ls": ["spjls_buka", "spjls_rekap"], "spj-laporan": ["spjlap_tab"],
-    "persediaan-sub": ["persediaan_sub_tab"], "penghapusan": ["hapus_tab"], "kir": ["kir_ruangan"], "kontrak-ekatalog": ["kontrak_ekatalog"],
+    "persediaan-sub": ["persediaan_sub_tab"], "penghapusan": ["hapus_tab"], "kir": ["kir_ruangan"], "kontrak-ekatalog": ["kontrak_ekatalog"], "rincian-dpa": ["rincian_dpa"],
   };
   async function bukaHalaman() {
     const id = (location.hash.replace(/^#\/?/, "").split("?")[0]) || terlihat[0];
