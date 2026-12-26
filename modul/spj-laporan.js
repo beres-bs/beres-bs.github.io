@@ -254,7 +254,7 @@ App.daftarModul({
       const opsiJenis = (v) => Object.entries(JENIS).map(([kd, l]) => `<option value="${kd}"${kd === v ? " selected" : ""}>${e(l)}</option>`).join("");
       const baris = tampil.map((x) => x.otomatis && x.sumber === "gu"
         ? `<tr class="baris-ls"><td>${e(tglPanjang(x.tanggal))}</td><td>${e(x.noBukti || "-")}</td><td>${e(JENIS.GU)}<div class="kecil">dari SPJ GU</div></td><td>${e(x.rekKode)}</td><td>${e(x.uraian)}</td><td class="angka">${rp(x.jumlah)}</td>${PAJAK.map(([kd]) => `<td class="angka">${rp(x[kd])}</td>`).join("")}
-            <td><button type="button" class="tombol kecil-btn" data-buka-gu="${e(x.asal)}" title="Buka di menu SPJ GU">Buka</button></td></tr>`
+            <td><button type="button" class="tombol kecil-btn" data-buka-gu="${e(x.asal)}" title="Buka berkasnya">Buka</button></td></tr>`
         : x.otomatis
         ? `<tr class="baris-ls"><td>${e(tglPanjang(x.tanggal))}</td><td>${e(x.noBukti || "-")}</td><td>${e(JENIS.LS)}<div class="kecil">dari SPJ LS</div></td><td>${e(x.rekKode)}</td><td>${e(x.uraian)}</td><td class="angka">${rp(x.jumlah)}</td>${PAJAK.map(([kd]) => `<td class="angka">${rp(x[kd])}</td>`).join("")}
             <td><button type="button" class="tombol kecil-btn" data-buka-ls="${e(x.asal)}" title="Buka di menu SPJ LS">Buka</button></td></tr>`
@@ -266,7 +266,7 @@ App.daftarModul({
       const tanpaTgl = lsCair().filter((p) => !p.tglCair);
       return `<div class="kartu tak-cetak">
         <p class="kecil" style="margin:0 0 6px">Pencairan <b>LS Barang & Jasa</b> dari menu <a href="#/spj-ls">SPJ LS</a> masuk otomatis bila statusnya <b>Sudah cair</b> dan <b>Tanggal SP2D</b> sudah diisi.
-          Berkas <a href="#/spj-gu">SPJ GU</a> masuk otomatis bila statusnya <b>Sudah dibayar</b>. Transaksi lain (UP/GU/TU di luar menu SPJ GU, <b>LS Gaji/Honor</b>, atau LS yang tidak dibuat di menu SPJ LS) diisi di sini. Pajak diisi dalam rupiah.</p>
+          Berkas <a href="#/spj-gu">SPJ GU</a> dan <a href="#/spj-perjadin">Perjalanan Dinas</a> masuk otomatis bila statusnya <b>Sudah dibayar</b>. Transaksi lain (UP/GU/TU di luar menu SPJ GU, <b>LS Gaji/Honor</b>, atau LS yang tidak dibuat di menu SPJ LS) diisi di sini. Pajak diisi dalam rupiah.</p>
         ${tanpaTgl.length ? `<div class="pita">⚠ ${tanpaTgl.length} pencairan LS sudah cair tetapi Tanggal SP2D belum diisi, jadi belum masuk laporan: ${tanpaTgl.map((p) => `<a href="#" data-buka-ls="${e(p.id)}">Termin ke-${e(p.termin)} ${e(p.uraian || "")}</a>`).join(", ")}</div>` : ""}
         <div class="baris-alat" style="margin:6px 0">${bisaTulis ? '<button type="button" class="tombol utama" data-tambah>＋ Tambah transaksi</button>' : ""}
           <label class="kecil"><input type="checkbox" data-semua-bln${semuaBln ? " checked" : ""}> Tampilkan semua bulan</label><span class="kecil tanda-simpan"></span></div>
@@ -333,7 +333,7 @@ App.daftarModul({
     akar.onclick = async (ev) => {
       const t = ev.target.closest("button, a[data-buka-ls]"); if (!t || t.disabled) return;
       const d = t.dataset;
-      if (d.bukaGu) { ev.preventDefault(); try { sessionStorage.setItem("spjgu_sub", sub); sessionStorage.setItem("spjgu_buka", d.bukaGu); } catch (x) {} location.hash = "#/spj-gu"; return; }
+      if (d.bukaGu) { ev.preventDefault(); const pd = /^perjadin/.test((guData.find((g) => g.id === d.bukaGu) || {}).jenis || ""); try { sessionStorage.setItem("spjgu_sub", sub); sessionStorage.setItem(pd ? "spjpd_buka" : "spjgu_buka", d.bukaGu); } catch (x) {} location.hash = pd ? "#/spj-perjadin" : "#/spj-gu"; return; }
       if (d.bukaLs) { ev.preventDefault(); try { sessionStorage.setItem("spjls_sub", sub); sessionStorage.setItem("spjls_buka", d.bukaLs); } catch (x) {} location.hash = "#/spj-ls"; return; }
       if (d.tab) { tab = d.tab; simpanSesi(); return gambar(); }
       if ("cetak" in d) return window.print();

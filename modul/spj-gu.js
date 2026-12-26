@@ -6,6 +6,7 @@
      honor    : honorarium (narasumber, moderator, panitia, dll.) → Daftar Penerimaan Honorarium, Kwitansi per orang
      perjadin : perjalanan dinas biasa (luar daerah); perjadin_dk : perjalanan dinas dalam kota (+ Daftar Penerimaan) → SPT, SPD (lembar I & II), Rincian Biaya, Daftar Pengeluaran Riil, Kwitansi per peserta,
                 Laporan Perjalanan Dinas
+   Menu Perjalanan Dinas (modul/spj-perjadin.js) memakai layar yang sama: jenis perjadin & perjadin_dk hanya tampil di sana.
    Data: koleksi "spjgu". Berkas berstatus "Sudah dibayar" + tanggal dibayar masuk otomatis ke Laporan SPJ Bulanan (kolom UP/GU/TU).
    Format umum (Permendagri 77/2020 & kebiasaan SPJ daerah) — bisa disesuaikan dengan contoh bendahara. */
 App.daftarModul({
@@ -13,12 +14,13 @@ App.daftarModul({
   judul: "SPJ GU",
   ikon: "🧾",
   koleksi: ["spjgu"],
-  async tampil(el) {
+  async tampil(el, menu) {
+    const PJ = menu === "spj-perjadin", IDM = PJ ? "spj-perjadin" : "spj-gu", NAMA = PJ ? "Perjalanan Dinas" : "SPJ GU", KUNCI = PJ ? "spjpd_buka" : "spjgu_buka";
     const K = App.K, kop = K.kop || {}, e = App.esc, KOL = "spjgu", T = K.tahun;
     const KAB = kop.kabupaten || "", OPD = kop.opd || K.instansi || "", KOTA = kop.kota || "";
     const SING = String((kop.opdBaris || []).slice(-1)[0] || "").replace(/[()]/g, "").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim().toLowerCase().replace(/(^|[-\s])([a-z])/g, (m, a, b) => a + b.toUpperCase()) || "Bappeda-Litbang";
     const TITIK = "..................";
-    const bisaTulis = App.bolehTulis("spj-gu");
+    const bisaTulis = App.bolehTulis(IDM);
     const hariIni = App.tglAcuan ? App.tglAcuan() : App.isoLokal();
     const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
     const tglPanjang = (iso) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "");
@@ -53,8 +55,9 @@ App.daftarModul({
       const bolehKeg = new Set(kegiatan.map((k) => k.id));
       guSemua = gu.filter((p) => p.tahun == T && p.kegiatan);          // semua bidang: untuk nomor kwitansi berikutnya
       lsSemua = lsSemua.filter((p) => p.tahun == T && p.kegiatan);
-      gu = guSemua.filter((p) => bolehKeg.has(p.kegiatan));
+      gu = guSemua.filter((p) => bolehKeg.has(p.kegiatan) && isPj(p) === PJ);
     }
+    const isPj = (p) => p.jenis === "perjadin" || p.jenis === "perjadin_dk";
     await muat();
     const cariKeg = (id) => kegiatan.find((k) => k.id === id) || {};
     const cariGu = (id) => gu.find((p) => p.id === id) || null;
@@ -87,7 +90,6 @@ App.daftarModul({
       : jenis === "perjadin_dk" ? daftar.find((r) => /perjalanan dinas dalam kota/i.test(r.nama || "")) || daftar.find((r) => /dalam kota/i.test(r.nama || "")) : jenis === "honor" ? daftar.find((r) => /honor/i.test(r.nama || ""))
       : jenis === "materai" ? daftar.find((r) => /m[ae]terai/i.test(r.nama || "")) || daftar.find((r) => /benda pos/i.test(r.nama || "")) : null) || null;
     const tokoLike = (p) => p.jenis === "toko" || p.jenis === "materai";
-    const isPj = (p) => p.jenis === "perjadin" || p.jenis === "perjadin_dk";
     // meterai: jumlah lembar dibeli (semua baris), dipakai (daftar penggunaan), sisa
     // kartu stok meterai (satu OPD, semua sub-kegiatan): berkas meterai selain Draf, urut tanggal; sisa pembelian sebelumnya terbawa
     const mtUrut = (a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")) || String(a.id || "").localeCompare(String(b.id || ""));
@@ -147,12 +149,12 @@ App.daftarModul({
     function nantiSimpan(p) { tunda = p; tandaSimpan("Menyimpan…"); clearTimeout(jam); jam = setTimeout(simpanTunda, 1200); }
     async function simpanTunda() { clearTimeout(jam); const p = tunda; tunda = null; if (p) { const r = await simpanP(p); tandaSimpan(r ? "✓ Tersimpan" : "⚠ Belum tersimpan"); } }
     let sub = "", buka = "";
-    try { sub = sessionStorage.getItem("spjgu_sub") || sessionStorage.getItem("spjls_sub") || ""; buka = sessionStorage.getItem("spjgu_buka") || ""; } catch (x) {}
+    try { sub = sessionStorage.getItem("spjgu_sub") || sessionStorage.getItem("spjls_sub") || ""; buka = sessionStorage.getItem(KUNCI) || ""; } catch (x) {}
     if (sub && !kegiatan.some((k) => k.id === sub)) sub = "";
     if (buka && !cariGu(buka)) buka = "";
     async function pindah(s, b) {
       await simpanTunda(); sub = s; buka = b;
-      try { sessionStorage.setItem("spjgu_sub", sub); sessionStorage.setItem("spjgu_buka", buka); } catch (x) {}
+      try { sessionStorage.setItem("spjgu_sub", sub); sessionStorage.setItem(KUNCI, buka); } catch (x) {}
       gambar(); window.scrollTo(0, 0);
     }
     // dalam kota: uang transport / harian dalam kota (perjalanan > 8 jam) per hari, tanpa penginapan
@@ -213,21 +215,21 @@ App.daftarModul({
         let tB = 0, tP = 0;
         const baris = list.map((p, i) => { const h = hitung(p); tB += h.b; tP += h.b - h.net;
           return `<tr class="baris-klik" data-buka="${e(p.id)}" title="Klik untuk membuka berkas"><td class="tengah">${i + 1}</td><td>${e(tglPanjang(p.tanggal))}</td><td>${JENIS[p.jenis] ? JENIS[p.jenis].ikon + " " + e(JENIS[p.jenis].label) : ""}</td>
-            <td>${e(judulBerkas(p))}<div class="kecil">${e(p.rekKode || "")}</div></td><td class="kecil">${e(penerimaTeks(p))}</td><td class="angka">${rp(h.b)}</td><td class="angka">${rp(h.b - h.net)}</td><td class="angka">${rp(h.net)}</td>
+            <td>${e(judulBerkas(p))}${PJ && lamaHari(p.spt || {}) ? `<div class="kecil">${e(waktuTeks(p.spt))}</div>` : ""}<div class="kecil">${e(p.rekKode || "")}</div></td><td class="kecil">${e(penerimaTeks(p))}</td><td class="angka">${rp(h.b)}</td><td class="angka">${rp(h.b - h.net)}</td><td class="angka">${rp(h.net)}</td>
             <td class="tengah">${lencana(p.status)}</td><td class="aksi"><button type="button" class="tombol kecil-btn" data-buka="${e(p.id)}">Buka</button></td></tr>`; }).join("");
         const k = cariKeg(sub);
-        isi = `<section class="lembar-cetak" data-nama="Daftar SPJ GU">
-          <div class="ctk-judul">DAFTAR SPJ GU (UP/GU)<br>TAHUN ANGGARAN ${T}</div>
+        isi = `<section class="lembar-cetak" data-nama="Daftar ${NAMA}">
+          <div class="ctk-judul">DAFTAR ${PJ ? "SPJ PERJALANAN DINAS" : "SPJ GU (UP/GU)"}<br>TAHUN ANGGARAN ${T}</div>
           <table class="ctk-info"><tbody><tr><td>Sub Kegiatan</td><td>: ${e(((k.kode ? k.kode + " " : "") + (k.nama || "")).trim())}</td></tr></tbody></table>
-          <div class="tabel-bungkus"><table class="ctk-tabel"><thead><tr><th style="width:4%">No</th><th style="width:11%">Tanggal dibayar</th><th style="width:14%">Jenis</th><th>Uraian / Rekening</th><th style="width:18%">Penerima</th><th style="width:10%">Bruto (Rp)</th><th style="width:9%">Pajak (Rp)</th><th style="width:10%">Diterima (Rp)</th><th style="width:8%">Status</th><th class="aksi"></th></tr></thead>
-          <tbody>${baris || '<tr><td colspan="9" class="kosong">Belum ada berkas SPJ GU di sub-kegiatan ini. Pilih jenis belanja di atas untuk membuat berkas baru.</td><td class="aksi"></td></tr>'}
+          <div class="tabel-bungkus"><table class="ctk-tabel"><thead><tr><th style="width:4%">No</th><th style="width:11%">Tanggal dibayar</th><th style="width:14%">Jenis</th><th>Uraian / Rekening</th><th style="width:18%">${PJ ? "Peserta" : "Penerima"}</th><th style="width:10%">Bruto (Rp)</th><th style="width:9%">Pajak (Rp)</th><th style="width:10%">Diterima (Rp)</th><th style="width:8%">Status</th><th class="aksi"></th></tr></thead>
+          <tbody>${baris || '<tr><td colspan="9" class="kosong">' + "Belum ada berkas " + NAMA + " di sub-kegiatan ini. Pilih jenis " + (PJ ? "perjalanan" : "belanja") + ' di atas untuk membuat berkas baru.</td><td class="aksi"></td></tr>'}
           <tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="4">JUMLAH</td><td class="angka">${rp(tB)}</td><td class="angka">${rp(tP)}</td><td class="angka">${rp(tB - tP)}</td><td></td><td class="aksi"></td></tr></tbody></table></div></section>`;
       }
       return `<div class="kartu tak-cetak"><div class="baris-alat" style="margin:0">
           <label style="flex:1;min-width:280px">Sub-kegiatan <select class="pilih-sub" style="width:100%"><option value="">— pilih sub-kegiatan —</option>${opsi}</select></label>
-          ${sub ? `<button type="button" class="tombol" data-kartu-mt>${kartuMt ? "← Daftar berkas" : "📮 Kartu stok meterai"}</button><button type="button" class="tombol" data-cetak>🖨 Cetak ${kartuMt ? "kartu stok" : "daftar"}</button>` : ""}</div>
-          ${sub && bisaTulis ? `<div class="baris-alat" style="margin:10px 0 0"><span class="kecil"><b>Buat berkas baru:</b></span>${Object.entries(JENIS).map(([kd, j]) => `<button type="button" class="tombol utama" data-baru="${kd}" title="${e(j.ket)}">＋ ${j.ikon} ${e(j.label)}</button>`).join("")}</div>` : ""}
-          <p class="kecil" style="margin:8px 0 0">Belanja yang dibayar <b>Bendahara Pengeluaran</b> (UP/GU). Satu berkas = satu bukti pembayaran. Isi datanya, lalu cetak / unduh Word semua dokumennya.
+          ${sub ? `${PJ ? "" : `<button type="button" class="tombol" data-kartu-mt>${kartuMt ? "← Daftar berkas" : "📮 Kartu stok meterai"}</button>`}<button type="button" class="tombol" data-cetak>🖨 Cetak ${kartuMt ? "kartu stok" : "daftar"}</button>` : ""}</div>
+          ${sub && bisaTulis ? `<div class="baris-alat" style="margin:10px 0 0"><span class="kecil"><b>Buat berkas baru:</b></span>${Object.entries(JENIS).filter(([kd]) => isPj({ jenis: kd }) === PJ).map(([kd, j]) => `<button type="button" class="tombol utama" data-baru="${kd}" title="${e(j.ket)}">＋ ${j.ikon} ${e(j.label)}</button>`).join("")}</div>` : ""}
+          <p class="kecil" style="margin:8px 0 0">Belanja yang dibayar <b>Bendahara Pengeluaran</b> (UP/GU). ${PJ ? "Satu berkas = satu SPT (bisa beberapa peserta)." : `Satu berkas = satu bukti pembayaran. Perjalanan dinas ada di menu <a href="#/spj-perjadin">Perjalanan Dinas</a>.`} Isi datanya, lalu cetak / unduh Word semua dokumennya.
           Berkas berstatus <b>Sudah dibayar</b> masuk otomatis ke <a href="#/spj-laporan">Laporan SPJ Bulanan</a> (kolom UP/GU/TU) pada bulan tanggal dibayarnya.
           Nama & NIP pegawai diambil dari menu <a href="#/spj-pegawai">Daftar Pegawai</a>; pejabat dari <a href="#/spj-penandatangan">Penandatangan</a>.</p></div>
         ${isi || (kegiatan.length ? "" : '<div class="pita">Belum ada sub-kegiatan TA ' + T + ". Isi dulu di menu Anggaran → Sub-Kegiatan & Pagu DPA.</div>")}`;
@@ -567,7 +569,7 @@ App.daftarModul({
       return `
         <div class="kartu tak-cetak">
           <div class="baris-alat" style="margin:0 0 8px">
-            <button type="button" class="tombol" data-kembali>← Daftar SPJ GU</button>
+            <button type="button" class="tombol" data-kembali>← Daftar ${NAMA}</button>
             <b>${J.ikon} ${e(J.label)} · ${e(judulBerkas(p))}</b> ${lencana(p.status)} <span class="kecil tanda-simpan"></span>
             <span style="flex:1"></span>
             <button type="button" class="tombol utama" data-word>⤓ Word</button><button type="button" class="tombol" data-cetak>🖨 Cetak (F4)</button>
@@ -650,8 +652,8 @@ App.daftarModul({
           .spj-akar .kw-kepala td { font-size: 10pt !important; } .spj-akar .ttd-kecil td { font-size: 9.5pt !important; } .spj-akar .kw-judul { font-size: 18pt; }
         }
       </style>
-      <div class="spj-akar"><h1 class="tak-cetak">SPJ GU</h1>
-      <p class="ket tak-cetak">Berkas belanja lewat Bendahara Pengeluaran (UP/GU) per sub-kegiatan: belanja toko, honorarium, dan perjalanan dinas — semua surat terisi otomatis.</p>
+      <div class="spj-akar"><h1 class="tak-cetak">${NAMA}</h1>
+      <p class="ket tak-cetak">${PJ ? "SPJ perjalanan dinas biasa dan dalam kota per sub-kegiatan: SPT, SPD, rincian biaya, kwitansi, dan laporan — semua surat terisi otomatis." : "Berkas belanja lewat Bendahara Pengeluaran (UP/GU) per sub-kegiatan: belanja toko, meterai, dan honorarium — semua surat terisi otomatis."}</p>
       <div class="wadah"></div></div>`;
     const akar = el.querySelector(".spj-akar");
 
@@ -663,7 +665,7 @@ App.daftarModul({
       if ("cetak" in d) return window.print();
       if ("baru" in d) return baru(d.baru);
       if ("kartuMt" in d) { kartuMt = !kartuMt; return gambar(); }
-      if ("word" in d && p) return App.keWord("SPJ GU " + judulBerkas(p), el.querySelector(".pratinjau"), { ukuran: 11 });
+      if ("word" in d && p) return App.keWord((PJ ? "SPJ " : "SPJ GU ") + judulBerkas(p), el.querySelector(".pratinjau"), { ukuran: 11 });
       if (!p || !bisaTulis) return;
       const ulang = () => { nantiSimpan(p); gambar(); };
       if ("tambahIt" in d) { (p.items = p.items || []).push({ nama: "", vol: 1, satuan: "", harga: 0 }); return ulang(); }
@@ -679,7 +681,7 @@ App.daftarModul({
       if ("hapusBy" in d) { const [i, j] = d.hapusBy.split(":").map(Number); p.peserta[i].biaya.splice(j, 1); return ulang(); }
       if ("salinBy" in d) { const sumber = p.peserta[0].biaya || []; if (!confirm("Rincian biaya semua peserta diganti sama dengan peserta pertama?")) return; p.peserta.slice(1).forEach((o) => (o.biaya = sumber.map((b) => Object.assign({}, b)))); return ulang(); }
       if ("hapusGu" in d) {
-        if (!confirm("Hapus berkas SPJ GU ini?")) return;
+        if (!confirm("Hapus berkas " + NAMA + " ini?")) return;
         clearTimeout(jam); tunda = null;
         try { await App.db.hapus(KOL, p.id); gu = gu.filter((x) => x.id !== p.id); guSemua = guSemua.filter((x) => x.id !== p.id); return pindah(sub, ""); } catch (x) { gagal(x); }
       }
