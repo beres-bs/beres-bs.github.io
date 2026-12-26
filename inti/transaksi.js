@@ -8,6 +8,7 @@
      · Keluar mengisi sesuai stok · unggah Excel
    - ⚠ peringatan bila barang di luar DPA / kontrak sub-kegiatan, atau keluar melebihi stok
    - ∅ Nihil: bulan ini tidak ada barang masuk & keluar
+   - Masuk: centang "Keluar = masuk" per baris → Barang Keluar dibuat sama (id kl_<id masuk>); tidak dicentang = hanya masuk
    Disimpan ke koleksi "masuk" / "keluar" seperti biasa (unggah ulang / simpan ulang = memperbarui).
    ===================================================================== */
 (function () {
@@ -37,6 +38,13 @@
     const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
     const oleh = () => { const p = App.pengguna || {}; return (p.nama || "") + (p.nip ? " (" + p.nip + ")" : ""); };
     let BARIS = [], ASLI = [];
+    /* Barang Masuk → centang "Keluar = masuk". Catatan keluar pasangannya ber-id kl_<id masuk>.
+       pasangan() = catatan itu selama masih sama dengan barang masuknya; bila sudah diubah di Barang Keluar, dianggap isian sendiri. */
+    const bisaKeluar = App.bolehTulis(opsi.idModul || "keluar");
+    const pasangan = (r) => (r && D.keluar.find((k) => k.id === "kl_" + r.id && k.barang === r.barang && r2(k.harga) === r2(r.harga) && r2(k.jumlah) === r2(r.jumlah))) || null;
+    // barang + harga ini sudah diisi sendiri di Barang Keluar bulan ini → tidak dibuat lagi (agar tidak dobel)
+    const keluarSendiri = (r) => { const oto = new Set(ASLI.concat(BARIS.map((x) => x.asli).filter(Boolean)).map(pasangan).filter(Boolean).map((k) => k.id));
+      return D.keluar.filter((k) => k.kegiatan === st.sub && Number(k.bulan) === Number(st.bulan) && k.barang === r.barang && r2(k.harga) === r2(r.harga) && !oto.has(k.id)).reduce((s, k) => s + (Number(k.jumlah) || 0), 0); };
 
     // barang DPA / kontrak sub-kegiatan terpilih → harga acuan.
     // tampil = barang yang boleh dipilih: bila sudah ada kontrak, barang DPA disembunyikan (kecuali Benda Pos);
@@ -82,7 +90,7 @@
       const m = Number(st.bulan);
       const sumber = MASUK ? D.masuk : D.keluar;
       ASLI = sumber.filter((r) => r.kegiatan === st.sub && Number(r.bulan) === m);
-      BARIS = ASLI.map((r) => ({ id: r.id, asli: r, barang: r.barang, jumlah: r.jumlah, harga: r.harga, ket: MASUK ? r.sumber || "" : r.keterangan || "", jenisM: r.jenis || "Pembelian" }));
+      BARIS = ASLI.map((r) => ({ id: r.id, asli: r, barang: r.barang, jumlah: r.jumlah, harga: r.harga, ket: MASUK ? r.sumber || "" : r.keterangan || "", jenisM: r.jenis || "Pembelian", sama: MASUK && !!pasangan(r) }));
       BAST = {};
       if (MASUK) ASLI.forEach((r) => { const kel = kelDari(r); if (r.noBast && !BAST[kel]) BAST[kel] = { no: r.noBast, tgl: r.tglBast || "" }; });
     }
@@ -121,11 +129,12 @@
           <td><input data-f="jumlah" inputmode="decimal" value="${r.jumlah ? App.rp(r.jumlah) : ""}" style="text-align:right"${bisa ? "" : " disabled"}></td>
           <td><input data-f="harga" inputmode="decimal" value="${r.harga ? App.rp(r2(r.harga)) : ""}" style="text-align:right"${bisa ? "" : " disabled"}></td>
           <td class="angka">${nilai ? App.rp(Math.round(nilai)) : "-"}</td>
+          ${MASUK ? (() => { const sd = r.barang ? keluarSendiri(r) : 0; return `<td class="tengah">${sd ? `<span class="kecil" title="Sudah diisi sendiri di tab Barang Keluar">diisi sendiri: ${App.rp(sd)}</span>` : `<input type="checkbox" data-sama title="Centang = barang ini juga keluar (dipakai) dengan jumlah yang sama. Tidak dicentang = hanya masuk."${r.sama ? " checked" : ""}${bisa && bisaKeluar ? "" : " disabled"}>`}</td>`; })() : ""}
           <td><input data-f="ket" value="${App.esc(r.ket || "")}" placeholder="${MASUK ? "SP / nota (opsional)" : "Keterangan"}"${bisa ? "" : " disabled"}></td>
           <td class="kecil" style="color:var(--bahaya)">${per.length ? "⚠ " + per.map(App.esc).join("; ") : ""}</td>
           <td>${bisa ? '<button class="tombol kecil-btn bahaya" type="button" data-hapus title="Hapus baris">✕</button>' : ""}</td></tr>`;
       };
-      const kol = MASUK ? 10 : 9;
+      const kol = MASUK ? 11 : 9;
       let tb = "";
       if (MASUK) {
         // dikelompokkan per rekening belanja; tiap rekening punya No. & tanggal BAST/BASTHP (boleh sama untuk beberapa rekening)
@@ -159,10 +168,10 @@
             ${!nih ? `<button class="tombol" type="button" data-nihil>∅ Nihil bulan ${App.esc(BLN[m - 1])}</button>` : ""}
             ${ADMIN ? '<button class="tombol" type="button" data-nihil-rek title="Admin: tandai rekening belanja yang nihil (tanpa pembelian / pemakaian) untuk sub-kegiatan ini">∅ Nihil per rekening (Admin)</button>' : ""}
           </div>` : '<div class="pita">Peran Anda hanya melihat.</div>'}
-          <div class="tabel-bungkus"><table class="edit-item tabel-trx"><thead><tr><th style="width:34px">No</th><th>Barang</th>${MASUK ? '<th style="width:130px">Jenis</th>' : ""}<th style="width:70px">Satuan</th><th class="angka" style="width:90px">Jumlah</th><th class="angka" style="width:120px">Harga satuan (Rp)<div class="kecil">+PPN</div></th><th class="angka" style="width:120px">Nilai (Rp)</th><th style="width:170px">${MASUK ? "SP / nota" : "Keterangan"}</th><th>Peringatan</th><th style="width:34px"></th></tr></thead>
+          <div class="tabel-bungkus"><table class="edit-item tabel-trx"><thead><tr><th style="width:34px">No</th><th>Barang</th>${MASUK ? '<th style="width:130px">Jenis</th>' : ""}<th style="width:70px">Satuan</th><th class="angka" style="width:90px">Jumlah</th><th class="angka" style="width:120px">Harga satuan (Rp)<div class="kecil">+PPN</div></th><th class="angka" style="width:120px">Nilai (Rp)</th>${MASUK ? `<th style="width:96px">Keluar = masuk${bisa && bisaKeluar && BARIS.length ? '<div><label class="kecil" style="font-weight:normal;white-space:nowrap"><input type="checkbox" data-sama-semua> semua</label></div>' : ""}</th>` : ""}<th style="width:170px">${MASUK ? "SP / nota" : "Keterangan"}</th><th>Peringatan</th><th style="width:34px"></th></tr></thead>
             <tbody>${tb || `<tr><td colspan="${kol}" class="kosong">Belum ada ${MASUK ? "barang masuk" : "barang keluar"} bulan ini.</td></tr>`}</tbody>
-            <tfoot><tr class="total"><td colspan="${MASUK ? 6 : 5}">Jumlah</td><td class="angka">${App.rp(Math.round(tot))}</td><td colspan="3"></td></tr></tfoot></table></div>
-          ${bisa ? '<div class="baris-alat" style="margin-top:8px"><button class="tombol utama" type="button" data-simpan>💾 Simpan</button><span class="kecil">Barang bertanda ✓ ada di ' + (A.adaKontrak ? "kontrak" : "DPA") + " sub-kegiatan ini. Harga = harga perolehan termasuk PPN. " + (MASUK ? "Bulan = bulan barang diterima (BAST). No. &amp; tanggal BAST/BASTHP diisi per rekening belanja (satu BAST boleh untuk beberapa rekening) — tampil di laporan saat Pengendalian DPA / Kontrak dipilih." : "Harga keluar = harga saat barang itu masuk.") + "</span></div>" : ""}
+            <tfoot><tr class="total"><td colspan="${MASUK ? 6 : 5}">Jumlah</td><td class="angka">${App.rp(Math.round(tot))}</td><td colspan="${MASUK ? 4 : 3}"></td></tr></tfoot></table></div>
+          ${bisa ? '<div class="baris-alat" style="margin-top:8px"><button class="tombol utama" type="button" data-simpan>💾 Simpan</button><span class="kecil">Barang bertanda ✓ ada di ' + (A.adaKontrak ? "kontrak" : "DPA") + " sub-kegiatan ini. Harga = harga perolehan termasuk PPN. " + (MASUK ? "<b>Keluar = masuk</b>: dicentang → Barang Keluar bulan ini otomatis terisi sama saat disimpan; tidak dicentang → hanya masuk (tersisa sebagai stok). Bulan = bulan barang diterima (BAST). No. &amp; tanggal BAST/BASTHP diisi per rekening belanja (satu BAST boleh untuk beberapa rekening) — tampil di laporan saat Pengendalian DPA / Kontrak dipilih." : "Harga keluar = harga saat barang itu masuk.") + "</span></div>" : ""}
         </div>`;
       // pemilih barang per baris
       wadah.querySelectorAll(".tabel-trx tbody tr[data-i]").forEach((tr) => {
@@ -200,7 +209,9 @@
       if (fx) fx.onchange = async () => { const f = fx.files[0]; fx.value = ""; if (f) { bacaIsian(); await unggahExcel(f); } };
       const tbody = wadah.querySelector(".tabel-trx tbody");
       tbody.onclick = (e) => { if (e.target.closest("[data-hapus]")) { bacaIsian(); BARIS.splice(Number(e.target.closest("tr").dataset.i), 1); gambar(); } };
-      tbody.onchange = (e) => { if (e.target.matches("[data-f]")) { bacaIsian(); gambar(); } };
+      const cs = wadah.querySelector("[data-sama-semua]");
+      if (cs) { const kotak = [...wadah.querySelectorAll("[data-sama]")]; cs.checked = kotak.length > 0 && kotak.every((x) => x.checked); cs.onchange = () => kotak.forEach((x) => (x.checked = cs.checked)); }
+      tbody.onchange = (e) => { if (e.target.matches("[data-sama]") && cs) cs.checked = [...wadah.querySelectorAll("[data-sama]")].every((x) => x.checked); if (e.target.matches("[data-f]")) { bacaIsian(); gambar(); } };
     }
 
     // isian di layar → BARIS
@@ -210,7 +221,7 @@
         if (!r) return;
         const g = (f) => { const x = tr.querySelector(`[data-f="${f}"]`); return x ? x.value.trim() : ""; };
         r.jumlah = App.angka(g("jumlah")) || ""; r.harga = App.angka(g("harga")) || ""; r.ket = g("ket");
-        if (MASUK) r.jenisM = g("jenisM") || "Pembelian";
+        if (MASUK) { r.jenisM = g("jenisM") || "Pembelian"; const c = tr.querySelector("[data-sama]"); r.sama = !!(c && c.checked); }
       });
       el.querySelectorAll("[data-bast-no]").forEach((x) => {
         const k = x.dataset.bastNo, t = el.querySelector(`[data-bast-tgl="${CSS.escape(k)}"]`);
@@ -293,7 +304,7 @@
       pilih.forEach((c) => {
         const r = (c.id && BARIS.find((x) => x.id === c.id)) || (ganti && BARIS.find((x) => x.barang === c.barang && r2(x.harga) === r2(c.harga)));
         if (r) Object.assign(r, { barang: c.barang, jumlah: c.jumlah, harga: c.harga || r.harga, ket: c.ket || r.ket });
-        else BARIS.push({ id: c.id, asli: c.id ? D.masuk.find((x) => x.id === c.id) : undefined, barang: c.barang, jumlah: c.jumlah, harga: c.harga, ket: c.ket || "", jenisM: "Pembelian" });
+        else { const asli = c.id && MASUK ? D.masuk.find((x) => x.id === c.id) : undefined; BARIS.push({ id: c.id, asli, barang: c.barang, jumlah: c.jumlah, harga: c.harga, ket: c.ket || "", jenisM: "Pembelian", sama: !!pasangan(asli) }); }
         // No. & tanggal BAST dari Excel → BAST rekening barang itu (bila belum diisi)
         if (MASUK && c.noBast) { const kel = (D.petaBarang[c.barang] || {}).kelompok || ""; if (!BAST[kel] || !BAST[kel].no) BAST[kel] = { no: c.noBast, tgl: c.tglBast || "" }; }
         n++;
@@ -601,12 +612,29 @@
       try {
         if (simpanL.length) await App.db.simpanBanyak(KOL, simpanL);
         if (hapusL.length) await App.db.hapusBanyak(KOL, hapusL);
+        let nK = 0, hK = 0;
+        if (MASUK && bisaKeluar) {   // pasangan di Barang Keluar menurut centang "Keluar = masuk"
+          const buat = [], buang = [];
+          simpanL.forEach((d, i) => {
+            const lama = D.keluar.find((k) => k.id === "kl_" + d.id), oto = pasangan(isi[i].asli);
+            if (isi[i].sama && !keluarSendiri(d)) {
+              if (oto && pasangan(d) && Number(oto.bulan) === d.bulan && oto.kegiatan === d.kegiatan) return;   // sudah sama
+              buat.push(Object.assign({}, lama || {}, { id: "kl_" + d.id, tahun: T, bulan: d.bulan, kegiatan: st.sub, barang: d.barang, jumlah: d.jumlah, harga: d.harga, keterangan: (lama && lama.keterangan) || "Sama dengan barang masuk",
+                _oleh: o, _waktu: kini, _dibuatOleh: (lama && lama._dibuatOleh) || o, _dibuatWaktu: (lama && lama._dibuatWaktu) || kini }));
+            } else if (oto) buang.push(oto.id);
+          });
+          ASLI.filter((r) => hapusL.includes(r.id)).forEach((r) => { const k = pasangan(r); if (k) buang.push(k.id); });
+          if (buat.length) await App.db.simpanBanyak("keluar", buat);
+          if (buang.length) await App.db.hapusBanyak("keluar", buang);
+          nK = buat.length; hK = buang.length;
+          if (nK || hK) App.db.lupakan("keluar");
+        }
         const nih = NIHIL.find((x) => x.kegiatan === st.sub && Number(x.bulan) === m);
         if (nih && simpanL.length) { await App.db.hapus("nihil", nih.id).catch(() => {}); NIHIL = NIHIL.filter((x) => x.id !== nih.id); }
         App.db.lupakan(KOL);
         D = await P.muat();
         muatBaris();
-        App.toast(`✅ Tersimpan: ${simpanL.length} baris${hapusL.length ? ", " + hapusL.length + " dihapus" : ""}.`, 5000);
+        App.toast(`✅ Tersimpan: ${simpanL.length} baris${hapusL.length ? ", " + hapusL.length + " dihapus" : ""}${nK ? `. Barang Keluar ikut terisi: ${nK} baris` : ""}${hK ? `. Barang Keluar dibatalkan: ${hK} baris` : ""}.`, 6000);
         gambar();
       } catch (x) {
         tombol.disabled = false;
