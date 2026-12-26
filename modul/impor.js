@@ -550,6 +550,22 @@
       for (let j = s - 1; j >= 0; j--) { if (!B[j].ur) continue; return penanda(B[j]) || adalahSpek(B[j]) ? s : j; }
       return s;
     });
+    /* Perjalanan dinas: judulnya panjang ("BIAYA PENGINAPAN PEJABAT ESELON III/GOLONGAN IV") dan terbungkus beberapa baris, harganya di sela-selanya.
+       Satu barang = baris-baris yang berdempetan (jarak ≤ 8) di sekitar "Spesifikasi:"; volume = jumlah ÷ harga (koefisiennya "2 Hari x 2 Orang x 8 Kali"). */
+    function itemPerjalanan(s) {
+      let a = s, z = s;
+      while (a > 0 && B[a - 1].hal === B[s].hal && B[a - 1].y - B[a].y <= 8 && !penanda(B[a - 1]) && !adalahSpek(B[a - 1])) a--;
+      while (z + 1 < B.length && B[z + 1].hal === B[s].hal && B[z].y - B[z + 1].y <= 8 && !penanda(B[z + 1]) && !adalahSpek(B[z + 1])) z++;
+      const blok = B.slice(a, z + 1), hr = blok.find((b) => b.harga);
+      if (!hr) return null;
+      const judul = B.slice(a, s).map((b) => b.ur).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+      const tempat = B.slice(s, z + 1).map((b) => b.ur).filter(Boolean).join(" ").replace(/^Spesifikasi\s*:\s*/i, "").replace(/\s+/g, " ").trim();
+      const bersih = (t) => t.replace(/(\/\s*)?\b(\d+\s+)?(Orang|Hari|Kali|PP|Malam)\s+x(?=\s|$)|\b\d+\s+(Orang|Hari|Kali|PP|Malam)\b(\s*\/\s*(Orang|Hari|Kali|PP|Malam))?/gi, " ").replace(/\s\d+$/, "").replace(/\s+/g, " ").trim();   // potongan koefisien yang terbawa
+      const hx = hr.it.filter((i) => /^Rp/i.test(i.t)).sort((p, q) => Math.abs(p.x - colHarga) - Math.abs(q.x - colHarga))[0];
+      const jm = hr.it.filter((i) => /^Rp/i.test(i.t) && i.x > hx.x + 10).sort((p, q) => p.x - q.x)[0];
+      return { nama: bersih(tempat) || bersih(judul), jenis: bersih(judul), satuan: [...new Set(blok.map((b) => b.sat).filter(Boolean))].join(" ").replace(/\s+/g, " ").replace(/\s*\/\s*/g, "/").trim(),
+        harga: hr.harga, volume: jm && rupiah(jm.t) ? Math.round((rupiah(jm.t) / hr.harga) * 100) / 100 : hr.vol };
+    }
     spek.forEach((s, k) => {
       const mulai = awal[k], batas = k + 1 < spek.length ? awal[k + 1] : B.length;
       const teks = [], blok = [];
@@ -566,11 +582,16 @@
       if (!r) { H.lain++; return; }
       const it = { nama, jenis: judul, satuan: kSat ? kSat.sat : "", harga: kHarga ? kHarga.harga : null, volume: kHarga ? kHarga.vol : null,
         rekening: r.kode, namaRekening: r.nama, kelompok: r.kelompok };
+      if (/^5\.1\.02\.04\./.test(r.kode)) Object.assign(it, itemPerjalanan(s) || {});
       r.item.push(it);                                  // SEMUA belanja per rekening (untuk rincian DPA & SPJ)
       if (!r.kelompok) { H.lain++; return; }            // bukan persediaan → tidak ke Master Barang
       H.item.push(it);
     });
     if (!H.item.length && !H.lain) H.peringatan.push("Tidak ada baris “Spesifikasi” barang di " + namaFile + ".");
+    H.rekening.filter((r) => /^5\.1\.02\.04\./.test(r.kode) && r.jumlah).forEach((r) => {
+      const t = r.item.reduce((x, i) => x + (Number(i.harga) || 0) * (Number(i.volume) || 0), 0);
+      if (Math.abs(t - r.jumlah) > 100) H.peringatan.push(`Rincian ${r.nama} terbaca Rp ${App.rp(Math.round(t))}, pagunya Rp ${App.rp(r.jumlah)} — sebagian baris tidak terbaca.`);
+    });
     return H;
   }
   /* DPA / DPPA Rincian Belanja versi EXCEL (unduhan SIPD per sub-kegiatan): satu baris per barang —
