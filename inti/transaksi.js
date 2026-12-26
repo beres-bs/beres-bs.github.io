@@ -345,11 +345,10 @@
        DPA : rekening belanjanya jelas → barang di Master Barang yang kelompoknya rekening persediaan (config.rekeningKelompok).
        SP  : rincian SP tidak memuat rekening. Barang yang ada di DPA rekening persediaan = pasti persediaan; selebihnya dikenali
              dari namanya (makan minum, jasa, publikasi, belanja modal → tidak ditampilkan, tetapi disebutkan di jendela). */
-    const RE_MAKAN = /makan|minum|snack|kudapan|konsumsi|\bnasi\b|\bkue\b|\broti\b|\bkopi\b(?! *kertas)|\bmie?\b|\bgula\b|\bsusu\b|\bteh\b|keripik|bay tat|air (mineral|galon)|isi ulang air/i;
     const RE_JASA = /\bjasa\b|sewa|honor|pemeliharaan|perawatan|perbaikan|maintenance|hosting|server|servi[cs]e?\b|servis|perjalanan|transport|penginapan|langganan|internet|petugas|front office|pramusaji|sopir|penjaga|advertorial|\badv\b|publikasi|berita|pariwara|ucapan|pengumuman|karangan bunga|plugin/i;
     const RE_MODAL = /^(?!.*(tinta|toner|cartridge|catridge|kertas|kabel)).*(printer|scanner|\bpc\b|laptop|komputer|computer|print scan|\bkursi\b|\bsofa\b|\bmeja\b|\blemari\b|\bac \d|drone|camera|kamera|proyektor)/i;
     const persediaan = (nama, b) => { if (b && Object.keys(b.dpa || {}).length && rekKel[b.kelompok]) return true;
-      return !RE_MAKAN.test(nama || "") && !RE_JASA.test(nama || "") && !(b ? false : RE_MODAL.test(nama || "")); };
+      return !P.makanMinum(nama) && !RE_JASA.test(nama || "") && !(b ? false : RE_MODAL.test(nama || "")); };
     // deteksi per sub-kegiatan & bulan terpilih: apa yang tersedia di SP dan di DPA (dipakai tombol dan jendela pilihan)
     function isiSp() { const semua = calonKontrak(), calon = semua.filter((c) => persediaan(c.teks, D.petaBarang[c.barang])); return { semua, calon }; }
     function isiDpa() {

@@ -38,7 +38,7 @@
     ["Bahan Cetak", /cetak|spanduk|banner|baliho|stiker|sticker|sertifikat|piagam|blanko|kop surat|foto ?kopi|fotocopy|penjilidan|jilid/i],
     ["Alat Listrik", /lampu|kabel|stop ?kontak|terminal listrik|baterai|batu baterai|saklar|fitting|steker/i],
     ["Suku Cadang Alat Angkutan", /\bban\b|oli\b|\baki\b|kampas|busi|filter oli/i],
-    ["Perabot Kantor", /tissue|tisu|sapu|pel\b|serok|sabun|hand ?soap|pembersih|pengharum|pewangi|kantong plastik|kotak sampah|tempat sampah|pencuci|gelas|piring|sendok/i],
+    ["Perabot Kantor", /tissue|tisu|sapu|pel\b|serok|sabun|hand ?soap|pembersih|pengharum|pewangi|kantong plastik|kotak sampah|tempat sampah|pencuci|\bgelas\b|piring|sendok/i],
     ["Alat Tulis Kantor", /pulpen|ballpoint|bolpoin|pensil|pencil|\bpena\b|spidol|marker|\bmap\b|binder|clip|klip|stapler|staples|lakban|isolasi|\blem\b|penggaris|cutter|rautan|box ?file|ordner|odner|tipe.?x|correction|penghapus|stabilo|highlighter|memoboard|gunting/i],
   ];
   const BUKAN = /jasa|sewa|makan|minum|snack|kudapan|konsumsi|nasi|honor|pemeliharaan|maintenance|hosting|server|domain|servis|service|perjalanan|transport|penginapan|hotel|langganan|internet|petugas|pramusaji|sopir|advertorial|publikasi|berita|plugin/i;
@@ -348,6 +348,7 @@
 
   // dari rincian Kontrak / SP (TA berjalan): harga produk + PPN dan jumlah barang
   App.imporBarangKontrak = async (opsiPanggil) => {
+    await App.muatSkrip("inti/persediaan.js");
     const kontrak = await App.db.semua("kontrak").catch(() => []);
     const kodeSub = Object.fromEntries((await App.db.semua("kegiatan").catch(() => [])).map((k) => [k.id, k.kode || ""]));
     const calon = [], ragu = [];
@@ -360,7 +361,7 @@
         if (!x.nama || /ongkos kirim/i.test(x.nama)) return;
         const kenaPpn = ppn.semua ? ppn.tarif > 0 : /\d/.test(x.ppn || "");
         const hPpn = Math.round((x.harga || 0) * (1 + (kenaPpn ? ppn.tarif : 0)) * 100) / 100;
-        const bukan = BUKAN.test(x.nama) && !tebakKelompok(x.nama);
+        const bukan = App.Persediaan.makanMinum(x.nama) || (BUKAN.test(x.nama) && !tebakKelompok(x.nama));
         const kel = bukan ? "" : tebakKelompok(x.nama);
         calon.push({ nama: x.nama, kelompok: kel, satuan: x.satuan || "", sumber: k.noSp || k.paket || "Kontrak", pakai: !bukan, subKode: kodeSub[k.kegiatan] || "",
           catatan: bukan ? "kemungkinan bukan barang persediaan" : !kel ? "pilih kelompoknya" : "",

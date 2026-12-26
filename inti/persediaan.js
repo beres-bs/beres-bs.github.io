@@ -173,6 +173,9 @@
     return r.noBast + (t ? " · " + t[3] + "-" + t[2] + "-" + t[1] : "");
   };
   const BENDA_POS = "Benda Pos";   // rekening belanja tanpa kontrak (dibeli langsung sesuai DPA)
+  // makanan & minuman bukan barang persediaan (belanja makan minum) — alat makannya (gelas, piring, …) tetap Perabot Kantor
+  const MAKAN = /makan|minum|snack|kudapan|konsumsi|\bnasi\b|\bkue\b|\broti\b|\bkopi\b(?! *kertas)|\bmie?\b|\bgula\b|\bsusu\b|\bteh\b|keripik|bay tat|air (mineral|galon)|isi ulang air/i;
+  P.makanMinum = (nama) => MAKAN.test(nama || "") && !/^\s*(gelas|piring|sendok|garpu|mangko?k|teko|termos|dispenser|tempat|kotak|kertas|tisu|tissue)\b/i.test(nama);
   P.bendaPos = (b) => (b && b.kelompok) === BENDA_POS;
   // sub-kegiatan sudah punya kontrak (barang kontrak yang berlaku s.d. batas)?
   P.punyaKontrak = (D, subId, batas) => {
