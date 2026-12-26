@@ -56,6 +56,8 @@
           if (r && (await App.gantiDataMulai("penandatangan", r, KOLOM_GANTI).catch((x) => { App.toast("Gagal: " + x.message, 6000); return false; }))) hasil && hasil.gambar();
           return true;
         },
+        // nama & NIP dari Daftar Pegawai; jabatan seperti tertulis di surat, jadi tetap bisa diubah
+        pegawai: { id: "pegawaiId", nama: "nama", peta: { nama: (p) => p.nama, nip: (p) => p.nip, jabatan: (p) => p.jabatan, pangkat: (p) => App.pangkatTeks(p) }, kunci: ["nama", "nip"] },
         saring: { key: "peran", label: "peran", pilihan: urutPeran },
         urut: (a, b) => urutPeran.indexOf(a.peran) - urutPeran.indexOf(b.peran) || String(a.nama).localeCompare(b.nama, "id"),
         async sebelumSimpan(d) {

@@ -352,7 +352,7 @@ App.daftarModul({
       if (!ada.length) return App.toast("File cadangan ini kosong.");
       if (!confirm("Pulihkan data ini?\n" + ada.map((k) => `${k}: ${data[k].length} baris`).join("\n"))) return;
       try {
-        for (const k of ada) await App.db.simpanBanyak(k, data[k]);
+        for (const k of ada) await App.db.simpanBanyak(k, data[k], { aksi: "Pulihkan cadangan" });
         App.toast("Data dipulihkan.");
         App.segarkan();
       } catch (e) { App.toast("Gagal memulihkan: " + e.message, 6000); }

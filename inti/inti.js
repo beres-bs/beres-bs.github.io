@@ -1421,9 +1421,15 @@
         cari.oninput = () => { const q = cari.value.toLowerCase().split(/\s+/).filter(Boolean); w.querySelectorAll(".multi-item").forEach((l) => (l.hidden = !q.every((x) => l.textContent.toLowerCase().includes(x)))); };
         cari.onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
       });
+      // o.pegawai: nama & NIP dipilih dari Daftar Pegawai (inti/pegawai.js)
+      let ambilPg = null;
+      if (o.pegawai && App.pasangPilihPegawai) App.pegawaiBertugas().then((pg) => { const b = baris || {}, f = (k) => "f_" + k; if (!pg.length) return;
+        ambilPg = App.pasangPilihPegawai(dlg, { pegawai: pg, judul: o.pegawai.judul, id: b[o.pegawai.id], nama: b[o.pegawai.nama], manual: b.pegawaiManual,
+          peta: Object.fromEntries(Object.entries(o.pegawai.peta).map(([k, g]) => [f(k), g])), kunci: o.pegawai.kunci.map(f) }); });
       dlg.addEventListener("close", async () => {
         if (dlg.returnValue !== "simpan") return dlg.remove();
         const d = Object.assign({}, baris || {}, o.tetap || {});
+        if (ambilPg) { const x = ambilPg(); d[o.pegawai.id] = x.id; d.pegawaiManual = x.manual; }
         for (const k of kolomForm) {
           const inp = dlg.querySelector("#f_" + k.key);
           if (k.tipe === "multi") {
@@ -2122,6 +2128,7 @@
     const daftar = idDariMenu(K.menu || K.modul);
     const hilang = [];
     await App.muatSkrip("inti/surat.js").catch((e) => console.warn("surat.js:", e));   // kop resmi + unduh Word
+    await App.muatSkrip("inti/pegawai.js").catch((e) => console.warn("pegawai.js:", e));   // nama & NIP otomatis dari Daftar Pegawai
     await App.muatSkrip("inti/foto.js").catch((e) => console.warn("foto.js:", e));     // foto barang KIB / KIR
     await Promise.all(daftar.map((id) => App.muatSkrip("modul/" + id + ".js").catch((e) => { console.warn(e); hilang.push(id); })));
     if (hilang.length) App.toast("Modul tidak ditemukan: " + hilang.join(", ") + " — periksa config.js", 7000);

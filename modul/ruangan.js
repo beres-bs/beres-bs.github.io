@@ -47,6 +47,7 @@
     async tampil(el) {
       await App.crud(el, {
         judul: "Daftar Ruangan", judulSatuan: "Ruangan", koleksi: "ruangan", kolom: KOLOM, urut: urut,
+        pegawai: { id: "pjPegawaiId", nama: "pj", judul: "Penanggung jawab: pilih dari Daftar Pegawai", peta: { pj: (p) => p.nama, pjNip: (p) => p.nip }, kunci: ["pj", "pjNip"] },
         saringBaris: (r) => { const s = App.bidangSaya(); return !s || (!!r.bidang && s.includes(App.namaBidang(r.bidang))); },
         keterangan: "Semua ruangan kantor, <b>termasuk Gudang</b> tempat menyimpan barang yang belum/tidak dipakai. Dipakai untuk mengisi lokasi barang di KIB B &amp; E, lalu dicetak sebagai Kartu Inventaris Ruangan (KIR).",
         async sebelumHapus(id) {

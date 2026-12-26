@@ -93,11 +93,14 @@
           }
           if (d.golongan && PANGKAT[d.golongan] && !d.pangkat) d.pangkat = PANGKAT[d.golongan];
           if (d.nip) d.nip = nipBersih(d.nip) || d.nip;
+          if (!(await App.cekSimpanPegawai(d))) return false;
         },
         alatTambahan: (bilah, ctx) => {
           bilah.insertAdjacentHTML("beforeend", '<button class="tombol" type="button" data-absen>🗒 Cetak Absen</button>');
           bilah.querySelector("[data-absen]").onclick = () => bukaAbsen(el).catch((e) => App.toast("Gagal membuka absen: " + e.message, 6000));
           if (!ctx.bisaTulis) return;
+          bilah.insertAdjacentHTML("beforeend", '<button class="tombol" type="button" data-periksa-pg title="Cari NIP yang salah / kembar dan data di menu lain yang berbeda">🔎 Periksa data pegawai</button>');
+          bilah.querySelector("[data-periksa-pg]").onclick = () => App.periksaPegawai().catch((e) => App.toast("Gagal: " + e.message, 6000));
           bilah.insertAdjacentHTML("beforeend", '<button class="tombol" type="button" data-ruang-kerja title="Pilih ruangan kerja beberapa pegawai sekaligus">🚪 Atur ruangan kerja</button>');
           bilah.querySelector("[data-ruang-kerja]").onclick = () => aturRuangKerja(ctx).catch((e) => App.toast("Gagal: " + e.message, 6000));
           bilah.insertAdjacentHTML("beforeend", `<button class="tombol" type="button" data-up>⤒ Upload Excel</button><input type="file" accept=".xlsx,.xls" hidden data-file>

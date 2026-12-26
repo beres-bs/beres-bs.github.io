@@ -155,6 +155,7 @@ App.daftarModul({
     }
 
     async function tambah() {
+      const pgAktif = await App.pegawaiBertugas();
       const h = await App.formDialog("Tambah pengguna", [
         { id: "nip", label: "NIP (dipakai untuk login)", petunjuk: "Angka saja, tanpa spasi. Non-PNS boleh memakai nomor lain yang unik — untuk Penyedia misalnya NPWP (angkanya saja)." },
         { id: "nama", label: "Nama lengkap & gelar" },
@@ -165,7 +166,7 @@ App.daftarModul({
         isianAtasan("", null),
         isianPny(""),
         { id: "sandi", label: "Kata sandi awal — KOSONGKAN agar sama dengan NIP", tipe: "password", nilai: "", petunjuk: "Bila dikosongkan, kata sandi awal = NIP. Pengguna WAJIB menggantinya saat pertama masuk. Boleh juga diisi kata sandi lain (minimal 8 karakter)." },
-      ], "Buat akun", { saatBuka: pasangPptkOtomatis(null) });
+      ], "Buat akun", { saatBuka: (dlg) => { pasangPptkOtomatis(null)(dlg); if (pgAktif.length) App.pasangPilihPegawai(dlg, { pegawai: pgAktif, peta: { fd_nip: (p) => String(p.nip || "").replace(/\D/g, ""), fd_nama: (p) => p.nama, fd_jabatan: (p) => p.jabatan }, kunci: ["fd_nip", "fd_nama"] }); } });
       if (!h) return;
       h.nip = String(h.nip || "").trim();
       if (!h.sandi) h.sandi = h.nip;
