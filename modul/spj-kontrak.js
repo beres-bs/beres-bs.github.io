@@ -17,6 +17,7 @@
     { key: "noSp", label: "Nomor SP / kontrak", tipe: "teks" },
     { key: "tglSp", label: "Tanggal SP / kontrak", tipe: "tanggal" },
     { key: "nilai", label: "Nilai kontrak (Rp)", tipe: "rupiah", wajib: true },
+    { key: "sebelumAd", label: "Sebelum adendum (Rp)", tipe: "rupiah", hitung: (r) => (r.noAdendum ? Number(r.nilaiAwal) || 0 : 0) },
     { key: "waktu", label: "Jangka waktu", tipe: "teks", sembunyiDiTabel: true, petunjuk: "Contoh: 30 (tiga puluh) hari kalender" },
     { key: "termin", label: "Termin / tahap", tipe: "teks", bawaan: "Tahap I" },
     { key: "nilaiBayar", label: "Nilai dibayar termin ini (Rp)", tipe: "rupiah" },

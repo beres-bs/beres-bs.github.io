@@ -9,6 +9,7 @@ App.daftarModul({
   ikon: "🛒",
   async tampil(el) {
     const K = App.K, kop = K.kop || {};
+    await App.muatSkrip("inti/rincian.js");   // rincian SP & tabel sebelum / sesudah adendum
     const T = K.tahun;
     const [kegiatan, kontrakSemua, penyedia] = await Promise.all([
       App.db.semua("kegiatan").catch(() => []), App.db.semua("kontrak").catch(() => []), App.db.semua("penyedia").catch(() => []),
@@ -41,7 +42,8 @@ App.daftarModul({
 
     // kolom No. Kontrak / SP di semua rekap: klik nomornya → rincian SP
     const selNo = (sp) => `<td class="kecil">${[...new Map(sp.map((c) => [c.id, c])).values()].sort((a, b) => String(a.tglSp || "").localeCompare(String(b.tglSp || "")))
-      .map((c) => `<div data-sp="${App.esc(c.id)}" style="cursor:pointer;white-space:nowrap" title="${App.esc((c.paket || "") + " — Rp " + App.rp(c.nilai || 0) + (c.noAdendum ? " — Adendum " + c.noAdendum : ""))}">${App.esc(c.noSp || "(tanpa nomor)")}</div>`).join("")}</td>`;
+      .map((c) => `<div data-sp="${App.esc(c.id)}" style="cursor:pointer;white-space:nowrap" title="${App.esc((c.paket || "") + " — Rp " + App.rp(c.nilai || 0) + (c.noAdendum ? " — Adendum " + c.noAdendum : ""))}">${App.esc(c.noSp || "(tanpa nomor)")}${c.noAdendum ? `<div class="kecil">↳ diadendum (${App.esc(adPendek(c))})</div>` : ""}</div>`).join("")}</td>`;
+    const adPendek = (c) => String(c.noAdendum || "").split("-").pop();
     const LEBAR = ' data-lebar="3,33,19,5,6,10,10,9,5"';
 
     function ringkasan() {
@@ -148,8 +150,15 @@ App.daftarModul({
         <table class="ctk-tabel"><thead><tr><th>No</th><th>Barang / Jasa</th><th>No. Surat Pesanan</th><th>Tanggal</th><th>Jumlah</th><th>Satuan</th><th>Harga belum PPN (Rp)</th><th>Nilai + PPN (Rp)</th></tr></thead>
         <tbody>${tb || '<tr><td colspan="8" class="kosong">Belum ada barang SP di rekening ini.</td></tr>'}<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="6">JUMLAH</td><td class="angka">${n(jml(a))}</td></tr></tbody></table></section>`;
     }
-    const halaman = () => (st.pilih ? daftarSp(st.pilih) : !st.rekap ? ringkasan() : !D ? '<div class="kartu kosong">Menghitung rekening…</div>' : st.rek ? barangRek(st.rek) : st.rekap === "rek" ? rekapRek() : rekapSubRek());
+    // semua kontrak yang diadendum: barang & nilai sebelum → sesudah
+    const spAd = ekat.filter((c) => c.noAdendum).sort((a, b) => urutKeg(petaKeg[a.kegiatan] ? a.kegiatan : "_tanpa", petaKeg[b.kegiatan] ? b.kegiatan : "_tanpa") || String(a.tglSp || "").localeCompare(String(b.tglSp || "")));
+    const rekapAdendum = () => `<section class="lembar-cetak" data-nama="Kontrak e-Katalog Sebelum dan Sesudah Adendum"><div class="ctk-judul">KONTRAK E-KATALOG SEBELUM DAN SESUDAH ADENDUM<br>TAHUN ANGGARAN ${T}</div>
+        <table class="ctk-info"><tbody><tr><td>Nama Perangkat Daerah</td><td>: ${App.esc(kop.opd || K.instansi || "")}</td></tr></tbody></table>
+        ${App.tabelAdendum(spAd, { cetak: true, judul: (c) => `${App.esc(c.paket || "(tanpa nama paket)")}<br>${App.esc(c.noSp || "-")}${c.tglSp ? " tanggal " + App.esc(App.tglTeks(c.tglSp)) : ""}${(petaPny[c.penyedia] || {}).nama ? " · " + App.esc(petaPny[c.penyedia].nama) : ""}<br>${App.esc(labelKeg(petaKeg[c.kegiatan]))}` })}
+        <p class="kecil">Jumlah per barang belum termasuk PPN. Harga memakai harga yang berlaku sekarang. Pagu dan rekap lain memakai nilai sesudah adendum.</p></section>`;
+    const halaman = () => (st.pilih ? daftarSp(st.pilih) : !st.rekap ? ringkasan() : st.rekap === "ad" ? rekapAdendum() : !D ? '<div class="kartu kosong">Menghitung rekening…</div>' : st.rek ? barangRek(st.rek) : st.rekap === "rek" ? rekapRek() : rekapSubRek());
 
+    const selisihAd = (v) => { v = Math.round(v); return !v ? "tetap" : v < 0 ? "(" + App.rp(-v) + ")" : App.rp(v); };
     function daftarSp(kid) {
       const k = petaKeg[kid];
       const sp = (perKeg[kid] || []).slice().sort((a, b) => String(a.tglSp || "").localeCompare(String(b.tglSp || "")));
@@ -161,11 +170,11 @@ App.daftarModul({
       const ket = (c, i) => (kid === "_tanpa" ? `<select data-set-keg="${App.esc(c.id)}" style="max-width:320px"${TANPA ? "" : " disabled"}>${opsiKeg}</select><div class="kecil">📄 ${App.esc(String(c._sumber || "").replace(/^(Adendum )?SP /, ""))}</div>`
         : (i === 0 ? "SP awal" : `SP tambahan ke-${i + 1}`) + (c.noAdendum ? " · diadendum" : ""));
       const tb = sp.map((c, i) => `<tr class="baris-klik" data-sp="${App.esc(c.id)}" title="Klik untuk rincian item"><td class="tengah">${i + 1}</td>
-          <td class="kecil">${App.esc(c.noSp || "-")}${c.noAdendum ? "<br>Adendum: " + App.esc(c.noAdendum) : ""}<div class="kecil">${ket(c, i)}</div></td><td>${App.esc(c.tglSp || "")}</td>
+          <td class="kecil">${App.esc(c.noSp || "-")}${c.noAdendum ? "<br>Adendum: " + App.esc(c.noAdendum) + (c.tglAdendum ? " · " + App.esc(c.tglAdendum) : "") : ""}<div class="kecil">${ket(c, i)}</div></td><td>${App.esc(c.tglSp || "")}</td>
           <td>${App.esc(c.paket || "")}</td><td>${App.esc((petaPny[c.penyedia] || {}).nama || "")}</td><td class="angka">${(c.rincian || []).length || "-"}</td>
-          <td class="angka">${c.noAdendum ? n(c.nilaiAwal) : ""}</td><td class="angka"><b>${n(c.nilai)}</b></td><td>${App.esc(c.status || "")}</td>
+          <td class="angka">${c.noAdendum ? n(c.nilaiAwal) : ""}</td><td class="angka"><b>${n(c.nilai)}</b></td><td class="angka">${c.noAdendum && c.nilaiAwal ? selisihAd(c.nilai - c.nilaiAwal) : ""}</td><td>${App.esc(c.status || "")}</td>
           ${bisaUbah ? `<td class="tak-cetak aksi" style="white-space:nowrap"><button class="tombol kecil-btn" data-ubah-sp="${App.esc(c.id)}">Ubah</button> <button class="tombol kecil-btn bahaya" data-hapus-sp="${App.esc(c.id)}">Hapus</button></td>` : ""}</tr>`).join("") ||
-        `<tr><td colspan="${bisaUbah ? 10 : 9}" class="kosong">Belum ada SP e-Katalog untuk sub-kegiatan ini.${bisaUbah ? " Klik “＋ Tambah SP” atau impor PDF-nya." : ""}</td></tr>`;
+        `<tr><td colspan="${bisaUbah ? 11 : 10}" class="kosong">Belum ada SP e-Katalog untuk sub-kegiatan ini.${bisaUbah ? " Klik “＋ Tambah SP” atau impor PDF-nya." : ""}</td></tr>`;
       return `<section class="lembar-cetak" data-nama="SP per Sub-Kegiatan">
         <div class="ctk-judul">DAFTAR SURAT PESANAN E-KATALOG<br>TAHUN ANGGARAN ${T}</div>
         <table class="ctk-info"><tbody>
@@ -174,8 +183,8 @@ App.daftarModul({
           ${pg ? `<tr><td>Nilai kontrak / Sisa pagu</td><td>: Rp ${App.rp(total)} / <b>Rp ${App.rp(pg - total)}</b> (${(total / pg * 100).toFixed(1).replace(".", ",")}%)</td></tr>` : ""}
         </tbody></table>
         ${TANPA ? `<div class="pita tak-cetak">Pilih sub-kegiatan tiap SP di bawah (kolom No. Surat Pesanan), lalu klik <button class="tombol utama kecil-btn" type="button" data-simpan-keg>💾 Simpan sub-kegiatan</button>. Lain kali beri nama file SP dengan kode sub-kegiatannya, atau unggah lewat tombol “⤒ Upload SP” di baris sub-kegiatan.</div>` : ""}
-        <table class="ctk-tabel"><thead><tr><th>No</th><th>No. Surat Pesanan</th><th>Tanggal</th><th>Paket</th><th>Penyedia</th><th>Item</th><th>Nilai Awal (sebelum adendum)</th><th>Nilai (Rp)</th><th>Status</th>${bisaUbah ? '<th class="tak-cetak aksi"></th>' : ""}</tr></thead>
-          <tbody>${tb}<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="6">JUMLAH</td><td class="angka">${n(total)}</td><td></td>${bisaUbah ? '<td class="tak-cetak aksi"></td>' : ""}</tr></tbody></table>
+        <table class="ctk-tabel"><thead><tr><th>No</th><th>No. Surat Pesanan</th><th>Tanggal</th><th>Paket</th><th>Penyedia</th><th>Item</th><th>Sebelum Adendum (Rp)</th><th>Nilai Sekarang (Rp)</th><th>Bertambah / (Berkurang)</th><th>Status</th>${bisaUbah ? '<th class="tak-cetak aksi"></th>' : ""}</tr></thead>
+          <tbody>${tb}<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="6">JUMLAH</td><td class="angka">${n(total)}</td><td></td><td></td>${bisaUbah ? '<td class="tak-cetak aksi"></td>' : ""}</tr></tbody></table>
         ${kid !== "_tanpa" && sp.length > 1 ? `<p class="kecil">${sp.length} Surat Pesanan dengan nomor berbeda = kontrak awal + tambahan / baru; semuanya dijumlahkan terhadap pagu.</p>` : ""}</section>`;
     }
 
@@ -320,7 +329,7 @@ App.daftarModul({
       <div class="kartu tak-cetak"><div class="baris-alat">
         ${bisaImpor ? '<button class="tombol utama" type="button" data-impor>⤒ Upload SP</button><input type="file" accept=".pdf" multiple hidden data-file>' : ""}
         ${bisaUbah ? '<button class="tombol" data-tambah-sp>＋ Tambah SP</button>' : ""}
-        <label class="centang-ringan p-rekap">Rekap: <select class="s-rekap">${[["", "Per sub-kegiatan"], ["subrek", "Per sub-kegiatan + rekening belanja"], ["rek", "Per rekening belanja"]].map(([v, t]) => `<option value="${v}"${v === st.rekap ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label class="centang-ringan p-rekap">Rekap: <select class="s-rekap">${[["", "Per sub-kegiatan"], ["subrek", "Per sub-kegiatan + rekening belanja"], ["rek", "Per rekening belanja"], ["ad", `Sebelum & sesudah adendum (${spAd.length} kontrak)`]].map(([v, t]) => `<option value="${v}"${v === st.rekap ? " selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="centang-ringan"><input type="checkbox" class="s-semua"${st.semuaSub ? " checked" : ""}> Tampilkan semua sub-kegiatan</label>
         <button class="tombol" type="button" data-rek-sp title="Rekening belanja tiap barang di SP, mengikuti DPA sub-kegiatannya">🔗 Cocokkan SP – DPA</button>
         <button class="tombol" data-cetak>🖨 Cetak</button>
