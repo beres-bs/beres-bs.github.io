@@ -80,6 +80,18 @@
     const b = s.kode === "-" ? null : P.barangSp(D, c, i), kd = b && (App.K.rekeningKelompok || {})[P.kelompokDi(D, b, c.kegiatan)];
     return { kode: kd || "", status: "tidak", ket: s.ket };
   };
+  /* TARIF PPN sebuah SP → { tarif, semua }. Harga di rincian SP belum termasuk PPN; "PPN 12%" = 11% efektif.
+     Tarif dicek terhadap nilai kontrak. Dipakai SPJ LS dan rekap Kontrak e-Katalog. */
+  P.tarifPpnSp = (c) => {
+    const it = (c && c.rincian) || [], kena = it.filter((x) => /\d/.test(x.ppn || "")), bebas = it.filter((x) => !/\d/.test(x.ppn || ""));
+    const jml = (a) => a.reduce((s, x) => s + (Number(x.jumlah) || 0) * (Number(x.harga) || 0), 0);
+    const tertulis = kena.length ? Number((kena[0].ppn.match(/\d+/) || [12])[0]) / 100 : 0.12;
+    const calon = [...new Set([tertulis === 0.12 ? 0.11 : tertulis, tertulis])], nilai = Number(c && c.nilai) || 0;
+    if (!kena.length) { const s = jml(it); if (!s || !nilai) return { tarif: 0, semua: true }; const r = nilai / s - 1; const t = [0, ...calon].sort((a, b) => Math.abs(a - r) - Math.abs(b - r))[0]; return { tarif: Math.abs(t - r) < 0.004 ? t : 0, semua: true }; }
+    if (!nilai) return { tarif: calon[0] };
+    return { tarif: calon.sort((a, b) => Math.abs(jml(bebas) + jml(kena) * (1 + a) - nilai) - Math.abs(jml(bebas) + jml(kena) * (1 + b) - nilai))[0] };
+  };
+  P.ppnSp = (c, i) => { const t = P.tarifPpnSp(c), r = ((c && c.rincian) || [])[i] || {}; return t.semua ? t.tarif : /\d/.test(r.ppn || "") ? t.tarif : 0; };
   const namaBarang = (b) => [b.nama].concat(b.alias || []).map(P.normNama);
   // semua pilihan untuk barang ini di SP sebuah sub-kegiatan (kontrakId: hanya SP itu)
   P.pilihanDi = (D, b, sub, kontrakId) => {

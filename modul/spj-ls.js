@@ -75,15 +75,7 @@ App.daftarModul({
     // ---------- hitungan ----------
     /* PPN per barang. Harga di rincian SP e-Katalog BELUM termasuk PPN; "PPN 12%" dihitung 11% efektif (12% × DPP 11/12).
        Tarif dicek terhadap nilai kontrak (sama seperti Master Barang). Disimpan di items[].ppnTarif (0 / 0,11 …). */
-    function tarifPpnKontrak(c) {
-      const it = (c && c.rincian) || [], kena = it.filter((x) => /\d/.test(x.ppn || "")), bebas = it.filter((x) => !/\d/.test(x.ppn || ""));
-      const jml = (a) => a.reduce((s, x) => s + (Number(x.jumlah) || 0) * (Number(x.harga) || 0), 0);
-      const tertulis = kena.length ? Number((kena[0].ppn.match(/\d+/) || [12])[0]) / 100 : 0.12;
-      const calon = [...new Set([tertulis === 0.12 ? 0.11 : tertulis, tertulis])], nilai = Number(c && c.nilai) || 0;
-      if (!kena.length) { const s = jml(it); if (!s || !nilai) return { tarif: 0, semua: true }; const r = nilai / s - 1; const t = [0, ...calon].sort((a, b) => Math.abs(a - r) - Math.abs(b - r))[0]; return { tarif: Math.abs(t - r) < 0.004 ? t : 0, semua: true }; }
-      if (!nilai) return { tarif: calon[0] };
-      return { tarif: calon.sort((a, b) => Math.abs(jml(bebas) + jml(kena) * (1 + a) - nilai) - Math.abs(jml(bebas) + jml(kena) * (1 + b) - nilai))[0] };
-    }
+    const tarifPpnKontrak = P.tarifPpnSp;   // inti/persediaan.js, dipakai juga rekap Kontrak e-Katalog
     /* Nilai kontrak: c.nilai; bila kosong (mis. yang di-upload hanya adendum, atau adendum jadwal saja) →
        nilai adendum terakhir → nilai awal → jumlah rincian barang + PPN. { nilai, dari } (dari "" = tersimpan) */
     function nilaiKontrak(c) {
@@ -95,7 +87,7 @@ App.daftarModul({
       const s = ((c.rincian || [])).reduce((t, x, i) => t + nilaiBaris(x.harga, x.jumlah, ppnDariKontrak(c, i)).jml, 0);
       return { nilai: s, dari: s ? "dihitung dari rincian barang + PPN" : "" };
     }
-    const ppnDariKontrak = (c, i) => { const t = tarifPpnKontrak(c), r = ((c && c.rincian) || [])[i] || {}; return t.semua ? t.tarif : /\d/.test(r.ppn || "") ? t.tarif : 0; };
+    const ppnDariKontrak = P.ppnSp;
     const ppnTarif = (p, i) => { const it = (p.items || [])[i] || {}; return it.ppnTarif != null ? Number(it.ppnTarif) || 0 : ppnDariKontrak(cariKontrak(p.kontrak), i); };
     // nilai satu baris barang: DPP (vol × harga), PPN, jumlah
     const nilaiBaris = (harga, vol, tarif) => { const dpp = Math.round((Number(vol) || 0) * (Number(harga) || 0)), ppn = Math.round(dpp * (Number(tarif) || 0)); return { dpp, ppn, jml: dpp + ppn }; };

@@ -41,11 +41,13 @@
     return blok;
   }
   // tabel → baris sel { t, cs, rs, kanan, tengah, tebal, kepala }; kolom aksi/tak-cetak dibuang
+  // teks sel tanpa keterangan .tak-cetak di dalamnya (disembunyikan sebentar)
+  const teksSel = (c) => { const x = [...c.querySelectorAll(".tak-cetak")]; if (!x.length) return bersih(c.innerText); const lama = x.map((e) => e.style.display); x.forEach((e) => (e.style.display = "none")); const t = bersih(c.innerText); x.forEach((e, i) => (e.style.display = lama[i])); return t; };
   function tabel(t) {
     const ambil = (sek, kepala) => [...sek].flatMap((s) => [...s.rows]).filter((r) => getComputedStyle(r).display !== "none" && !r.classList.contains("tak-cetak")).map((r) => {
       const tebal = kepala || /ctk-tebal|total|subtotal|ctk-jumlah/.test(r.className) || r.style.fontWeight === "bold";
       return [...r.cells].filter((c) => !c.classList.contains("aksi") && !c.classList.contains("tak-cetak")).map((c) => ({
-        t: bersih(c.innerText), cs: c.colSpan || 1, rs: c.rowSpan || 1, kanan: c.classList.contains("angka"), tengah: c.classList.contains("tengah") || kepala,
+        t: teksSel(c), cs: c.colSpan || 1, rs: c.rowSpan || 1, kanan: c.classList.contains("angka"), tengah: c.classList.contains("tengah") || kepala,
         tebal: tebal || c.tagName === "TH" || !!c.querySelector("b"), merah: c.classList.contains("merah"), kepala }));
     }).filter((r) => r.length);
     // data-lebar="3,17,..." = lebar tiap kolom (% lebar kertas), tanpa kolom aksi → PDF & Excel memakai lebar yang sama

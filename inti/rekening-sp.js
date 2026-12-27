@@ -40,6 +40,27 @@
     return hasil.sort((a, b) => String(a.k.kode).localeCompare(String(b.k.kode), "id", { numeric: true }) || String(a.c.tglSp || "").localeCompare(String(b.c.tglSp || "")) || String(a.c.id).localeCompare(String(b.c.id)) || a.i - b.i);
   };
 
+  /* NILAI SP DIBAGI PER REKENING (rekap Kontrak e-Katalog). Satu baris per barang, nilainya termasuk PPN:
+       { c, i, x, kode, nilai, ragu, jenis: "barang" | "kosong" (SP tanpa rincian / tanpa sub-kegiatan) | "selisih" (nilai SP beda dengan rinciannya) }
+     Jumlah semua baris selalu sama dengan nilai SP. Ongkos kirim ikut rekening barang pertama. kode "" = belum ada rekening. */
+  App.nilaiRekeningSp = (D, c) => {
+    const P = App.Persediaan, R = c.rincian || [], nilai = Math.round(Number(c.nilai) || 0);
+    if (!R.length || !D.petaKeg[c.kegiatan]) return [{ c, i: -1, x: {}, kode: D.petaKeg[c.kegiatan] ? c.rekening || "" : "", nilai, ragu: 0, jenis: "kosong" }];
+    const hasil = R.map((x, i) => {
+      const dpp = Math.round((Number(x.jumlah) || 0) * (Number(x.harga) || 0)), v = dpp + Math.round(dpp * P.ppnSp(c, i));
+      if (/ongkos kirim/i.test(x.nama || "")) return { c, i, x, kode: null, nilai: v, ragu: 0, jenis: "barang" };
+      let h = P.rekeningSpj(D, c, i, x.nama);
+      if (c.rekening && h.status !== "tetap") h = { kode: c.rekening, status: "tetap" };
+      return { c, i, x, kode: h.kode || "", nilai: v, ragu: h.status === "periksa" || h.status === "tidak" ? 1 : 0, jenis: "barang" };
+    });
+    const utama = (hasil.find((r) => r.kode) || {}).kode || "";
+    hasil.forEach((r) => { if (r.kode === null) r.kode = utama; });
+    const beda = nilai - hasil.reduce((s, r) => s + r.nilai, 0);
+    if (Math.abs(beda) <= 1000) hasil.reduce((a, b) => (b.nilai > a.nilai ? b : a)).nilai += beda;   // pembulatan
+    else hasil.push({ c, i: -1, x: {}, kode: "", nilai: beda, ragu: 0, jenis: "selisih" });
+    return hasil;
+  };
+
   /* Ringkasan peringatan: { periksa, tidak, sub: jumlah sub-kegiatan } — Beranda & Pusat Upload */
   App.jumlahSpRagu = async () => {
     await App.muatSkrip("inti/persediaan.js");

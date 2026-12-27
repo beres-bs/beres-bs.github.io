@@ -1,6 +1,7 @@
 /* Modul: Kontrak e-Katalog (menu Anggaran)
    Surat Pesanan e-Katalog (Inaproc) per sub-kegiatan, dibandingkan dengan pagu DPA / DPA Perubahan:
    pagu, jumlah SP, nilai kontrak, sisa pagu, persentase. Klik sub-kegiatan → daftar SP; klik SP → rincian item.
+   Pilihan "Rekap": per sub-kegiatan · per sub-kegiatan + rekening belanja · per rekening belanja (klik rekening → daftar barangnya).
    Data diambil dari menu Kontrak (metode e-Katalog / No. SP "EP-…"); impor PDF SP langsung dari sini. */
 App.daftarModul({
   id: "kontrak-ekatalog",
@@ -18,7 +19,7 @@ App.daftarModul({
     const terbatas = App.terbatas();
     const ekat = kontrakSemua.filter((k) => (k.tahun == null || k.tahun == T) && (k.metode === "e-Katalog" || /^EP-/i.test(k.noSp || "")) &&
       (k.kegiatan ? !!petaKeg[k.kegiatan] || !kegiatan.some((x) => x.id === k.kegiatan) && !terbatas : !terbatas));
-    const st = { pilih: "", semuaSub: null };
+    const st = { pilih: "", semuaSub: null, rekap: "", rek: null };   // rekap: "" sub-kegiatan · "subrek" sub-kegiatan + rekening · "rek" rekening belanja
     try { Object.assign(st, JSON.parse(sessionStorage.getItem("kontrak_ekatalog") || "{}")); } catch (e) {}
     const n = (v) => (Number(v) ? App.rp(v) : "-");
     const labelKeg = (k) => (k ? (k.kode ? k.kode + " " : "") + k.nama : "(Tanpa sub-kegiatan)");
@@ -72,6 +73,77 @@ App.daftarModul({
           <th>Nilai Kontrak e-Katalog (Rp)</th><th>Sisa Pagu (Rp)</th><th>% thd Pagu</th>${bisaImpor ? '<th class="tak-cetak aksi"></th>' : ""}</tr></thead><tbody>${tb}</tbody></table>
         <p class="kecil">Sisa pagu dihitung dari pagu DPA Perubahan (bila ada), selain itu pagu DPA. Nilai kontrak = nilai SP terakhir (setelah adendum).</p></section>`;
     }
+
+    /* ---------- Rekap per rekening belanja (rekening tiap barang SP: 🔗 Cocokkan SP – DPA) ---------- */
+    let D = null, cBaris = null;   // D diisi sesudah inti/persediaan.js & rekening-sp.js dimuat
+    const TANPA_REK = "~1", SELISIH = "~2", tanpaKode = (kd) => kd[0] === "~";
+    const barisRek = () => cBaris || (cBaris = ekat.flatMap((c) => App.nilaiRekeningSp(D, c)).map((r) => Object.assign(r, { kid: petaKeg[r.c.kegiatan] ? r.c.kegiatan : "_tanpa", kd: r.jenis === "selisih" ? SELISIH : r.kode || TANPA_REK })));
+    const dpaAkhir = (kid) => { const RD = (petaKeg[kid] || {}).rincianDpa || {}, v = App.versiPerubahan(RD).pop() || RD.murni; return ((v && v.rekening) || []).filter((r) => r.kode); };
+    const paguRek = (kid, kd) => { const a = dpaAkhir(kid).filter((r) => r.kode === kd); return a.length ? a.reduce((s, r) => s + (Number(r.jumlah) || 0), 0) : null; };
+    const namaRek = (kd) => {
+      if (tanpaKode(kd)) return kd === SELISIH ? "(selisih nilai SP dengan rincian barangnya)" : "(belum ada rekening)";
+      for (const k of keg) { const r = App.Persediaan.rekeningSub(k).find((y) => y.kode === kd); if (r && r.nama) return r.nama; }
+      return App.Persediaan.kelKode(kd) || "";
+    };
+    const jml = (a) => a.reduce((s, r) => s + r.nilai, 0), nSp = (a) => new Set(a.map((r) => r.c.id)).size, nBrg = (a) => a.filter((r) => r.jenis === "barang").length;
+    const kelompokkan = (a, f) => { const m = new Map(); a.forEach((r) => { const k = r[f]; m.has(k) ? m.get(k).push(r) : m.set(k, [r]); }); return m; };
+    const urutKode = (a, b) => (String(a)[0] === "~") - (String(b)[0] === "~") || String(a).localeCompare(String(b), "id", { numeric: true });
+    const urutKeg = (a, b) => (a === "_tanpa") - (b === "_tanpa") || urutKode((petaKeg[a] || {}).kode || "", (petaKeg[b] || {}).kode || "");
+    // sel: jumlah SP, jenis barang, pagu, nilai, sisa, % (pg null = rekening tidak ada di DPA / DPA belum diunggah)
+    const selRek = (a, pg, ket, tanpaSisa) => { const v = jml(a), ragu = a.reduce((s, r) => s + r.ragu, 0);
+      return `<td class="angka">${nSp(a) || "-"}</td><td class="angka">${nBrg(a) || "-"}${ragu ? `<div class="kecil tak-cetak">⚠ ${ragu} perlu diperiksa</div>` : ""}</td><td class="angka">${pg == null ? `<span class="kecil">${ket || "-"}</span>` : n(pg)}</td>
+        <td class="angka"><b>${n(v)}</b></td><td class="angka${pg != null && !tanpaSisa && pg - v < 0 ? " merah" : ""}">${pg == null || tanpaSisa ? "-" : App.rp(pg - v)}</td><td class="angka">${pg && !tanpaSisa ? (v / pg * 100).toFixed(1).replace(".", ",") + "%" : "-"}</td>`; };
+    const ketPagu = (kid, kd) => (kid === "_tanpa" || tanpaKode(kd) ? "-" : dpaAkhir(kid).length ? "tidak ada di DPA" : "rincian DPA belum diunggah");
+    const KOP_REK = (judul, kolom) => `<div class="ctk-judul">${judul}<br>TAHUN ANGGARAN ${T}</div>
+        <table class="ctk-info"><tbody><tr><td>Nama Perangkat Daerah</td><td>: ${App.esc(kop.opd || K.instansi || "")}</td></tr></tbody></table>
+        <table class="ctk-tabel"><thead><tr><th>No</th><th>${kolom}</th><th>Jumlah SP</th><th>Jenis Barang</th><th>Pagu DPA (Rp)</th><th>Nilai Kontrak e-Katalog (Rp)</th><th>Sisa Pagu (Rp)</th><th>% thd Pagu</th></tr></thead>`;
+    const KAKI_REK = () => { const a = barisRek(), ragu = a.reduce((s, r) => s + r.ragu, 0), kosong = a.filter((r) => r.kd === TANPA_REK && r.nilai);
+      return `<p class="kecil">Nilai termasuk PPN, dari SP terakhir (setelah adendum). Pagu = DPA terakhir (Perubahan bila ada). Sisa pagu hanya dikurangi kontrak e-Katalog; belanja lain (GU, perjalanan dinas, kontrak non e-Katalog) belum dihitung.</p>
+        ${ragu || kosong.length ? `<p class="kecil tak-cetak">⚠ ${ragu ? `<b>${ragu} barang</b> rekeningnya masih perkiraan. ` : ""}${kosong.length ? `<b>${nSp(kosong)} SP</b> (Rp ${App.rp(jml(kosong))}) ada di baris “belum ada rekening”. ` : ""}Periksa lewat tombol 🔗 Cocokkan SP – DPA supaya rekap ini tepat.</p>` : ""}</section>`; };
+
+    function rekapSubRek() {
+      const per = kelompokkan(barisRek(), "kid"), ids = [...new Set((st.semuaSub ? keg.map((k) => k.id) : []).concat([...per.keys()]))].sort(urutKeg);
+      let tb = "", tPg = 0;
+      ids.forEach((kid, i) => {
+        const a = per.get(kid) || [], pg = kid === "_tanpa" ? null : pagu(petaKeg[kid]); tPg += pg || 0;
+        tb += `<tr class="ctk-tebal baris-klik" data-keg="${App.esc(kid)}" title="Klik untuk daftar SP"><td class="tengah">${i + 1}</td><td>${App.esc(kid === "_tanpa" ? "(SP belum punya sub-kegiatan)" : labelKeg(petaKeg[kid]))}</td>${selRek(a, pg)}</tr>`;
+        if (kid !== "_tanpa") [...kelompokkan(a, "kd")].sort((x, y) => urutKode(x[0], y[0])).forEach(([kd, b]) => {
+          tb += `<tr class="baris-klik" data-rek="${App.esc(kd)}" data-rek-keg="${App.esc(kid)}" title="Klik untuk daftar barangnya"><td></td><td style="padding-left:18px">${tanpaKode(kd) ? "" : App.esc(kd) + " "}${App.esc(namaRek(kd))}</td>${selRek(b, paguRek(kid, kd), ketPagu(kid, kd))}</tr>`;
+        });
+      });
+      return `<section class="lembar-cetak" data-nama="Kontrak e-Katalog per Sub Kegiatan dan Rekening">${KOP_REK("REKAP KONTRAK E-KATALOG PER SUB KEGIATAN DAN REKENING BELANJA", "Sub Kegiatan / Rekening Belanja")}
+        <tbody>${tb || '<tr><td colspan="8" class="kosong">Belum ada Surat Pesanan e-Katalog.</td></tr>'}<tr class="ctk-tebal ctk-jumlah"><td></td><td>JUMLAH</td>${selRek(barisRek(), tPg)}</tr></tbody></table>${KAKI_REK()}`;
+    }
+
+    function rekapRek() {
+      const per = kelompokkan(barisRek(), "kd");
+      let tb = "", tPg = 0;
+      [...per].sort((x, y) => urutKode(x[0], y[0])).forEach(([kd, a], i) => {
+        const perK = kelompokkan(a, "kid");
+        const ids = [...new Set((st.semuaSub && !tanpaKode(kd) ? keg.map((k) => k.id).filter((id) => paguRek(id, kd)) : []).concat([...perK.keys()]))].sort(urutKeg);
+        const pg = ids.map((id) => paguRek(id, kd)).filter((v) => v != null), tot = pg.length ? pg.reduce((s, v) => s + v, 0) : null; tPg += tot || 0;
+        tb += `<tr class="ctk-tebal baris-klik" data-rek="${App.esc(kd)}" title="Klik untuk daftar barangnya"><td class="tengah">${i + 1}</td><td>${tanpaKode(kd) ? "" : App.esc(kd) + " "}${App.esc(namaRek(kd))}</td>${selRek(a, tot)}</tr>`;
+        ids.forEach((kid) => { tb += `<tr class="baris-klik" data-rek="${App.esc(kd)}" data-rek-keg="${App.esc(kid)}" title="Klik untuk daftar barangnya"><td></td><td style="padding-left:18px">${App.esc(kid === "_tanpa" ? "(SP belum punya sub-kegiatan)" : labelKeg(petaKeg[kid]))}</td>${selRek(perK.get(kid) || [], paguRek(kid, kd), ketPagu(kid, kd))}</tr>`; });
+      });
+      return `<section class="lembar-cetak" data-nama="Kontrak e-Katalog per Rekening Belanja">${KOP_REK("REKAP KONTRAK E-KATALOG PER REKENING BELANJA", "Rekening Belanja / Sub Kegiatan")}
+        <tbody>${tb || '<tr><td colspan="8" class="kosong">Belum ada Surat Pesanan e-Katalog.</td></tr>'}<tr class="ctk-tebal ctk-jumlah"><td></td><td>JUMLAH</td>${selRek(barisRek(), tPg, "", barisRek().some((r) => r.nilai && paguRek(r.kid, r.kd) == null))}</tr></tbody></table>${KAKI_REK()}`;
+    }
+
+    // barang di satu rekening (semua sub-kegiatan, atau satu saja)
+    function barangRek({ kd, kid }) {
+      const a = barisRek().filter((r) => r.kd === kd && (!kid || r.kid === kid)).sort((x, y) => urutKeg(x.kid, y.kid) || String(x.c.tglSp || "").localeCompare(String(y.c.tglSp || "")) || String(x.c.id).localeCompare(String(y.c.id)) || (x.i < 0) - (y.i < 0) || x.i - y.i);
+      const ket = { kosong: "(SP tanpa rincian barang / tanpa sub-kegiatan)", selisih: "(selisih nilai SP dengan rincian barangnya)" };
+      let akhir = "", no = 0;
+      const tb = a.map((r) => { let kep = "";
+        if (!kid && r.kid !== akhir) { akhir = r.kid; kep = `<tr class="ctk-tebal"><td></td><td colspan="7">${App.esc(labelKeg(petaKeg[r.kid]))}</td></tr>`; }
+        return kep + `<tr class="baris-klik" data-sp="${App.esc(r.c.id)}" title="Klik untuk rincian SP"><td class="tengah">${++no}</td><td>${App.esc(r.x.nama || ket[r.jenis] || "")}${r.ragu ? ' <span class="tak-cetak" title="Rekeningnya masih perkiraan">⚠</span>' : ""}</td><td class="kecil">${App.esc(r.c.noSp || "-")}</td><td>${App.esc(r.c.tglSp || "")}</td>
+          <td class="angka">${r.i < 0 ? "" : App.rp(r.x.jumlah || 0)}</td><td>${App.esc(r.x.satuan || "")}</td><td class="angka">${r.i < 0 ? "" : n(r.x.harga)}</td><td class="angka">${n(r.nilai)}</td></tr>`; }).join("");
+      return `<section class="lembar-cetak" data-nama="Barang per Rekening Belanja"><div class="ctk-judul">DAFTAR BARANG KONTRAK E-KATALOG PER REKENING BELANJA<br>TAHUN ANGGARAN ${T}</div>
+        <table class="ctk-info"><tbody><tr><td>Rekening Belanja</td><td>: <b>${tanpaKode(kd) ? "" : App.esc(kd) + " "}${App.esc(namaRek(kd))}</b></td></tr>${kid ? `<tr><td>Sub Kegiatan</td><td>: ${App.esc(labelKeg(petaKeg[kid]))}</td></tr>` : ""}</tbody></table>
+        <table class="ctk-tabel"><thead><tr><th>No</th><th>Barang / Jasa</th><th>No. Surat Pesanan</th><th>Tanggal</th><th>Jumlah</th><th>Satuan</th><th>Harga belum PPN (Rp)</th><th>Nilai + PPN (Rp)</th></tr></thead>
+        <tbody>${tb || '<tr><td colspan="8" class="kosong">Belum ada barang SP di rekening ini.</td></tr>'}<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="6">JUMLAH</td><td class="angka">${n(jml(a))}</td></tr></tbody></table></section>`;
+    }
+    const halaman = () => (st.pilih ? daftarSp(st.pilih) : !st.rekap ? ringkasan() : !D ? '<div class="kartu kosong">Menghitung rekening…</div>' : st.rek ? barangRek(st.rek) : st.rekap === "rek" ? rekapRek() : rekapSubRek());
 
     function daftarSp(kid) {
       const k = petaKeg[kid];
@@ -226,8 +298,10 @@ App.daftarModul({
 
     function gambar() {
       try { sessionStorage.setItem("kontrak_ekatalog", JSON.stringify(st)); } catch (e) {}
-      el.querySelector(".wadah-cetak").innerHTML = st.pilih ? daftarSp(st.pilih) : ringkasan();
-      el.querySelector("[data-kembali]").hidden = !st.pilih;
+      el.querySelector(".wadah-cetak").innerHTML = halaman();
+      const dalam = !!st.pilih || !!(st.rekap && st.rek);
+      el.querySelector("[data-kembali]").hidden = !dalam;
+      el.querySelector(".p-rekap").hidden = dalam;
       const ti = el.querySelector("[data-impor]");
       if (ti) ti.textContent = st.pilih && st.pilih !== "_tanpa" ? "⤒ Upload SP untuk sub-kegiatan ini (PDF)" : "⤒ Upload SP (sub-kegiatan dari kode di nama file)";
       document.getElementById("kop-cetak").innerHTML = "";
@@ -236,11 +310,12 @@ App.daftarModul({
     el.innerHTML = `
       <style>@page { size: 330mm 215mm; margin: 8mm 10mm; }</style>
       <h1>Kontrak e-Katalog</h1>
-      <p class="ket">Surat Pesanan e-Katalog per sub-kegiatan, dibandingkan dengan pagu DPA / DPA Perubahan. Klik sub-kegiatan untuk daftar SP, klik SP untuk rincian barang/jasanya.${bisaImpor ? " <b>Upload per sub-kegiatan:</b> klik “⤒ Upload SP” di baris sub-kegiatannya, lalu pilih file PDF SP-nya (boleh beberapa sekaligus, satu file = satu belanja/kontrak)." : ""}</p>
+      <p class="ket">Surat Pesanan e-Katalog per sub-kegiatan, dibandingkan dengan pagu DPA / DPA Perubahan. Klik sub-kegiatan untuk daftar SP, klik SP untuk rincian barang/jasanya. Pilih <b>Rekap</b> untuk melihat per rekening belanja.${bisaImpor ? " <b>Upload per sub-kegiatan:</b> klik “⤒ Upload SP” di baris sub-kegiatannya, lalu pilih file PDF SP-nya (boleh beberapa sekaligus, satu file = satu belanja/kontrak)." : ""}</p>
       <div class="tak-cetak">${App.pitaBidang()}</div>
       <div class="kartu tak-cetak"><div class="baris-alat">
         ${bisaImpor ? '<button class="tombol utama" type="button" data-impor>⤒ Upload SP</button><input type="file" accept=".pdf" multiple hidden data-file>' : ""}
         ${bisaUbah ? '<button class="tombol" data-tambah-sp>＋ Tambah SP</button>' : ""}
+        <label class="centang-ringan p-rekap">Rekap: <select class="s-rekap">${[["", "Per sub-kegiatan"], ["subrek", "Per sub-kegiatan + rekening belanja"], ["rek", "Per rekening belanja"]].map(([v, t]) => `<option value="${v}"${v === st.rekap ? " selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="centang-ringan"><input type="checkbox" class="s-semua"${st.semuaSub ? " checked" : ""}> Tampilkan semua sub-kegiatan</label>
         <button class="tombol" type="button" data-rek-sp title="Rekening belanja tiap barang di SP, mengikuti DPA sub-kegiatannya">🔗 Cocokkan SP – DPA</button>
         <button class="tombol" data-kembali hidden>← Kembali ke rekap</button>
@@ -266,12 +341,15 @@ App.daftarModul({
       if (await App.rekeningSp({ sub: st.pilih && st.pilih !== "_tanpa" ? st.pilih : "" })) App.segarkan();
     };
     App.muatSkrip("inti/persediaan.js").then(() => App.muatSkrip("inti/rekening-sp.js")).then(() => App.db.semua("barang").catch(() => [])).then((barang) => {
-      const n = App.barisRekeningSp({ tahun: T, kontrak: kontrakSemua, petaKeg, barang }).filter((r) => r.status === "periksa" || r.status === "tidak").length;
+      D = { tahun: T, kontrak: kontrakSemua, petaKeg, barang };
+      if (st.rekap && !st.pilih && el.querySelector(".s-rekap")) gambar();
+      const n = App.barisRekeningSp(D).filter((r) => r.status === "periksa" || r.status === "tidak").length;
       if (n) tRek.textContent = `🔗 Cocokkan SP – DPA (${n} perlu diperiksa)`;
     }).catch((x) => console.error(x));
     if (bisaUbah) el.querySelector("[data-tambah-sp]").onclick = () => formSp(null);
     el.querySelector(".s-semua").onchange = (e) => { st.semuaSub = e.target.checked; gambar(); };
-    el.querySelector("[data-kembali]").onclick = () => { st.pilih = ""; gambar(); };
+    el.querySelector(".s-rekap").onchange = (e) => { st.rekap = e.target.value; st.rek = null; gambar(); };
+    el.querySelector("[data-kembali]").onclick = () => { if (st.pilih) st.pilih = ""; else st.rek = null; gambar(); };
     el.querySelector("[data-cetak]").onclick = () => window.print();
     el.querySelector("[data-pdf]").onclick = () => App.unduh("pdf", el.querySelector(".wadah-cetak"));
     el.querySelector("[data-excel]").onclick = () => App.unduh("excel", el.querySelector(".wadah-cetak"));   // seperti cetakan
@@ -298,6 +376,8 @@ App.daftarModul({
       if (hp) { const c = ekat.find((x) => x.id === hp.dataset.hapusSp); return c && hapusSp(c); }
       const sp = e.target.closest("[data-sp]");
       if (sp) return rincianSp(sp.dataset.sp);
+      const rk = e.target.closest("[data-rek]");
+      if (rk) { st.rek = { kd: rk.dataset.rek, kid: rk.dataset.rekKeg || "" }; gambar(); window.scrollTo(0, 0); return; }
       const tr = e.target.closest("[data-keg]");
       if (tr && !st.pilih) { st.pilih = tr.dataset.keg; gambar(); window.scrollTo(0, 0); }
     };
