@@ -32,11 +32,21 @@
         const pilR = pil ? P.rekPilihanAsli(c, i, x.nama) : "", rek = (pil ? pilR || (pil === "-" && !P.kelKode(s.rek) ? s.rek : "") : s.rek) || "";
         const pilD = pil ? P.rekPilihanItem(c, i, x.nama) : "", nd = P.normNama(pilD || s.item);
         const dp = (nd && P.itemDpa(k).find((y) => y.kode === rek && P.normNama(y.item) === nd)) || null;
-        hasil.push({ c, i, x, k, pil, pilR, pilD, rek, dp, saran: s, kode: pil || s.kode, status: pil ? "tetap" : s.status });
+        const hilang = P.rekeningHilang(k, rek);   // DPA Perubahan menghapus rekeningnya → diperingatkan walau sudah ditetapkan
+        if (hilang) { s.status = "periksa"; s.ket = "rekening " + rek + " tidak ada lagi di DPA Perubahan terakhir — pilih rekening yang benar"; }
+        hasil.push({ c, i, x, k, pil, pilR, pilD, rek, dp, saran: s, kode: pil || s.kode, status: pil && !hilang ? "tetap" : s.status });
       });
     });
     return hasil.sort((a, b) => String(a.k.kode).localeCompare(String(b.k.kode), "id", { numeric: true }) || String(a.c.tglSp || "").localeCompare(String(b.c.tglSp || "")) || String(a.c.id).localeCompare(String(b.c.id)) || a.i - b.i);
   };
+
+  /* Ringkasan peringatan: { periksa, tidak, sub: jumlah sub-kegiatan } — Beranda & Pusat Upload */
+  App.jumlahSpRagu = async () => {
+    await App.muatSkrip("inti/persediaan.js");
+    const b = App.barisRekeningSp(await App.Persediaan.muat()).filter((r) => r.status === "periksa" || r.status === "tidak");
+    return { periksa: b.filter((r) => r.status === "periksa").length, tidak: b.filter((r) => r.status === "tidak").length, sub: new Set(b.map((r) => r.k.id)).size };
+  };
+  App.teksSpRagu = (n) => `⚠ <b>${n.periksa + n.tidak} barang SP belum pasti rekeningnya</b> di ${n.sub} sub-kegiatan (${n.periksa} perlu diperiksa, ${n.tidak} tidak ada di DPA). <a href="#/cocok-sp">🔗 Cocokkan SP – DPA</a>`;
 
   App.cocokkanSp = async (docs) => {
     const ids = (docs || []).map((d) => d.id);

@@ -451,6 +451,15 @@
     }
     return "";
   }
+  /* Kelengkapan DPA: jumlah (volume × harga) semua barang harus sama dengan pagu tiap rekening. Menerima bentuk hasil baca maupun bentuk tersimpan (v, h). */
+  App.cekRincianDpa = (H) => {
+    const o = [];
+    (H.rekening || []).forEach((r) => {
+      const t = (r.item || []).reduce((x, i) => x + (Number(i.harga != null ? i.harga : i.h) || 0) * (Number(i.volume != null ? i.volume : i.v) || 0), 0);
+      if (r.jumlah != null && Math.abs(t - r.jumlah) > 100) o.push(`Rekening ${r.kode} ${r.nama}: rincian terbaca Rp ${App.rp(Math.round(t))}, pagunya Rp ${App.rp(r.jumlah)} — sebagian baris tidak terbaca.`);
+    });
+    return o;
+  };
   async function bacaDpaRincian(buffer, namaFile) {
     const pdf = await bukaPdf(buffer);
     const H = { namaFile, perubahan: false, subKode: "", subNama: "", item: [], rekening: [], lain: 0, peringatan: [] };
@@ -502,96 +511,102 @@
     // kolom uraian = mulai dari teks "BELANJA DAERAH" sampai sebelum kolom Koefisien
     const rDaerah = baris.find((b) => b.it.some((i) => /^BELANJA DAERAH$/i.test(i.t)));
     const textX = rDaerah ? rDaerah.it.find((i) => /^BELANJA DAERAH$/i.test(i.t)).x : 60;
+    const adaRp = (i) => /^Rp/i.test(i.t);
     const B = baris.map((b) => {
       const kodeIt = b.it.find((i) => i.x < textX - 3 && /^\d+(\.\d+)*$/.test(i.t));
-      const ur = b.it.filter((i) => i.x >= textX - 3 && i.x < colKoef - 4).map((i) => i.t).join(" ").replace(/\s+/g, " ").trim();
-      const bukanRp = b.it.filter((i) => i.x >= colKoef - 4 && !/^Rp/i.test(i.t) && !/^[\d%.,]+$/.test(i.t));
-      let sat = "";
-      for (const cx of colSat) { const s = bukanRp.filter((i) => Math.abs(i.x - cx) <= 18).sort((a, b) => Math.abs(a.x - cx) - Math.abs(b.x - cx))[0]; if (s) { sat = s.t; break; } }
-      const h = b.it.filter((i) => /^Rp/i.test(i.t) && Math.abs(i.x - colHarga) <= 25).sort((a, b) => Math.abs(a.x - colHarga) - Math.abs(b.x - colHarga))[0];
-      // volume = angka di kolom Koefisien (DPA Perubahan: kolom "Setelah"); cadangan: jumlah ÷ harga
-      let vol = null;
-      if (h) {
-        const k = b.it.find((i) => i.x >= colKoefAkhir - 8 && i.x <= colKoefAkhir + 28 && /^[\d.,]+(\s|$)/.test(i.t));
-        if (k) vol = App.angka(k.t.split(/\s+/)[0]);
-        if (!vol) {
-          const j = b.it.filter((i) => /^Rp/i.test(i.t) && i.x > h.x + 10).sort((a, b) => a.x - b.x)[0];
-          if (j && rupiah(h.t)) vol = Math.round((rupiah(j.t) / rupiah(h.t)) * 100) / 100;
-        }
-      }
-      return Object.assign(b, { kode: kodeIt ? kodeIt.t : "", ur, sat, harga: h ? rupiah(h.t) : null, vol });
+      // uraian selalu rata kiri di textX; potongan koefisien ("3765 Lembar", "/ Hari") rata tengah sehingga bisa mulai sebelum colKoef → jangan ikut terbaca
+      const ur = b.it.filter((i) => i.x >= textX - 3 && (i.x <= textX + 5 || i.x < colKoef - 35)).map((i) => i.t).join(" ").replace(/\s+/g, " ").trim();
+      const h = b.it.filter((i) => adaRp(i) && Math.abs(i.x - colHarga) <= 30 && b.it.some((j) => adaRp(j) && j.x > i.x + 40)).sort((p, q) => Math.abs(p.x - colHarga) - Math.abs(q.x - colHarga))[0];
+      const jm = h && b.it.filter((i) => adaRp(i) && i.x > h.x + 10).sort((p, q) => p.x - q.x)[0];
+      return Object.assign(b, { kode: kodeIt ? kodeIt.t : "", ur, h: h || null, harga: h ? rupiah(h.t) : null, jm: jm ? rupiah(jm.t) : null });
     });
-    const penanda = (b) => !!b.kode || /^\[/.test(b.ur) || /^Sumber Dana/i.test(b.ur);
-    const adalahSpek = (b) => /^Spesifikasi\s*:/i.test(b.ur);
-    // rekening (kode 6 segmen, mis. 5.1.02.01.001.00024): nama bisa terbungkus di atas/bawah baris kode
-    const rekPada = [];
-    let rek = null;
+    /* Satu BARIS TABEL = beberapa baris teks yang berdempetan. Jarak antarbaris tabel (≥ jarak baris "5" → "5.1") selalu lebih besar daripada
+       jarak baris teks di dalam satu sel, jadi pemisahnya diukur dari dokumen itu sendiri. */
+    let jarak = Infinity;
+    B.forEach((b, i) => { const a = B[i - 1]; if (a && a.hal === b.hal && a.kode && b.kode && a.kode.split(".").length <= 4 && b.kode.split(".").length <= 4 && a.y > b.y) jarak = Math.min(jarak, a.y - b.y); });
+    if (!isFinite(jarak)) jarak = colSat.length > 1 ? 13.6 : 19.3;
+    jarak *= 0.92;
+    const blok = [];
     B.forEach((b, i) => {
-      if (b.kode && b.kode.split(".").length >= 6) {
-        const bag = [];
-        const atas = B[i - 1];
-        if (atas && atas.hal === b.hal && atas.y - b.y <= 8 && atas.ur && !penanda(atas) && !adalahSpek(atas)) { bag.push(atas.ur); atas.ur = ""; }
-        if (b.ur) bag.push(b.ur);
-        for (let j = i + 1; j < B.length; j++) {
-          const c = B[j];
-          if (c.hal !== B[j - 1].hal || B[j - 1].y - c.y > 8 || !c.ur || penanda(c)) break;
-          bag.push(c.ur); c.ur = "";
-        }
-        const nama = bag.join(" ").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim();
-        const rp = b.it.filter((x) => /^Rp/i.test(x.t)).sort((p, q) => p.x - q.x);   // murni: [jumlah]; perubahan: [sebelum, setelah, bertambah/berkurang]
-        rek = { kode: b.kode, nama, kelompok: kelompokRekening(nama, b.kode), jumlah: rp.length ? rupiah(((H.perubahan && rp[1]) || rp[0]).t) : null, item: [] };
+      const a = B[i - 1];
+      if (a && a.hal === b.hal && a.y - b.y <= jarak) blok[blok.length - 1].b.push(b);
+      else blok.push({ hal: b.hal, b: [b], awalHal: !a || a.hal !== b.hal });
+    });
+    const isi = (k) => {
+      k.kode = (k.b.find((b) => b.kode) || {}).kode || "";
+      k.ur = k.b.map((b) => b.ur).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+      k.judul = /^\[/.test(k.ur);
+      k.hr = k.b.find((b) => b.h) || null;
+      return k;
+    };
+    // baris tabel yang terpotong pergantian halaman disambung kembali
+    const T = [];
+    blok.forEach((k) => {
+      isi(k);
+      const a = T[T.length - 1];
+      const barang = (x) => !x.kode && !x.judul;
+      let sambung = false;
+      if (a && k.awalHal && !k.judul) {
+        if (k.kode) sambung = barang(a) && !a.hr && !/Spesifikasi\s*:/i.test(a.ur);          // nama rekening di halaman sebelumnya, kodenya di halaman ini
+        else if (!k.hr) sambung = true;                                                    // sisa nama / "Sumber Dana" / jumlah
+        else sambung = barang(a) && !a.hr;                                                 // awal nama di halaman sebelumnya, harganya di halaman ini
+      }
+      if (sambung) { a.b = a.b.concat(k.b); isi(a); } else T.push(k);
+    });
+    const satuanBlok = (k) => {
+      for (const cx of colSat) {
+        const s = k.b.map((b) => b.it.filter((i) => i.x > textX + 5 && Math.abs(i.x - cx) <= 18 && !adaRp(i) && !/^[\d%.,]+$/.test(i.t) && !/^\d/.test(i.t)).map((i) => i.t).join(" ")).filter(Boolean).join(" ");
+        if (s) return s.replace(/\s+/g, " ").replace(/\s*\/\s*/g, "/").trim();
+      }
+      return "";
+    };
+    const volumeBlok = (k) => {
+      if (!k.hr) return null;
+      const h = k.hr.harga, j = k.hr.jm;
+      const angka = k.b.map((b) => b.it.find((i) => i.x > textX + 5 && i.x >= colKoefAkhir - 35 && i.x <= colKoefAkhir + 28 && i.x < k.hr.h.x - 10 && /^\d[\d.,]*(\s|$)/.test(i.t))).find(Boolean);
+      const v = angka ? App.angka(angka.t.split(/\s+/)[0]) : null;
+      if (v != null && j != null && Math.abs(v * h - j) < 1) return v;
+      if (h && j != null) return Math.round((j / h) * 10000) / 10000;     // koefisien bertingkat: "2 Orang x 8 Kali"
+      return v;
+    };
+    let rek = null, judulKel = "", judulSub = "";
+    const bersihJudul = (s) => s.replace(/^\[\s*[#-]\s*\]\s*/, "").replace(/\s*Sumber Dana\s*:.*$/i, "").trim();
+    T.forEach((k) => {
+      if (k.kode) {
+        rek = null; judulKel = judulSub = "";
+        if (k.kode.split(".").length < 6) return;
+        const nama = k.ur.replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim();
+        const rp = [].concat(...k.b.map((b) => b.it.filter(adaRp))).sort((p, q) => p.x - q.x);   // murni: [jumlah]; perubahan: [sebelum, setelah, bertambah/berkurang]
+        rek = { kode: k.kode, nama, kelompok: kelompokRekening(nama, k.kode), jumlah: rp.length ? rupiah(((H.perubahan && rp[1]) || rp[0]).t) : null, item: [] };
         H.rekening.push(rek);
+        return;
       }
-      rekPada[i] = rek;
-    });
-    // item: baris "Spesifikasi:" + judul barang (baris ber-uraian sebelumnya) + sambungan sesudahnya
-    const spek = B.map((b, i) => (adalahSpek(b) ? i : -1)).filter((i) => i >= 0);
-    const awal = spek.map((s) => {
-      for (let j = s - 1; j >= 0; j--) { if (!B[j].ur) continue; return penanda(B[j]) || adalahSpek(B[j]) ? s : j; }
-      return s;
-    });
-    /* Perjalanan dinas: judulnya panjang ("BIAYA PENGINAPAN PEJABAT ESELON III/GOLONGAN IV") dan terbungkus beberapa baris, harganya di sela-selanya.
-       Satu barang = baris-baris yang berdempetan (jarak ≤ 8) di sekitar "Spesifikasi:"; volume = jumlah ÷ harga (koefisiennya "2 Hari x 2 Orang x 8 Kali"). */
-    function itemPerjalanan(s) {
-      let a = s, z = s;
-      while (a > 0 && B[a - 1].hal === B[s].hal && B[a - 1].y - B[a].y <= 8 && !penanda(B[a - 1]) && !adalahSpek(B[a - 1])) a--;
-      while (z + 1 < B.length && B[z + 1].hal === B[s].hal && B[z].y - B[z + 1].y <= 8 && !penanda(B[z + 1]) && !adalahSpek(B[z + 1])) z++;
-      const blok = B.slice(a, z + 1), hr = blok.find((b) => b.harga);
-      if (!hr) return null;
-      const judul = B.slice(a, s).map((b) => b.ur).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
-      const tempat = B.slice(s, z + 1).map((b) => b.ur).filter(Boolean).join(" ").replace(/^Spesifikasi\s*:\s*/i, "").replace(/\s+/g, " ").trim();
-      const bersih = (t) => t.replace(/(\/\s*)?\b(\d+\s+)?(Orang|Hari|Kali|PP|Malam)\s+x(?=\s|$)|\b\d+\s+(Orang|Hari|Kali|PP|Malam)\b(\s*\/\s*(Orang|Hari|Kali|PP|Malam))?/gi, " ").replace(/\s\d+$/, "").replace(/\s+/g, " ").trim();   // potongan koefisien yang terbawa
-      const hx = hr.it.filter((i) => /^Rp/i.test(i.t)).sort((p, q) => Math.abs(p.x - colHarga) - Math.abs(q.x - colHarga))[0];
-      const jm = hr.it.filter((i) => /^Rp/i.test(i.t) && i.x > hx.x + 10).sort((p, q) => p.x - q.x)[0];
-      return { nama: bersih(tempat) || bersih(judul), jenis: bersih(judul), satuan: [...new Set(blok.map((b) => b.sat).filter(Boolean))].join(" ").replace(/\s+/g, " ").replace(/\s*\/\s*/g, "/").trim(),
-        harga: hr.harga, volume: jm && rupiah(jm.t) ? Math.round((rupiah(jm.t) / hr.harga) * 100) / 100 : hr.vol };
-    }
-    spek.forEach((s, k) => {
-      const mulai = awal[k], batas = k + 1 < spek.length ? awal[k + 1] : B.length;
-      const teks = [], blok = [];
-      for (let j = mulai; j < batas; j++) {
-        const b = B[j];
-        if (j > s && penanda(b)) break;
-        blok.push(b);
-        if (j >= s && b.ur) teks.push(j === s ? b.ur.replace(/^Spesifikasi\s*:\s*/i, "") : b.ur);
+      if (k.judul) { if (/^\[\s*#/.test(k.ur)) { judulKel = bersihJudul(k.ur); judulSub = ""; } else judulSub = bersihJudul(k.ur); return; }
+      if (!k.hr && !/Spesifikasi\s*:/i.test(k.ur)) return;                                  // bukan baris barang
+      if (!rek) { H.lain++; return; }
+      const m = k.ur.match(/^(.*?)\s*Spesifikasi\s*:\s*(.*)$/i);
+      const jenis = (m ? m[1] : k.ur).trim();
+      let nama = (m ? m[2] : "").replace(/Unit Utama\s*$/i, "").replace(/\s+/g, " ").trim(), tebakan = false;
+      const satuan = satuanBlok(k), harga = k.hr ? k.hr.harga : null, volume = volumeBlok(k);
+      if (!nama && m) nama = jenis;
+      if (!nama) {
+        // DPA tanpa "Spesifikasi": namanya hanya mengulang nama rekening → pakai judul kelompoknya; fotokopi / penjilidan dikenali dari satuannya
+        const judul = [judulSub, judulKel].find((s) => /[a-z]{3}/i.test(s)) || "";
+        tebakan = true;
+        if (/^5\.1\.02\.01\.001\.000(24|26)$/.test(rek.kode) && /^lembar$/i.test(satuan) && harga <= 2000) nama = "Foto Kopi";
+        else if (/^5\.1\.02\.01\.001\.000(24|26)$/.test(rek.kode) && /^buku$/i.test(satuan) && harga >= 50000) nama = "Penjilidan / Cetak Buku";
+        else nama = /^5\.1\.01\./.test(rek.kode) || !judul ? jenis : judul;
       }
-      const judul = mulai < s ? B[mulai].ur : "";
-      const nama = teks.join(" ").replace(/Unit Utama\s*$/i, "").replace(/\s+/g, " ").trim() || judul;
-      const kSat = blok.find((b) => b.sat), kHarga = blok.find((b) => b.harga != null);
-      const r = rekPada[s];
-      if (!r) { H.lain++; return; }
-      const it = { nama, jenis: judul, satuan: kSat ? kSat.sat : "", harga: kHarga ? kHarga.harga : null, volume: kHarga ? kHarga.vol : null,
-        rekening: r.kode, namaRekening: r.nama, kelompok: r.kelompok };
-      if (/^5\.1\.02\.04\./.test(r.kode)) Object.assign(it, itemPerjalanan(s) || {});
-      r.item.push(it);                                  // SEMUA belanja per rekening (untuk rincian DPA & SPJ)
-      if (!r.kelompok) { H.lain++; return; }            // bukan persediaan → tidak ke Master Barang
+      const it = { nama, jenis, satuan, harga, volume, rekening: rek.kode, namaRekening: rek.nama, kelompok: rek.kelompok };
+      if (tebakan) it.tanpaSpek = true;
+      rek.item.push(it);                                // SEMUA belanja per rekening (untuk rincian DPA & SPJ)
+      if (!rek.kelompok || (tebakan && !/^(Foto Kopi|Penjilidan)/.test(nama))) { H.lain++; return; }   // bukan persediaan → tidak ke Master Barang
       H.item.push(it);
     });
-    if (!H.item.length && !H.lain) H.peringatan.push("Tidak ada baris “Spesifikasi” barang di " + namaFile + ".");
-    H.rekening.filter((r) => /^5\.1\.02\.04\./.test(r.kode) && r.jumlah).forEach((r) => {
-      const t = r.item.reduce((x, i) => x + (Number(i.harga) || 0) * (Number(i.volume) || 0), 0);
-      if (Math.abs(t - r.jumlah) > 100) H.peringatan.push(`Rincian ${r.nama} terbaca Rp ${App.rp(Math.round(t))}, pagunya Rp ${App.rp(r.jumlah)} — sebagian baris tidak terbaca.`);
-    });
+    if (!H.item.length && !H.lain) H.peringatan.push("Tidak ada baris barang di " + namaFile + ".");
+    // sebagian DPA mencetak "Alokasi Tahun : Rp0" → pakai jumlah rekeningnya
+    if (!H.alokasi && H.rekening.length) H.alokasi = H.rekening.reduce((x, r) => x + (Number(r.jumlah) || 0), 0);
+    App.cekRincianDpa(H).forEach((s) => H.peringatan.push(s));
     return H;
   }
   /* DPA / DPPA Rincian Belanja versi EXCEL (unduhan SIPD per sub-kegiatan): satu baris per barang —
@@ -641,6 +656,7 @@
       H.item.push(it);
     });
     if (!H.item.length && !H.lain) H.peringatan.push("Tidak ada baris “Spesifikasi” barang di " + namaFile + ".");
+    App.cekRincianDpa(H).forEach((s) => H.peringatan.push(s));
     return H;
   }
 
@@ -1427,13 +1443,23 @@
       el.innerHTML = `
         <h1>Pusat Upload</h1>
         <p class="ket">Semua file diunggah di sini — aplikasi mengenali jenisnya sendiri lalu mengisi menu yang sesuai. Menu lain (SPJ, Anggaran, Persediaan) tinggal memakai datanya. Unggah ulang file yang sama = <b>memperbarui</b>, tidak dobel.</p>
-        <div class="tabel-bungkus" style="margin-bottom:12px"><table><thead><tr><th>File</th><th>Dari</th><th>Mengisi</th></tr></thead><tbody>
-          <tr><td><b>Rekap Belanja DPA / DPA Perubahan</b> (PDF)</td><td>SIPD</td><td>Anggaran → Sub-Kegiatan (kode, nama, pagu murni &amp; perubahan)</td></tr>
-          <tr><td><b>DPA / DPA Perubahan Rincian Belanja</b> per sub-kegiatan (PDF / Excel)</td><td>SIPD</td><td>Pagu sub-kegiatan · Master Barang (nama, satuan, harga &amp; volume DPA, kelompok dari rekening)</td></tr>
-          <tr><td><b>Surat Pesanan / Adendum SP</b> (PDF)</td><td>e-Katalog Inaproc</td><td>Kontrak &amp; Pencairan · Kontrak e-Katalog · Penyedia · Master Barang (harga + PPN &amp; jumlah)</td></tr>
-          <tr><td><b>SPJ Fungsional</b> &amp; <b>LRA</b> (Excel / PDF)</td><td>SIPD</td><td>Anggaran → Realisasi LRA &amp; Fungsional (semua belanja per bulan) · Cek Kesesuaian SPJ (persediaan)</td></tr>
-          <tr><td><b>KIB A–F</b> (Excel / PDF)</td><td>BMD / SIMASET</td><td>KIB · Daftar Ruangan (KIR) · Penandatangan</td></tr>
-        </tbody></table></div>
+        <details class="kartu panduan-upload" open>
+          <summary style="cursor:pointer;font-weight:700">📘 Panduan upload: file apa, dari mana, dan apakah namanya perlu diganti</summary>
+          <ol style="margin:10px 0 10px 20px;padding:0;line-height:1.7">
+            <li>Unduh filenya dari aplikasi asalnya (lihat tabel). Harus file asli hasil unduhan, <b>bukan foto atau hasil scan</b>.</li>
+            <li>Klik <b>Pilih file</b> (boleh banyak sekaligus) atau <b>Pilih folder</b>. Jenis file dikenali dari isinya.</li>
+            <li>Periksa daftar yang muncul, hilangkan centang file yang salah, lalu klik <b>Simpan</b>.</li>
+          </ol>
+          <div class="tabel-bungkus"><table><thead><tr><th style="width:30px">No</th><th>File yang di-upload</th><th>Unduh dari</th><th>Ganti nama file?</th><th>Dipakai untuk</th></tr></thead><tbody>
+            <tr><td>1</td><td><b>Rekap Belanja DPA</b> (PDF)<div class="kecil">satu file untuk seluruh OPD</div></td><td>SIPD</td><td>Tidak perlu</td><td>Daftar sub-kegiatan dan pagunya</td></tr>
+            <tr><td>2</td><td><b>DPA Rincian Belanja</b> (PDF / Excel)<div class="kecil">satu file per sub-kegiatan, <b>upload semuanya</b> termasuk gaji, jasa, dan perjalanan dinas</div></td><td>SIPD</td><td>Tidak perlu</td><td>Rekening dan pagu SPJ LS, SPJ GU, perjalanan dinas; barang persediaan</td></tr>
+            <tr><td>3</td><td><b>Rekap dan Rincian DPA Perubahan</b><div class="kecil">sesudah disahkan; DPA murni jangan dihapus</div></td><td>SIPD</td><td>Tidak perlu<div class="kecil">bila tanggal pengesahan tidak terbaca, isi di jendela periksa</div></td><td>Pagu dan rekening mulai bulan pengesahannya</td></tr>
+            <tr><td>4</td><td><b>Surat Pesanan / Adendum SP</b> (PDF)<div class="kecil">satu file untuk satu SP</div></td><td>e-Katalog (Inaproc)</td><td style="background:var(--bahaya-lembut)"><b>PERLU</b>, tambahkan kode sub-kegiatan<div class="kecil">contoh: <b>SP ATK 5.01.01.2.06.0004 Logistik.pdf</b><br>SP tidak memuat kode sub-kegiatan. Bila lupa, sub-kegiatannya bisa dipilih sesudah upload.</div></td><td>Kontrak, persediaan, SPJ LS</td></tr>
+            <tr><td>5</td><td><b>SPJ Fungsional</b> dan <b>LRA</b> (Excel / PDF)<div class="kecil">satu file per bulan</div></td><td>SIPD</td><td>Tidak perlu<div class="kecil">bulan dibaca dari isi file</div></td><td>Realisasi dan pencocokan SPJ</td></tr>
+            <tr><td>6</td><td><b>KIB A–F</b> (Excel / PDF)<div class="kecil">satu per satu</div></td><td>Aplikasi BMD</td><td>Tidak perlu</td><td>KIB, KIR, pemegang barang</td></tr>
+          </tbody></table></div>
+          <p class="kecil" style="margin-bottom:0"><b>Urutan yang disarankan:</b> 1 → 2 → 3 → 4, supaya barang di SP langsung dicocokkan dengan DPA. Upload ulang file yang sama tidak membuat data dobel, tetapi memperbarui. RKA ditolak; yang dipakai DPA yang sudah disahkan.</p>
+        </details>
         <div class="kartu">
           <div class="baris-alat">
             <button class="tombol utama" type="button" data-pilih-file>⤒ Pilih file (boleh banyak)</button><input type="file" accept=".xlsx,.xls,.pdf" multiple hidden class="file-impor">
@@ -1444,6 +1470,7 @@
           <p class="kecil">File dibaca di browser Anda; data baru tersimpan setelah Anda menyetujui di jendela periksa. PDF harus hasil cetak aplikasi (berisi teks), bukan hasil scan. Untuk folder, file yang bukan salah satu jenis di atas dilewati.</p>
         </div>
         <div class="cocok-kontrak"></div>
+        <div class="lengkap-dpa"></div>
         <div class="log-upload"></div>
         <div class="hasil-periksa"></div>`;
 
@@ -1535,6 +1562,10 @@
         catat(hasil);
         App.db.lupakan();
         tampilCocok();
+        tampilLengkap();
+        if (App.adalahAdmin() && kel.dparinci.length + kel.sp.length) {   // DPA / SP baru → beri tahu bila ada barang SP yang belum pasti
+          try { await App.muatSkrip("inti/rekening-sp.js"); const n = await App.jumlahSpRagu(); hasil.push(n.periksa + n.tidak ? App.teksSpRagu(n) : "✅ Semua barang SP sudah pasti rekeningnya di DPA."); catat(hasil); } catch (x) { console.error(x); }
+        }
       }
       /* Jendela "Periksa sebelum disimpan": tiap file dibaca dulu, lalu ditampilkan
          🆕 baru · ♻ MENIMPA data lama (file lama, oleh, kapan) · ⛔ ditolak (alasan) · ⚠ peringatan (tahun / bulan beda, dobel).
@@ -1602,6 +1633,7 @@
             if (x.H.perubahan && !x.H.tanggal) { b.isiTanggal = true; b.peringatan.push("tanggal pengesahan DPA Perubahan tidak terbaca — isi tanggalnya (wajib: menentukan mulai bulan apa DPA Perubahan ini berlaku)"); }
             const diRekapIni = kel.dpa.some((d) => d.H && d.H.sub.some((s) => s.kode === x.H.subKode));
             if (!k && !diRekapIni) b.peringatan.push("sub-kegiatan ini belum ada di aplikasi — akan dibuat baru (unggah Rekap Belanja DPA dulu agar sesuai dokumen)");
+            (App.cekRincianDpa(x.H) || []).forEach((s) => b.peringatan.push(App.esc(s)));
             if (x.H.alokasi != null && Math.abs(jumlah - x.H.alokasi) >= 1) b.peringatan.push(`jumlah rekening Rp ${App.rp(jumlah)} ≠ pagu file Rp ${App.rp(x.H.alokasi)} (sebagian rincian tidak terbaca?)`);
             const kk = x.H.subKode + "|" + v + "|" + (x.H.perubahan ? x.H.tanggal || "" : "");
             if (kunciRinci[kk]) { kunciRinci[kk].peringatan.push("dobel dengan " + x.f.name + " — yang dipakai file yang terakhir"); b.peringatan.push("dobel dengan " + kunciRinci[kk].x.f.name); }
@@ -1712,7 +1744,34 @@
         };
         dlg.showModal();
       }
+      /* Kelengkapan DPA tiap sub-kegiatan: sudah di-upload? semua barangnya terbaca (jumlah = pagu rekening)? */
+      async function tampilLengkap() {
+        const box = el.querySelector(".lengkap-dpa");
+        if (!box) return;
+        const T = App.K.tahun, keg = (await App.db.semuaLengkap("kegiatan").catch(() => [])).filter((k) => k.kode && (k.tahun == null || k.tahun == T) && App.kegBoleh(k))
+          .sort((a, b) => a.kode.localeCompare(b.kode, "id", { numeric: true }));
+        if (!keg.length) { box.innerHTML = ""; return; }
+        const nilai = (d, pagu, wajib) => {
+          if (!d) return wajib ? { t: "❌ belum di-upload", s: 1 } : { t: "—", s: 0 };
+          const kurang = App.cekRincianDpa(d).length, jml = (d.rekening || []).reduce((t, r) => t + (Number(r.jumlah) || 0), 0), beda = pagu != null && Math.abs(jml - pagu) >= 1;
+          if (kurang || beda) return { t: `⚠ ${kurang ? kurang + " rekening belum terbaca lengkap" : "jumlah beda dengan pagu"} — upload ulang`, s: 1 };
+          return { t: `✅ ${(d.rekening || []).length} rekening`, s: 0 };
+        };
+        const baris = keg.map((k) => {
+          const RD = k.rincianDpa || {}, adaP = Number(k.paguPerubahan) > 0;
+          const m = nilai(RD.murni, RD.murni ? k.paguMurni : null, Number(k.paguMurni) > 0), p = nilai(RD.perubahan, RD.perubahan ? k.paguPerubahan : null, adaP);
+          if (RD.perubahan && !RD.perubahan.tanggal) { p.t += "<br>⚠ tanggal pengesahan kosong — upload ulang"; p.s = 1; }
+          else if (RD.perubahan) p.t += `<div class="kecil">disahkan ${App.esc(RD.perubahan.tanggal.split("-").reverse().join("-"))}</div>`;
+          return { k, m, p, s: m.s || p.s };
+        });
+        const n = baris.filter((b) => b.s).length;
+        box.innerHTML = `<details class="kartu"${n ? " open" : ""}><summary style="cursor:pointer;font-weight:700">${n ? "⚠" : "✅"} Kelengkapan DPA ${App.esc(T)}: ${baris.length - n} dari ${baris.length} sub-kegiatan lengkap</summary>
+          <p class="kecil">Lengkap = semua rekening masuk dan jumlah barangnya sama dengan pagu. ${n ? "Yang bertanda ❌ atau ⚠ cukup di-upload (ulang) file DPA Rincian Belanja-nya; data lama tidak perlu dihapus." : ""}</p>
+          <div class="tabel-bungkus" style="max-height:420px;overflow:auto"><table><thead><tr><th>Sub-kegiatan</th><th>DPA</th><th>DPA Perubahan</th></tr></thead><tbody>
+          ${baris.sort((a, b) => b.s - a.s).map((b) => `<tr><td>${App.esc(b.k.kode + " " + b.k.nama)}</td><td>${b.m.t}</td><td>${b.p.t}</td></tr>`).join("")}</tbody></table></div></details>`;
+      }
       tampilCocok();
+      tampilLengkap();
 
       const fFile = el.querySelector(".file-impor"), fFolder = el.querySelector(".folder-impor");
       el.querySelector("[data-pilih-file]").onclick = () => fFile.click();

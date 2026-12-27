@@ -123,10 +123,20 @@ App.daftarModul({
       </div>
       ${App.mode !== "firebase" ? `<div class="pita"><b>Mode coba:</b> data tersimpan di browser laptop ini saja.
         Rajin-rajin buat cadangan di menu <a href="#/data">Data &amp; Cadangan</a>.</div>` : pitaCadangan}
+      <div class="pita-sp"></div>
       <div class="ringkas">${kartu.map((k) => `<a class="kartu" href="#/${k[3]}"${k[4] ? ` data-rincian="${k[4]}" title="Klik untuk melihat asal angka ini"` : ""} style="text-decoration:none;color:inherit">
         <div class="kecil">${k[0]}</div><div class="angka-besar">${k[1]}</div><div class="kecil">${k[2]}</div>${k[4] ? '<div class="kecil" style="margin-top:4px;color:var(--utama)">🔍 Klik untuk rincian</div>' : ""}</a>`).join("")}</div>
       ${blok}`;
     el.querySelectorAll("[data-rincian]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); rincian[a.dataset.rincian](); }));
+
+    // peringatan Admin: barang SP yang rekeningnya belum pasti (dihitung sesudah halaman tampil supaya Beranda tetap cepat)
+    if (App.adalahAdmin() && ada("cocok-sp")) (async () => {
+      try {
+        await App.muatSkrip("inti/rekening-sp.js");
+        const n = await App.jumlahSpRagu(), w = el.querySelector(".pita-sp");
+        if (w && n.periksa + n.tidak) w.innerHTML = `<div class="pita">${App.teksSpRagu(n)}</div>`;
+      } catch (x) { console.error(x); }
+    })();
 
     // jendela rincian: tabel asal angka + tombol ke menunya
     function bukaRincian(judul, isi, idMenu, labelMenu) {

@@ -258,7 +258,13 @@
     if (!RD) return null;
     let it = simpanRek.get(RD);
     if (!it) {
-      it = [RD.murni].concat(App.versiPerubahan(RD)).filter(Boolean).flatMap((d) => (d.rekening || []).flatMap((r) => (r.item || []).map((x) => ({ kode: r.kode, nama: r.nama || "", item: x.n || "", kata: kataRek(x.n) }))));
+      // DPA terakhir didahulukan; barang bernama sama di DPA sebelumnya diabaikan. lama = sudah tidak ada (atau dinolkan) di DPA terakhir
+      const versi = [RD.murni].concat(App.versiPerubahan(RD)).filter(Boolean).reverse(), sudah = new Set();
+      it = versi.flatMap((d, i) => {
+        const b = (d.rekening || []).flatMap((r) => (r.item || []).map((x) => ({ kode: r.kode, nama: r.nama || "", item: x.n || "", kata: kataRek(x.n), lama: i > 0 || !Number(x.h) && !Number(r.jumlah) }))).filter((x) => !sudah.has(P.normNama(x.item)));
+        b.forEach((x) => sudah.add(P.normNama(x.item)));
+        return b;
+      });
       simpanRek.set(RD, it);
     }
     const w = kataRek(nama), angka = (k) => [...k].filter((x) => /\d/.test(x)).sort().join(" "), aw = angka(w);
@@ -278,12 +284,19 @@
     const lain = [...skor.entries()].filter(([kd]) => kd !== best.kode);
     const ganda = lain.filter(([, s]) => s >= s0 - 0.03).map(([kd]) => kd);        // nama yang sama ada di rekening lain
     const yakin = !ganda.length && (s0 >= 0.9 || !lain.length);                      // semua barang DPA yang mirip satu rekening
-    return { kode: best.kode, nama: best.nama, item: best.item, kelompok: kel, bukan, skor: s0, ganda, yakin };
+    return { kode: best.kode, nama: best.nama, item: best.item, kelompok: kel, bukan, skor: s0, ganda, yakin, lama: best.lama };
   };
   // semua rekening di DPA sub-kegiatan (murni + perubahan, tanpa kembar): [{ kode, nama }]
   P.rekeningSub = (keg) => {
     const RD = (keg || {}).rincianDpa; if (!RD) return [];
     return [...new Map([RD.murni].concat(App.versiPerubahan(RD)).filter(Boolean).flatMap((d) => (d.rekening || []).filter((r) => r.kode).map((r) => [r.kode, { kode: r.kode, nama: r.nama || "" }]))).values()];
+  };
+  /* Rekening yang ada di DPA sebelumnya tetapi hilang / dinolkan di DPA Perubahan terakhir → SPJ tidak bisa dibebankan ke sana lagi */
+  P.rekeningHilang = (keg, kode) => {
+    const RD = (keg || {}).rincianDpa; if (!RD || !kode || kode === "-") return false;
+    const v = [RD.murni].concat(App.versiPerubahan(RD)).filter(Boolean), akhir = v.pop();
+    const punya = (d) => (d.rekening || []).some((r) => r.kode === kode && Number(r.jumlah) > 0);
+    return v.some(punya) && !punya(akhir);
   };
   // semua barang / jasa di DPA sub-kegiatan (harga & volume dari versi terakhir): [{ kode, rek, item, v, h, s }] — untuk disandingkan dengan barang SP
   const simpanItem = new WeakMap();
@@ -306,6 +319,7 @@
     }
     if (!r) return bukan ? { kode: "-", rek: "", status: "periksa", ket: "sepertinya " + bukan + ", tidak ketemu di DPA" } : { kode: "", rek: "", status: "tidak", ket: (keg || {}).rincianDpa ? "tidak ketemu di DPA sub-kegiatan ini" : "rincian DPA sub-kegiatan ini belum diunggah" };
     const kode = r.kelompok ? r.kode : "-", asal = "di DPA: " + r.item + (r.kelompok ? "" : " (" + r.nama + ")");
+    if (r.lama) return { kode, rek: r.kode, item: r.item, status: "periksa", ket: "tidak ada lagi di DPA Perubahan terakhir (ada di DPA sebelumnya: " + r.item + ") — periksa rekeningnya" };
     if (r.ganda.length) return { kode, rek: r.kode, item: r.item, status: "periksa", ket: "ada di " + (r.ganda.length + 1) + " rekening DPA: " + [r.kode].concat(r.ganda).map((k) => P.kelKode(k) || k).join(", ") + " — pilih yang benar" };
     if (r.kelompok && P.makanMinum(nama)) return { kode, rek: r.kode, item: r.item, status: "periksa", ket: asal };
     return { kode, rek: r.kode, item: r.item, status: r.yakin && (r.kelompok || r.bukan) ? "cocok" : "periksa", ket: (r.yakin ? "" : "hanya mirip — ") + asal };
