@@ -9,6 +9,7 @@ App.daftarModul({
   koleksi: ["kegiatan"],
   perTahun: true,
   async tampil(el) {
+    await App.muatSkrip("inti/banding-dpa.js");
     const T = App.K.tahun, e = App.esc, ADMIN = App.adalahAdmin(), KUNCI = "rincian_dpa";
     const rp = (v) => (Number(v) ? App.rp(Math.round(v)) : "-");
     const tgl = (s) => { const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? Number(m[3]) + " " + App.BULAN[Number(m[2]) - 1] + " " + m[1] : ""; };
@@ -17,8 +18,12 @@ App.daftarModul({
     const st = { sub: "", versi: "", barang: true };
     try { Object.assign(st, JSON.parse(sessionStorage.getItem(KUNCI) || "{}")); } catch (x) {}
     // versi terbaru dulu: DPA Perubahan (bisa lebih dari satu), lalu DPA murni
-    const versiDari = (k) => { const v = App.versiPerubahan(k.rincianDpa); return v.map((d, i) => ({ id: "p" + i, d, label: "DPA Perubahan" + (v.length > 1 ? " ke-" + (i + 1) : "") })).reverse()
-      .concat((k.rincianDpa || {}).murni ? [{ id: "murni", d: k.rincianDpa.murni, label: "DPA Murni" }] : []); };
+    const versiDari = (k) => App.versiDpa(k.rincianDpa).reverse();
+    // perbandingan sebelum → setelah: tiap DPA Perubahan dengan DPA sebelumnya
+    const bandingDari = (k) => { const V = App.versiDpa(k.rincianDpa); return V.slice(1).map((b, i) => ({ id: "b" + b.id, a: V[i], d: b.d, b, label: b.label, banding: true })).reverse(); };
+    const lembarBanding = (k, v) => ({ beda: [], html: `<div class="ctk-judul">PERBANDINGAN ${e(v.a.label.toUpperCase())} DAN ${e(v.b.label.toUpperCase())}<br>TAHUN ANGGARAN ${T}</div>
+        <table class="ctk-info"><tbody>${[["Sub Kegiatan", ((k.kode || "") + " " + k.nama).trim()], ["Tanggal pengesahan", tgl(v.d.tanggal)], ["Perubahan", App.ringkasBandingDpa(v.a.d, v.d).teks]].filter((x) => x[1]).map(([a, b]) => `<tr><td>${a}</td><td>: ${e(b)}</td></tr>`).join("")}</tbody></table>
+        ${App.tabelBandingDpa(v.a.d, v.d, { barang: st.barang, hanyaBeda: st.beda, cetak: true })}` });
     const jmlItem = (x) => Math.round((Number(x.v) || 0) * (Number(x.h) || 0));
     // cocok = jumlah barang yang terbaca sama dengan pagu rekeningnya
     const cek = (r) => { const it = r.item || [], jml = it.reduce((s, x) => s + jmlItem(x), 0); return { jml, kosong: !it.length, cocok: it.length > 0 && Math.abs(jml - (Number(r.jumlah) || 0)) <= 1 }; };
@@ -56,16 +61,18 @@ App.daftarModul({
         tb.onclick = (ev) => { const tr = ev.target.closest("[data-buka]"); if (tr) { st.sub = tr.dataset.buka; st.versi = ""; gambar(); window.scrollTo(0, 0); } };
         return;
       }
-      const V = versiDari(k), v = V.find((x) => x.id === st.versi) || V[0], L = v && lembar(k, v);
+      const V = versiDari(k), VB = bandingDari(k), v = V.concat(VB).find((x) => x.id === st.versi) || V[0], L = v && (v.banding ? lembarBanding(k, v) : lembar(k, v));
       el.innerHTML = `${kepala}<div class="kartu tak-cetak"><div class="baris-alat"><button class="tombol" type="button" data-kembali>← Daftar sub-kegiatan</button><b style="flex:1;min-width:240px">${e(((k.kode || "") + " " + k.nama).trim())}</b></div>
-        ${v ? `<div class="baris-alat" style="margin:0"><label>Tampilkan <select class="v-dpa">${V.map((x) => `<option value="${x.id}"${x === v ? " selected" : ""}>${e(x.label + (x.d.tanggal ? " · " + tgl(x.d.tanggal) : ""))}</option>`).join("")}</select></label>
+        ${v ? `<div class="baris-alat" style="margin:0"><label>Tampilkan <select class="v-dpa">${V.map((x) => `<option value="${x.id}"${x === v ? " selected" : ""}>${e(x.label + (x.d.tanggal ? " · " + tgl(x.d.tanggal) : ""))}</option>`).join("")}${VB.map((x) => `<option value="${x.id}"${x === v ? " selected" : ""}>${e("📊 Perubahannya: " + x.a.label + " → " + x.b.label)}</option>`).join("")}</select></label>
+          ${v.banding ? `<label class="centang-ringan"><input type="checkbox" class="v-beda"${st.beda ? " checked" : ""}> hanya yang berubah</label>` : ""}
           <label class="centang-ringan"><input type="checkbox" class="v-barang"${st.barang ? " checked" : ""}> tampilkan rincian barang</label>
           <button class="tombol utama" type="button" data-cetak>🖨 Cetak (F4)</button><button class="tombol" type="button" data-pdf>⤓ PDF</button><button class="tombol" type="button" data-excel>⤓ Excel</button></div>` : ""}</div>
         ${v ? (L.beda.length ? `<div class="pita">⚠ Pada <b>${L.beda.length} rekening</b>, jumlah barang yang terbaca dari file tidak sama dengan pagu (ditandai merah). Pagu rekening tetap benar. ${ADMIN ? 'Unggah ulang DPA Rincian Belanja sub-kegiatan ini di <a href="#/impor">Pusat Upload</a>; bila masih merah, cocokkan dengan DPA asli.' : "Cocokkan dengan DPA asli."}</div>` : "") + `<div class="lembar-cetak">${L.html}</div>`
           : `<div class="pita">Rincian belanja DPA sub-kegiatan ini belum diunggah. ${ADMIN ? 'Unggah file <b>DPA Rincian Belanja</b> di <a href="#/impor">Pusat Upload</a>.' : "Minta Admin mengunggahnya."}</div>`}`;
       el.querySelector("[data-kembali]").onclick = () => { st.sub = ""; gambar(); };
       if (!v) return;
-      const nama = "Rincian " + v.label + " " + (k.kode || k.nama) + " TA " + T, L1 = () => el.querySelector(".lembar-cetak");
+      const vb = el.querySelector(".v-beda"); if (vb) vb.onchange = () => { st.beda = vb.checked; gambar(); };
+      const nama = (v.banding ? "Perbandingan " : "Rincian ") + v.label + " " + (k.kode || k.nama) + " TA " + T, L1 = () => el.querySelector(".lembar-cetak");
       el.querySelector(".v-dpa").onchange = (ev) => { st.versi = ev.target.value; gambar(); };
       el.querySelector(".v-barang").onchange = (ev) => { st.barang = ev.target.checked; gambar(); };
       el.querySelector("[data-cetak]").onclick = () => window.print();

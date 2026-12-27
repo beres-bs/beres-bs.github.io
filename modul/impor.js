@@ -1614,6 +1614,7 @@
         }
         // DPA / DPA Perubahan Rincian Belanja per sub-kegiatan
         const kunciRinci = {};
+        if (kel.dparinci.length) await App.muatSkrip("inti/banding-dpa.js");
         for (const x of kel.dparinci) {
           tulisStatus(`Membaca isi ${++ke}/${total}: ${x.f.name}…`);
           try {
@@ -1638,9 +1639,22 @@
             const kk = x.H.subKode + "|" + v + "|" + (x.H.perubahan ? x.H.tanggal || "" : "");
             if (kunciRinci[kk]) { kunciRinci[kk].peringatan.push("dobel dengan " + x.f.name + " — yang dipakai file yang terakhir"); b.peringatan.push("dobel dengan " + kunciRinci[kk].x.f.name); }
             kunciRinci[kk] = b;
+            b.rinci = { k, lama };
             tambah(b);
           } catch (e) { tambah({ x, kel: "lain", jenis: "DPA Rincian?", status: "tolak", ket: e.message }); }
         }
+        /* Perubahan DPA: DPA Perubahan dibandingkan dengan DPA sebelumnya (tersimpan, atau DPA murni yang ikut di-upload sekarang);
+           DPA yang di-upload ulang dibandingkan juga dengan yang tersimpan. */
+        baris.filter((b) => b.rinci).forEach((b) => {
+          const H = b.x.H, RD = (b.rinci.k || {}).rincianDpa || {}, det = (judul, a, c, buka) => { const r = App.ringkasBandingDpa(a, c); return `<details class="banding-dpa"${buka && !r.sama ? " open" : ""} style="margin-top:4px"><summary style="cursor:pointer"><b>📊 ${judul}</b>: ${App.esc(r.teks)}</summary>${r.sama ? "" : `<div class="tabel-bungkus" style="max-height:320px;overflow:auto">${App.tabelBandingDpa(a, c, { hanyaBeda: true })}</div>`}</details>`; };
+          b.banding = "";
+          if (H.perubahan) {
+            const murniBaru = baris.find((y) => y.rinci && y.x.H.subKode === H.subKode && !y.x.H.perubahan), murni = murniBaru ? murniBaru.x.H : RD.murni;
+            const seblm = App.versiPerubahan(RD).filter((d) => d !== b.rinci.lama && d.tanggal && H.tanggal && d.tanggal < H.tanggal).pop() || murni;
+            b.banding += seblm ? det("Perubahan dari " + (seblm === murni ? "DPA Murni" : "DPA Perubahan sebelumnya"), seblm, H, true) : `<div>📊 DPA Murni sub-kegiatan ini belum ada, jadi perubahannya belum bisa ditampilkan.</div>`;
+          }
+          if (b.rinci.lama) b.banding += det("Dibanding file yang tersimpan sekarang", b.rinci.lama, H, false);
+        });
         kel.sp.forEach((x) => tambah({ x, kel: "sp", jenis: "Surat Pesanan e-Katalog", tujuan: "Kontrak · Kontrak e-Katalog · Master Barang", status: "cek", ket: "baru / diperbarui / adendum ditampilkan di jendela SP berikutnya" }));
         kel.kib.forEach((x, i) => tambah({ x, kel: "kib", jenis: "KIB", tujuan: "KIB · KIR", status: i ? "tolak" : "cek", ket: i ? "unggah file KIB satu per satu" : "diperiksa di panel di bawah sebelum diimpor" }));
         kel.lain.forEach((x) => tambah({ x, kel: "lain", jenis: "—", status: "tolak", ket: x.galat || "bukan file yang dikenali (atau PDF hasil scan)" }));
@@ -1659,7 +1673,7 @@
                 <td class="tengah"><input type="checkbox" data-i="${i}"${b.status === "tolak" ? " disabled" : " checked"}></td>
                 <td class="kecil">${App.esc(b.x.f.name)}</td><td class="kecil">${b.jenis}</td><td class="kecil">${App.esc(b.tujuan || "—")}</td>
                 <td class="kecil" style="white-space:nowrap"><b>${LBL[b.status]}</b></td>
-                <td class="kecil">${b.ket ? (b.status === "tolak" ? App.esc(b.ket) : b.ket) : ""}${b.peringatan.length ? `<div style="color:var(--bahaya)">⚠ ${b.peringatan.join("<br>⚠ ")}</div>` : ""}${b.isiTanggal ? `<div style="margin-top:4px">Tanggal pengesahan: <input type="date" data-tgl="${i}" min="${T}-01-01" max="${T}-12-31"></div>` : ""}</td></tr>`).join("")}
+                <td class="kecil">${b.ket ? (b.status === "tolak" ? App.esc(b.ket) : b.ket) : ""}${b.peringatan.length ? `<div style="color:var(--bahaya)">⚠ ${b.peringatan.join("<br>⚠ ")}</div>` : ""}${b.isiTanggal ? `<div style="margin-top:4px">Tanggal pengesahan: <input type="date" data-tgl="${i}" min="${T}-01-01" max="${T}-12-31"></div>` : ""}</td></tr>${b.banding ? `<tr><td></td><td colspan="5" class="kecil">${b.banding}</td></tr>` : ""}`).join("")}
               </tbody></table></div>
             </div>
             <div class="dialog-kaki"><span style="flex:1"></span><button class="tombol" type="button" data-batal>Batal</button><button class="tombol utama" type="button" data-ok>💾 Simpan yang dicentang</button></div>`;
