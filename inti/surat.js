@@ -1,6 +1,7 @@
 /* =====================================================================
    SURAT — bagian bersama untuk dokumen resmi (SK, BAST, absen, dll.)
    - App.kopSurat()        : kop resmi (logo + nama pemda/OPD + alamat + garis ganda), isi dari config.js → kop
+     App.kopSurat("setda", alamat) : kop Sekretariat Daerah · App.kopSurat("bupati") : Garuda di tengah + "BUPATI …"
    - App.pecahJabatan(s)   : jabatan panjang dipecah per baris ("Kepala Badan …" / "dan Penelitian …" / "Kabupaten …")
    - App.keWord(nama, lembar) : unduh file Word ASLI (.docx) dari lembar cetak di layar:
        kertas F4, rata kiri-kanan, isi tabel rata atas, lembar ber-kelas "lanskap" → halaman mendatar,
@@ -11,18 +12,20 @@
   const esc = (s) => App.esc(s);
 
   // ---------------- kop ----------------
-  App.logoKop = () => (K.kop && K.kop.logo) || "inti/logo-bs.png";
-  App.barisKop = () => {
+  App.logoKop = (jenis) => (jenis === "bupati" ? ((K.kop || {}).bupati || {}).logo || "inti/garuda.png" : (K.kop && K.kop.logo) || "inti/logo-bs.png");
+  App.barisKop = (jenis, alamat) => {
     const k = K.kop || {};
+    if (jenis === "bupati") return { pemda: "BUPATI " + String(k.kabupaten || "").toUpperCase(), opd: [], alamat: "" };
+    if (jenis === "setda") return { pemda: String(k.pemda || "PEMERINTAH KABUPATEN " + (k.kabupaten || "")).toUpperCase(), opd: ((k.setda || {}).opdBaris || ["SEKRETARIAT DAERAH"]).slice(), alamat: alamat || (k.setda || {}).alamat || "" };
     return {
       pemda: String(k.pemda || "PEMERINTAH KABUPATEN " + (k.kabupaten || "")).toUpperCase(),
       opd: k.opdBaris && k.opdBaris.length ? k.opdBaris.slice() : [String(k.opd || K.instansi || "").toUpperCase()],
       alamat: k.alamat || "",
     };
   };
-  App.kopSurat = () => {
-    const b = App.barisKop();
-    return `<div class="kop-surat"><img class="kop-logo" src="${esc(App.logoKop())}" alt="">
+  App.kopSurat = (jenis, alamat) => {
+    const b = App.barisKop(jenis, alamat);
+    return `<div class="kop-surat${jenis === "bupati" ? " kop-bupati" : ""}"${jenis ? ` data-kop="${esc(jenis)}" data-alamat="${esc(b.alamat)}"` : ""}><img class="kop-logo" src="${esc(App.logoKop(jenis))}" alt="">
       <div class="kop-teks"><div class="k1">${esc(b.pemda)}</div>${b.opd.map((x) => `<div class="k1">${esc(x)}</div>`).join("")}
       ${b.alamat ? `<div class="k3">${esc(b.alamat)}</div>` : ""}</div></div>`;
   };
@@ -67,6 +70,8 @@
     .kop-surat .kop-teks { margin-left: 3.5cm; text-align: center; }
     .kop-surat .k1 { font-size: 15pt; font-weight: bold; line-height: 1.18; letter-spacing: 0; }
     .kop-surat .k3 { font-size: 11pt; line-height: 1.4; }
+    .kop-surat.kop-bupati { min-height: 0; border: 0; text-align: center; margin-bottom: 10px; } .kop-surat.kop-bupati::after { display: none; }
+    .kop-surat.kop-bupati .kop-logo { position: static; width: 2.3cm; display: block; margin: 0 auto 4px; } .kop-surat.kop-bupati .kop-teks { margin: 0; }
     @media print { .kop-surat .k1 { font-size: 15pt; } .kop-surat .k3 { font-size: 11pt; } }
   `;
   document.head.appendChild(gaya);
@@ -103,6 +108,7 @@
       try { const r = await fetch(s); if (r.ok) dataGambar.set(s, await r.arrayBuffer()); } catch (e) { console.warn("gambar", s, e); }
     }));
 
+    if (lembar.some((l) => !l.isConnected)) throw new Error("halaman diganti sebelum file selesai. Buka lagi halamannya, lalu ulangi.");
     const SEJAJAR = { center: D.AlignmentType.CENTER, right: D.AlignmentType.RIGHT, end: D.AlignmentType.RIGHT, justify: D.AlignmentType.JUSTIFIED };
     const TANPA = { style: D.BorderStyle.NONE, size: 0, color: "FFFFFF" };
     const GARIS = { style: D.BorderStyle.SINGLE, size: 4, color: "000000" };
@@ -127,7 +133,7 @@
       const marg = tegak ? { top: 851, right: 851, bottom: 851, left: 1134 } : { top: 851, right: 851, bottom: 851, left: 851 };
       const lebar = halW - marg.left - marg.right;
       const pxDasar = parseFloat(getComputedStyle(l).fontSize) || 13;
-      const ptDasar = opsi.ukuran || (l.dataset.pt ? Number(l.dataset.pt) : 10.5);
+      const ptDasar = Number(l.dataset.ptTetap) || opsi.ukuran || (l.dataset.pt ? Number(l.dataset.pt) : 10.5);
       const f = ptDasar / pxDasar;
       const setPt = (px) => Math.max(14, Math.round(px * f * 2));   // setengah-poin
       const tw = (px) => Math.max(0, Math.round(px * f * 20));
@@ -247,11 +253,11 @@
 
       function elemen(n, ctx) {
         const c = n.classList;
-        if (c.contains("kop-surat")) return kop();
+        if (c.contains("kop-surat")) return kop(n.dataset.kop || "", n.dataset.alamat || "");
         // cap "KONSEP" → satu baris kecil rata kanan (jangan jadi kotak sempit yang memakan 2–3 baris)
         if (c.contains("tanda-konsep")) return [new D.Paragraph({ alignment: D.AlignmentType.RIGHT, spacing: { before: 0, after: 0, line: 240 },
           children: [new D.TextRun({ text: n.textContent.trim(), bold: true, size: 16, color: "C0392B", font: "Arial" })] })];
-        if (c.contains("ruang-ttd")) {
+        if (c.contains("ruang-ttd") || c.contains("ruang-ttd-kecil")) {
           const k = Math.max(3, Math.round(n.offsetHeight / 20));
           return Array.from({ length: k }, () => new D.Paragraph({ spacing: { before: 0, after: 0, line: 240 }, keepNext: !!ctx.tahan, children: [] }));
         }
@@ -325,6 +331,13 @@
         const baris = [...t.rows].filter((r) => !lewati(r) && !(r.parentElement && lewati(r.parentElement)));
         const pxT = t.offsetWidth || 1;
         const tot = Math.round(ctx.lebar * Math.min(1, pxT / (ctx.pxLebar || pxT)));
+        // kolom sebenarnya tiap sel: memperhitungkan rowspan (kepala tabel bertingkat, mis. "Pajak" di Telaah GU)
+        const POS = new Map(), terisi = [];
+        baris.forEach((r, y) => { let k = 0; [...r.cells].filter((c) => !lewati(c)).forEach((c) => {
+          while ((terisi[y] || [])[k]) k++;
+          POS.set(c, k);
+          for (let i = 0; i < (c.rowSpan || 1); i++) for (let j = 0; j < (c.colSpan || 1); j++) (terisi[y + i] = terisi[y + i] || [])[k + j] = true;
+          k += c.colSpan || 1; }); });
         // jumlah kolom & lebar dari baris yang tidak punya colspan
         const nKol = Math.max(1, ...baris.map((r) => [...r.cells].filter((c) => !lewati(c)).reduce((s, c) => s + (c.colSpan || 1), 0)));
         let acuan = baris.find((r) => { const cs = [...r.cells].filter((c) => !lewati(c)); return cs.length === nKol && cs.every((c) => (c.colSpan || 1) === 1); });
@@ -357,10 +370,8 @@
             // tabel lebar: tiap kolom minimal selebar kata terpanjangnya (agar "000000|5" / "BARAN|G" tidak terpotong),
             // kelebihan diambil dari kolom yang masih longgar
             const butuh = lebarKol.map((_, i) => Math.max(200, ...baris.map((r) => {
-              const c = [...r.cells].filter((x) => !lewati(x));
-              let k = 0;
-              for (const sel of c) { if (k === i) return (sel.colSpan || 1) === 1 ? ukurKata(sel) + 150 : 0; k += sel.colSpan || 1; if (k > i) return 0; }
-              return 0;
+              const sel = [...r.cells].find((x) => POS.get(x) === i);
+              return sel && (sel.colSpan || 1) === 1 ? ukurKata(sel) + 150 : 0;
             })));
             // kata-kata terpanjang pun tidak muat → perkecil huruf tabel ini (maks. 25%)
             const totButuh = butuh.reduce((s, x) => s + x, 0), pad = 150 * nKol;
@@ -383,11 +394,9 @@
         }
         const totTabel = lebarKol.reduce((s, x) => s + x, 0);
         const rows = baris.map((r) => {
-          let kol = 0;
           const cells = [...r.cells].filter((c) => !lewati(c)).map((c) => {
-            const span = c.colSpan || 1;
+            const span = c.colSpan || 1, kol = POS.get(c);
             const w = lebarKol.slice(kol, kol + span).reduce((s, x) => s + x, 0);
-            kol += span;
             const garis = bergaris(c);
             const th = c.tagName === "TH";
             const csC = getComputedStyle(c);
@@ -419,9 +428,13 @@
         });
       }
 
-      function kop() {
-        const b = App.barisKop();
-        const logo = dataGambar.get(App.logoKop());
+      function kop(jenis, alamat) {
+        const b = App.barisKop(jenis, alamat);
+        const logo = dataGambar.get(App.logoKop(jenis));
+        if (jenis === "bupati") {
+          const tengah = (anak, setelah) => new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { before: 0, after: setelah, line: 240 }, children: anak });
+          return (logo ? [tengah([new D.ImageRun({ data: logo, transformation: { width: 87, height: 95 } })], 40)] : []).concat([tengah([new D.TextRun({ text: b.pemda, bold: true, size: 30, font: "Arial" })], 160)]);
+        }
         const p = (teks, tebal, ukuran, tambahan) => new D.Paragraph(Object.assign({
           alignment: D.AlignmentType.CENTER, indent: { firstLine: 1985 }, spacing: { before: 0, after: 0, line: 240 },
           children: [new D.TextRun({ text: teks, bold: tebal, size: ukuran, font: "Arial" })],
@@ -435,7 +448,10 @@
             new D.TextRun({ text: b.pemda, bold: true, size: 30, font: "Arial" }),
           ],
         });
-        out.push(p(b.alamat || " ", false, 22, { border: { bottom: { style: D.BorderStyle.THICK_THIN_SMALL_GAP, size: 24, space: 1, color: "auto" } } }));
+        // kop pendek (Sekretariat Daerah): garis tetap di bawah logo
+        const garisKop = 5 - out.length;
+        if (garisKop > 1) out.push(p(b.alamat || " ", false, 22), ...Array.from({ length: garisKop - 2 }, () => p(" ", false, 22)));
+        out.push(p(garisKop > 1 ? " " : b.alamat || " ", false, 22, { border: { bottom: { style: D.BorderStyle.THICK_THIN_SMALL_GAP, size: 24, space: 1, color: "auto" } } }));
         out.push(new D.Paragraph({ spacing: { before: 0, after: 60 }, children: [] }));
         return out;
       }

@@ -28,6 +28,9 @@ window.KONFIG = {
     opdBaris: ["BADAN PERENCANAAN PEMBANGUNAN DAERAH", "DAN PENELITIAN PENGEMBANGAN", "(BAPPEDA - LITBANG)"],
     alamat: "Jln. Affan Bachsin Telp. Fax. (0739) 21475  M A N N A",
     logo: "inti/logo-bs.png",
+    // KOP LAIN untuk SPT / SPD yang ditandatangani Sekretaris Daerah atau Bupati (dipilih di menu Perjalanan Dinas)
+    setda: { opdBaris: ["SEKRETARIAT DAERAH"], alamat: "" },   // alamat kosong = diketik di berkasnya (diingat untuk berkas berikutnya)
+    bupati: { logo: "inti/garuda.png" },                       // Garuda di tengah + "BUPATI <KABUPATEN>"
     // KEPALA KIB (tab "KIB Awal"), ditulis persis seperti di file KIB dari aplikasi BMD
     bmd: {
       kodeLokasi: "11.18.00.15.01.01.01",
@@ -193,7 +196,8 @@ window.KONFIG = {
   pilihan: {
     kondisi: ["Baik", "Kurang Baik", "Rusak Berat"],
     asalUsul: ["Pembelian", "Hibah", "Hasil Pembangunan", "Lainnya"],
-    peran: ["Pengguna Anggaran", "Kuasa Pengguna Anggaran", "PPK", "PPTK", "Bendahara Pengeluaran", "PPK-SKPD (Penatausahaan Keuangan)", "Pejabat Pengadaan", "PPHP / Pemeriksa", "Pengurus Barang", "Lainnya"],
+    peran: ["Pengguna Anggaran", "Kuasa Pengguna Anggaran", "PPK", "PPTK", "Bendahara Pengeluaran", "PPK-SKPD (Penatausahaan Keuangan)", "Pejabat Pengadaan", "PPHP / Pemeriksa", "Pengurus Barang",
+      "Bupati", "Sekretaris Daerah", "Plt. Kepala Badan", "Sekretaris Badan", "Lainnya"],   // 4 peran ini: pilihan penandatangan SPT / SPD
     bank: ["Bank Bengkulu", "BRI", "BNI", "Mandiri", "BSI", "Lainnya"],
   },
 

@@ -161,7 +161,7 @@ App.daftarModul({
         ${kepala("", k, d)}
         <table class="tabel-surat lap-tabel"><thead><tr><th style="width:5%">No Urut</th><th style="width:15%">Kode Rekening</th><th>Uraian</th><th style="width:13%">Pagu Anggaran</th><th style="width:13%">Penerimaan s.d. Bulan Ini</th><th style="width:13%">Pengeluaran s.d. Bulan Ini</th><th style="width:13%">Saldo Pagu</th></tr></thead>
           <tbody>${isi || '<tr><td colspan="7" class="tengah">NIHIL</td></tr>'}<tr class="tebal"><td colspan="3" class="tengah">JUMLAH</td><td class="angka">${rp(tP)}</td><td class="angka">${rp(tK)}</td><td class="angka">${rp(tK)}</td><td class="angka">${rp(tP - tK)}</td></tr></tbody></table>
-        ${ttd([["<br>Pejabat Pelaksana Teknis Kegiatan", d.pptk], null, [tempatTgl(d) + "<br>Bendahara Pengeluaran", d.bend]])}</section>`;
+        ${ttd([["Mengetahui,<br>Pengguna Anggaran", d.pa], ["<br>PPTK", d.pptk], [tempatTgl(d) + "<br>Bendahara Pengeluaran", d.bend]])}</section>`;
       const ini = tr.filter((x) => blnDari(x) === bulan);
       const jIni = jml(ini, () => true), jLalu = jml(tr, (x) => blnDari(x) < bulan);
       const bku = `<section class="lembar-cetak lap lanskap" data-nama="Buku Kas Bantu">
@@ -170,8 +170,24 @@ App.daftarModul({
         <table class="tabel-surat lap-tabel"><thead><tr><th style="width:15%">Tgl / No. Bukti</th><th style="width:15%">Kode Rekening</th><th>Uraian</th><th style="width:9%">Jenis</th><th style="width:13%">Penerimaan</th><th style="width:13%">Pengeluaran</th></tr></thead>
           <tbody>${ini.map((x) => `<tr><td>${e(tglPanjang(x.tanggal))}${x.noBukti ? "<br>" + e(x.noBukti) : ""}</td><td>${e(x.rekKode || "")}</td><td>${e(x.uraian || "")}</td><td class="tengah">${e(JENIS[x.jenis] || "")}</td><td class="angka">${rp(x.jumlah)}</td><td class="angka">${rp(x.jumlah)}</td></tr>`).join("") || '<tr><td colspan="6" class="tengah">NIHIL</td></tr>'}
           ${[["Jumlah Bulan Ini", jIni, jIni], ["Jumlah s.d. Bulan Lalu", jLalu, jLalu], ["Jumlah Semua", jIni + jLalu, jIni + jLalu], ["Sisa Kas", 0, null]].map(([a, b, c]) => `<tr class="tebal"><td colspan="4" class="kanan">${a}</td><td class="angka">${rp(b)}</td><td class="angka">${c == null ? "" : rp(c)}</td></tr>`).join("")}</tbody></table>
-        ${ttd([["<br>Pejabat Pelaksana Teknis Kegiatan", d.pptk], null, [tempatTgl(d) + "<br>Bendahara Pengeluaran", d.bend]])}</section>`;
+        ${ttd([["Mengetahui,<br>Pengguna Anggaran", d.pa], ["<br>PPTK", d.pptk], [tempatTgl(d) + "<br>Bendahara Pengeluaran", d.bend]])}</section>`;
       return lap + bku;
+    }
+
+    // BUKU PAJAK: pajak yang dipungut (penerimaan) lalu disetor (pengeluaran) pada bulan yang sama
+    function lapPajak(tr, d, k) {
+      const ada = (x) => PAJAK.some(([kd]) => Number(x[kd])), ini = tr.filter((x) => blnDari(x) === bulan && ada(x));
+      const dua = (fn) => { const v = PAJAK.map(([kd]) => fn(kd)); return v.concat(v).map((n) => `<td class="angka">${rp(n)}</td>`).join(""); };
+      const jumlah = (label, f) => `<tr class="tebal"><td></td><td>${label}</td>${dua((kd) => jmlPj(tr, f, kd))}</tr>`;
+      return `<section class="lembar-cetak lap lanskap" data-nama="Buku Pajak">
+        <div class="lap-judul">BUKU PAJAK<br>BULAN ${BULAN[bulan - 1].toUpperCase()} ${T}</div>
+        ${kepala("", k, d)}
+        <table class="tabel-surat lap-tabel"><thead><tr><th rowspan="2" style="width:4%">No</th><th rowspan="2">Uraian</th><th colspan="5">Penerimaan</th><th colspan="5">Pengeluaran</th></tr>
+          <tr>${[0, 1].map(() => PAJAK.map(([, n]) => `<th style="width:7%">${n}</th>`).join("")).join("")}</tr>
+          <tr class="no-kol">${Array.from({ length: 12 }, (_, i) => `<th>${i + 1}</th>`).join("")}</tr></thead>
+          <tbody>${ini.map((x, i) => `<tr><td class="tengah">${i + 1}</td><td>${e(tglPanjang(x.tanggal))} — ${e(x.uraian || x.rekNama || "")}</td>${dua((kd) => x[kd])}</tr>`).join("") || '<tr><td colspan="12" class="tengah">NIHIL</td></tr>'}
+          ${jumlah("JUMLAH BULAN INI", (x) => blnDari(x) === bulan)}${jumlah("JUMLAH S/D BULAN LALU", (x) => blnDari(x) < bulan)}${jumlah("JUMLAH S/D BULAN INI", (x) => blnDari(x) <= bulan)}</tbody></table>
+        ${ttd([["Mengetahui,<br>Pengguna Anggaran", d.pa], ["<br>PPTK", d.pptk], [tempatTgl(d) + "<br>Bendahara Pengeluaran", d.bend]])}</section>`;
     }
 
     function lapObjek(tr, R, d, k) {
@@ -279,7 +295,7 @@ App.daftarModul({
     // =====================================================================
     //  KERANGKA
     // =====================================================================
-    const TAB = [["transaksi", "📝 Transaksi"], ["pengantar", "✉ Surat Pengantar"], ["fungsional", "SPJ Fungsional"], ["kas", "Lap. Pengeluaran Kas & Buku Kas Bantu"], ["objek", "Rincian per Objek"], ["sipd", "🔍 Cocokkan SIPD"]];
+    const TAB = [["transaksi", "📝 Transaksi"], ["pengantar", "✉ Surat Pengantar"], ["fungsional", "SPJ Fungsional"], ["kas", "Lap. Pengeluaran Kas & Buku Kas Bantu"], ["objek", "Rincian per Objek"], ["pajak", "Buku Pajak"], ["sipd", "🔍 Cocokkan SIPD"]];
     function gambar() {
       document.getElementById("kop-cetak").innerHTML = "";
       const w = el.querySelector(".wadah");
@@ -291,7 +307,7 @@ App.daftarModul({
         const info = `<div class="kecil tak-cetak" style="margin:6px 0">${R.versi ? "Pagu per rekening dari <b>" + R.versi + "</b> yang berlaku " + e(tglPanjang(akhirBulan(bulan))) + "." : '⚠ Rincian DPA sub-kegiatan ini belum di-upload, jadi pagu rekening kosong (upload di Pusat Upload → DPA Rincian).'}
           ${kurang.length ? ` ⚠ Penandatangan belum ada: ${kurang.join(", ")} (menu <a href="#/spj-penandatangan">Penandatangan</a>).` : ""}</div>`;
         isi = info + (tab === "transaksi" ? tabTransaksi(tr, R)
-          : `<div class="pratinjau">${tab === "pengantar" ? lapPengantar(tr, d, k) : tab === "fungsional" ? lapFungsional(tr, R, d, k) : tab === "kas" ? lapKas(tr, R, d, k) : tab === "objek" ? lapObjek(tr, R, d, k) : lapSipd(tr, R, k)}</div>`);
+          : `<div class="pratinjau">${tab === "pengantar" ? lapPengantar(tr, d, k) : tab === "fungsional" ? lapFungsional(tr, R, d, k) : tab === "kas" ? lapKas(tr, R, d, k) : tab === "objek" ? lapObjek(tr, R, d, k) : tab === "pajak" ? lapPajak(tr, d, k) : lapSipd(tr, R, k)}</div>`);
       }
       w.innerHTML = (gagal.length ? `<div class="pita">⚠ Sebagian data gagal dimuat (${e(gagal.join(", "))}). Periksa internet, lalu muat ulang halaman.</div>` : "") +
         `<div class="kartu tak-cetak"><div class="baris-alat" style="margin:0;flex-wrap:wrap">
@@ -300,7 +316,7 @@ App.daftarModul({
           <label>Tanggal tanda tangan <input type="date" class="pilih-tgl" value="${e(tglTtd || akhirBulan(bulan))}"></label></div>
           ${sub ? `<div class="tab-spj">${TAB.map(([kd, l]) => `<button type="button" class="tombol${kd === tab ? " utama" : ""}" data-tab="${kd}">${l}</button>`).join("")}</div>
           ${tab !== "transaksi" ? `<div class="baris-alat" style="margin:6px 0 0"><button type="button" class="tombol" data-word>⤓ Word</button><button type="button" class="tombol" data-cetak>🖨 Cetak (F4)</button>
-            ${tab === "pengantar" ? `<label class="kecil">Nomor urut surat pengantar <input class="pg-no" value="${e(dataPengantar().no || "")}" style="width:90px"${bisaTulis ? "" : " disabled"}></label>` : ""}${!["sipd", "pengantar"].includes(tab) ? `<label class="kecil"><input type="checkbox" data-hanya-ada${hanyaAda ? " checked" : ""}> Hanya rekening yang ada transaksinya</label>` : ""}</div>` : ""}` : ""}</div>` + isi;
+            ${tab === "pengantar" ? `<label class="kecil">Nomor urut surat pengantar <input class="pg-no" value="${e(dataPengantar().no || "")}" style="width:90px"${bisaTulis ? "" : " disabled"}></label>` : ""}${!["sipd", "pengantar", "pajak"].includes(tab) ? `<label class="kecil"><input type="checkbox" data-hanya-ada${hanyaAda ? " checked" : ""}> Hanya rekening yang ada transaksinya</label>` : ""}</div>` : ""}` : ""}</div>` + isi;
     }
     el.innerHTML = `<style>
         @page { size: 215mm 330mm; margin: 12mm 12mm 12mm 18mm; }
@@ -320,7 +336,7 @@ App.daftarModul({
           .spjlap .tabel-surat td { padding: 1px 3px; } .spjlap .lap-judul { margin: 0 0 4px; } .spjlap .ruang-ttd { height: 44px; } .spjlap .ttd-surat { margin-top: 6px; } }
       </style>
       <div class="spjlap"><h1 class="tak-cetak">Laporan SPJ Bulanan</h1>
-      <p class="ket tak-cetak">Laporan bendahara per sub-kegiatan per bulan: SPJ Fungsional, Laporan Pengeluaran Kas & Buku Kas Bantu, Rincian per Objek. Pencairan LS dari menu SPJ LS terisi otomatis; UP/GU/TU dan LS Gaji/Honor diisi di tab Transaksi.
+      <p class="ket tak-cetak">Laporan bendahara per sub-kegiatan per bulan: SPJ Fungsional, Laporan Pengeluaran Kas & Buku Kas Bantu, Rincian per Objek, Buku Pajak. Pencairan LS dari menu SPJ LS terisi otomatis; UP/GU/TU dan LS Gaji/Honor diisi di tab Transaksi.
         Angka resmi tetap dari SIPD — pakai tab <b>Cocokkan SIPD</b> untuk memeriksa.</p>
       <div class="wadah"></div></div>`;
     const akar = el.querySelector(".spjlap");
