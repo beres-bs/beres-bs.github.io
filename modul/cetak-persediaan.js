@@ -95,7 +95,7 @@ App.daftarModul({
       try { sessionStorage.setItem("cetak_persediaan", JSON.stringify(st)); } catch (e) {}
       const bulan = st.semua ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [Number(st.bulan)];
       let html = "";
-      bulan.forEach((m) => { if (st.rekap) html += rekap(m); if (st.rincian) html += rincian(m); });
+      bulan.forEach((m) => { App.identitas.pakai(`${D.tahun}-${String(m).padStart(2, "0")}-${P.akhirBulan(D.tahun, m)}`); if (st.rekap) html += rekap(m); if (st.rincian) html += rincian(m); });
       el.querySelector(".wadah-cetak").innerHTML = html || '<div class="pita">Centang Rekap dan/atau Rincian.</div>';
       document.getElementById("kop-cetak").innerHTML = "";
     }

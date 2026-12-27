@@ -1470,6 +1470,7 @@
             <tr><td>4</td><td><b>Surat Pesanan / Adendum SP</b> (PDF)<div class="kecil">satu file untuk satu SP</div></td><td>e-Katalog (Inaproc)</td><td style="background:var(--bahaya-lembut)"><b>PERLU</b>, tambahkan kode sub-kegiatan<div class="kecil">contoh: <b>SP ATK 5.01.01.2.06.0004 Logistik.pdf</b><br>SP tidak memuat kode sub-kegiatan. Bila lupa, sub-kegiatannya bisa dipilih sesudah upload.</div></td><td>Kontrak, persediaan, SPJ LS</td></tr>
             <tr><td>5</td><td><b>SPJ Fungsional</b> dan <b>LRA</b> (Excel / PDF)<div class="kecil">satu file per bulan</div></td><td>SIPD</td><td>Tidak perlu<div class="kecil">bulan dibaca dari isi file</div></td><td>Realisasi dan pencocokan SPJ</td></tr>
             <tr><td>6</td><td><b>KIB A–F</b> (Excel / PDF)<div class="kecil">satu per satu</div></td><td>Aplikasi BMD</td><td>Tidak perlu</td><td>KIB, KIR, pemegang barang</td></tr>
+            ${App.adalahAdmin() ? `<tr><td>7</td><td><b>Kop dinas</b> (Word / PDF / gambar)<div class="kecil">hanya bila kop atau nama dinas berubah</div></td><td>Contoh kop surat kantor</td><td>Tidak perlu</td><td>Kop semua surat; <b>upload lewat kartu “Kop &amp; nama dinas”</b> di bawah, bukan tombol Pilih file</td></tr>` : ""}
           </tbody></table></div>
           <p class="kecil" style="margin-bottom:0"><b>Urutan yang disarankan:</b> 1 → 2 → 3 → 4, supaya barang di SP langsung dicocokkan dengan DPA. Upload ulang file yang sama tidak membuat data dobel, tetapi memperbarui. RKA ditolak; yang dipakai DPA yang sudah disahkan.</p>
         </details>
@@ -1482,10 +1483,12 @@
           </div>
           <p class="kecil">File dibaca di browser Anda; data baru tersimpan setelah Anda menyetujui di jendela periksa. PDF harus hasil cetak aplikasi (berisi teks), bukan hasil scan. Untuk folder, file yang bukan salah satu jenis di atas dilewati.</p>
         </div>
+        <div class="kartu-identitas"></div>
         <div class="cocok-kontrak"></div>
         <div class="lengkap-dpa"></div>
         <div class="log-upload"></div>
         <div class="hasil-periksa"></div>`;
+      if (App.adalahAdmin()) App.identitas.panel(el.querySelector(".kartu-identitas"));
 
       const tulisStatus = (t) => (el.querySelector(".status-baca").textContent = t || "");
       const logEl = el.querySelector(".log-upload");

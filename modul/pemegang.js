@@ -22,8 +22,9 @@ App.daftarModul({
     const awalan = "beres_pemegang_";
     const simpanLokal = (k, v) => { try { localStorage.setItem(awalan + k, JSON.stringify(v)); } catch (e) {} };
     const bacaLokal = (k, b) => { try { const v = localStorage.getItem(awalan + k); return v == null ? b : JSON.parse(v); } catch (e) { return b; } };
-    const OPD = String(kop.opd || K.instansi || "");
-    const OPD_UP = OPD.toUpperCase();
+    let OPD, OPD_UP;   // nama dinas menurut tanggal surat (lihat kepala())
+    const namaOpd = () => { OPD = String(kop.opd || K.instansi || ""); OPD_UP = OPD.toUpperCase(); };
+    namaOpd();
     const KAB_UP = "KABUPATEN " + String(kop.kabupaten || "").toUpperCase();
 
     const TAB = [
@@ -145,7 +146,7 @@ App.daftarModul({
     }
     // pejabat yang berlaku pada tanggal dokumen (tanggal BAST / SK); kosong = tanggal acuan TA
     const cariPejabat = (peran, tgl) => App.versiPada(pejabat, tgl || undefined).find((x) => x.aktif !== "Tidak aktif" && peran.includes(x.peran)) || { jabatan: "", nama: "", nip: "", peran: "" };
-    const kepala = (tgl) => cariPejabat(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"], tgl);
+    const kepala = (tgl) => { if (tgl) App.identitas.sementara(tgl, namaOpd); return cariPejabat(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"], tgl); };
     const pengurus = (tgl) => cariPejabat(["Pengurus Barang"], tgl);
     const selaku = (kp) => (kp.peran === "Kuasa Pengguna Anggaran" ? "Kuasa Pengguna Barang" : "Pengguna Barang");
     const jabKepala = (kp) => kp.jabatan || "Kepala " + OPD + " Kabupaten " + (kop.kabupaten || "");

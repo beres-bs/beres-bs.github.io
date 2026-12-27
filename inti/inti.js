@@ -1179,6 +1179,7 @@
     const id = (location.hash.replace(/^#\/?/, "").split("?")[0]) || terlihat[0];
     const m = App.modul[id] && terlihat.includes(id) ? App.modul[id] : App.modul[terlihat[0]];
     App.modulSekarang = m.id;
+    if (App.identitas) App.identitas.pakai();
     document.querySelectorAll(".menu-item").forEach((a) => {
       const on = a.dataset.id === m.id;
       a.classList.toggle("aktif", on);
@@ -2148,6 +2149,7 @@
     const daftar = idDariMenu(K.menu || K.modul);
     const hilang = [];
     await App.muatSkrip("inti/surat.js").catch((e) => console.warn("surat.js:", e));   // kop resmi + unduh Word
+    await App.muatSkrip("inti/identitas.js").then(() => App.identitas.muat()).catch((e) => console.warn("identitas.js:", e));   // nama & kop dinas menurut tanggal berlaku
     await App.muatSkrip("inti/pegawai.js").catch((e) => console.warn("pegawai.js:", e));   // nama & NIP otomatis dari Daftar Pegawai
     await App.muatSkrip("inti/foto.js").catch((e) => console.warn("foto.js:", e));     // foto barang KIB / KIR
     await Promise.all(daftar.map((id) => App.muatSkrip("modul/" + id + ".js").catch((e) => { console.warn(e); hilang.push(id); })));

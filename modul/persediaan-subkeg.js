@@ -105,6 +105,7 @@ App.daftarModul({
     function gambar() {
       try { sessionStorage.setItem("persediaan_subkeg", JSON.stringify(st)); } catch (e) {}
       const w = el.querySelector(".wadah-cetak");
+      App.identitas.pakai(`${D.tahun}-${String(st.bulan).padStart(2, "0")}-${P.akhirBulan(D.tahun, st.bulan)}`);   // nama dinas pada akhir bulan laporan
       w.innerHTML = st.pilih ? rincianSub(st.pilih) : matriks();
       el.querySelector("[data-kembali]").hidden = !st.pilih;
       document.getElementById("kop-cetak").innerHTML = "";

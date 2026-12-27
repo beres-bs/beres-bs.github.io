@@ -34,9 +34,10 @@
     /* No. BASTHP otomatis: 900/ ...... /BASTHP/Bappeda-Litbang/B2/VII/2026 — bidang dari sub-kegiatan, bulan & tahun dari
        tanggal BAST (belum ada = bulan terpilih). Petugas cukup mengetik nomor urutnya; semua bagian tetap bisa diubah. */
     const ROM = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
-    const TITIK = " ...... ", POLA_BAST = /^(900\/.*\/BASTHP\/Bappeda-Litbang\/[^/]*)\/[IVX]+\/\d{4}$/i;
+    const TITIK = " ...... ", POLA_BAST = /^(900\/.*\/BASTHP\/[^/]+\/[^/]*)\/[IVX]+\/\d{4}$/i;
+    const singkatOpd = (tgl) => App.identitas.pada(/^\d{4}-\d{2}-\d{2}$/.test(tgl || "") ? tgl : `${T}-${String(Number(st.bulan) || 12).padStart(2, "0")}-28`).singkat;
     const ekorBast = (tgl) => { const c = /^(\d{4})-(\d{2})/.exec(tgl || ""); return ROM[(c ? Number(c[2]) : Number(st.bulan)) - 1] + "/" + (c ? c[1] : T); };
-    const nomorBast = (urut, tgl) => `900/${urut || TITIK}/BASTHP/Bappeda-Litbang/${((K.kodeBidang || {})[App.bidangSubKeg(D.petaKeg[st.sub] || {})] || "B ....").replace(".", "")}/${ekorBast(tgl)}`;
+    const nomorBast = (urut, tgl) => `900/${urut || TITIK}/BASTHP/${singkatOpd(tgl)}/${((K.kodeBidang || {})[App.bidangSubKeg(D.petaKeg[st.sub] || {})] || "B ....").replace(".", "")}/${ekorBast(tgl)}`;
     const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
     const kata = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length >= 2);
     const angkaNm = (s) => kata(s).filter((w) => /\d/.test(w)).sort().join(" ");

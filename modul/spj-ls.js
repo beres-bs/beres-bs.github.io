@@ -14,9 +14,11 @@ App.daftarModul({
   koleksi: ["spjls"],
   async tampil(el) {
     const K = App.K, kop = K.kop || {}, e = App.esc, KOL = "spjls", T = K.tahun;
-    const KAB = kop.kabupaten || "", OPD = kop.opd || K.instansi || "", KOTA = kop.kota || "";
-    const SING = String((kop.opdBaris || []).slice(-1)[0] || "").replace(/[()]/g, "").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim().toLowerCase().replace(/(^|[-\s])([a-z])/g, (m, a, b) => a + b.toUpperCase()) || "Bappeda-Litbang";
-    const ALAMAT = kop.alamatKantor || "Jalan Affan Bachsin Manna Kabupaten " + KAB;
+    const KAB = kop.kabupaten || "", KOTA = kop.kota || "";
+    // nama, singkatan, dan alamat dinas yang berlaku pada tanggal berkas; daftar / rekap = tanggal acuan TA
+    let OPD, SING, ALAMAT;
+    const pakaiIdentitas = (p) => { App.identitas.pakai(p ? p.tanggal || "" : ""); OPD = kop.opd; SING = kop.singkat; ALAMAT = kop.alamatKantor || "Jalan Affan Bachsin Manna Kabupaten " + KAB; };
+    pakaiIdentitas(null);
     const TITIK = "..................";
     const bisaTulis = App.bolehTulis("spj-ls");
     const bisaFmt = bisaTulis && !App.terbatas();   // format nomor berlaku semua bidang: Admin / operator yang tidak dibatasi bidang
@@ -298,7 +300,7 @@ App.daftarModul({
             <td class="aksi">${bisaTulis ? `<button type="button" class="tombol kecil-btn utama" data-baru="${e(c.id)}">＋ Pencairan baru</button>` : ""}</td></tr>`;
           list.forEach((p) => {
             tb += `<tr class="baris-klik" data-buka="${e(p.id)}" title="Klik untuk membuka berkas SPJ LS"><td></td><td>↳ Termin ke-${e(p.termin)} · ${e(tglPanjang(p.tanggal))}</td><td class="kecil">${e(itemAktif(p).map((x) => rp(x.vol) + " " + (x.satuan || "")).join(", ") || "volume belum diisi")}</td>
-              <td></td><td class="angka">${rp(bruto(p))}</td><td class="angka kecil">diterima ${rp(bruto(p) - totPajak(p, bruto(p)))}</td><td class="tengah">${lencana(p.status)}</td><td class="aksi"><button type="button" class="tombol kecil-btn" data-buka="${e(p.id)}">Buka</button></td></tr>`;
+              <td></td><td class="angka">${rp(bruto(p))}</td><td class="angka kecil">diterima ${rp(bruto(p) - totPajak(p, bruto(p)))}</td><td class="tengah">${lencana(p.status)}</td><td class="aksi"><button type="button" class="tombol kecil-btn" data-buka="${e(p.id)}">Buka</button>${bisaTulis ? ` <button type="button" class="tombol kecil-btn bahaya" data-hapus-cair="${e(p.id)}" title="Hapus pencairan ini">Hapus</button>` : ""}</td></tr>`;
           });
         });
         if (!ks.length) tb = `<tr><td colspan="7" class="kosong">Sub-kegiatan ini belum punya kontrak / SP. Isi dulu di menu <a href="#/spj-kontrak">Kontrak & Pencairan</a>${App.adalahAdmin() ? ' atau upload SP di <a href="#/kontrak-ekatalog">Kontrak e-Katalog</a>' : ""}.</td><td class="aksi"></td></tr>`;
@@ -353,7 +355,7 @@ App.daftarModul({
     const POLA_AWAL = "900/{no}/{jenis}/" + SING + "/{bidang}/{bulan}/{tahun}";
     const JENIS_AWAL = { sp: "", bapb: "BAPB", basthp: "BASTHP", bap: "BAP", sptj: "SPTJ", sptjm: "SPP-LS", data: "DK" };
     const JENIS_LABEL = { sp: "Surat Pesanan", bapb: "BA Pemeriksaan", basthp: "BA Serah Terima", bap: "BA Pembayaran", sptj: "SPTJ PA", sptjm: "SPTJM", data: "Pengantar Data Kontrak" };
-    const polaNomor = () => (fmt && fmt.pola) || POLA_AWAL;
+    const polaNomor = () => App.identitas.sesuaikan((fmt && fmt.pola) || POLA_AWAL);
     const kodeJenis = (d) => { const j = (fmt && fmt.jenis) || {}; return j[d] != null ? j[d] : JENIS_AWAL[d] || ""; };
     // SPTJ PA & Surat Pengantar Data Kontrak dinomori di Sekretariat → kode B.1
     const KODE_SEKRE = (K.kodeBidang || {})["Sekretariat"] || "B.1";
@@ -406,7 +408,7 @@ App.daftarModul({
     const NO_DK = (p) => polaNo(p, "data", ". . . ", "kosong");
     const NO_SPTJ = () => `900/. . . /${SING}/${KODE_SEKRE} / . . . /${T}`;
     // SPTJM (SPP-LS): nomor & bulan dikosongkan (diisi tangan), kecuali diketik di bagian 1
-    const KOSONG_NO = "\u00a0".repeat(12), NO_SPTJM = () => `900/${KOSONG_NO}/SPP-LS/BAPPEDA-LITBANG/${KOSONG_NO}/${T}`;
+    const KOSONG_NO = "\u00a0".repeat(12), NO_SPTJM = () => `900/${KOSONG_NO}/SPP-LS/${SING.toUpperCase()}/${KOSONG_NO}/${T}`;
     const judul = (t, no) => `<div class="judul-surat">${t}</div>${no != null ? `<div class="nomor-surat">Nomor : ${no}</div>` : ""}`;
     // tabel barang: kolom PPN per barang muncul bila ada barang kena PPN (Ringkasan Kontrak: selalu)
     const pctPpn = (t) => (Math.round(t * 10000) / 100).toLocaleString("id-ID") + "%";
@@ -762,6 +764,7 @@ App.daftarModul({
 
     function segarkan() {
       const p = cariCair(buka), w = el.querySelector(".pratinjau"); if (!p || !w) return;
+      pakaiIdentitas(p);
       const x = konteks(p);
       sinkronVol(p);
       el.querySelectorAll(".jml-item").forEach((c) => { const i = Number(c.dataset.i), it = p.items[i]; c.textContent = rp(nilaiBaris(it.harga, it.vol, ppnTarif(p, i)).jml); });
@@ -836,6 +839,7 @@ App.daftarModul({
     function gambar() {
       document.getElementById("kop-cetak").innerHTML = "";
       const p = buka && cariCair(buka);
+      pakaiIdentitas(p);
       const w = el.querySelector(".wadah");
       w.innerHTML = (gagalMuat.length ? `<div class="pita">⚠ Sebagian data gagal dimuat (${e(gagalMuat.join(", "))}). Periksa internet, lalu muat ulang halaman.</div>` : "") + (p ? gambarDetail(p) : rekap ? gambarRekap() : gambarDaftar());
       if (p) segarkan();
@@ -881,10 +885,21 @@ App.daftarModul({
       <p class="ket tak-cetak">Berkas pencairan LS (pihak ketiga) per termin: pilih sub-kegiatan, pilih kontraknya, isi volume termin ini — semua surat terisi otomatis.</p>
       <div class="wadah"></div></div>`;
     const akar = el.querySelector(".spj-akar");
+    // hapus pencairan (dari daftar / dari dalam berkas): masih kosong → langsung; sudah ada isinya → ditanya dulu
+    async function hapusPencairan(p) {
+      const b = bruto(p), lanjut = (p.status || "Draf") !== "Draf";
+      if (b || lanjut || p.tglSurat || p.tglCair || (p.kirim || []).some((k) => k.noBapb || k.noBasthp || (k.vol || []).some(Number))) {
+        const ok = await App.formDialog("Hapus pencairan SPJ LS?", [{ id: "info", label: "", tipe: "info", nilai: `<b>Termin ke-${e(p.termin)}</b>, ${e(tglPanjang(p.tanggal))}, nilai Rp ${rp(b)} (${e(p.status || "Draf")}).${lanjut ? "<br>⚠ Statusnya bukan Draf. Bila dihapus, nilainya juga hilang dari realisasi dan Laporan SPJ Bulanan." : ""}<br>Data kontraknya tidak ikut terhapus.<br><br>Berkas yang dihapus <b>tidak bisa dikembalikan</b>.` }], "Ya, hapus");
+        if (!ok) return;
+      }
+      clearTimeout(jam); tunda = null;
+      try { await App.db.hapus(KOL, p.id); cair = cair.filter((x) => x.id !== p.id); cairSemua = cairSemua.filter((x) => x.id !== p.id); App.toast("Pencairan dihapus."); return pindah(sub, ""); } catch (x) { gagal(x); }
+    }
 
     akar.onclick = async (ev) => {
       const t = ev.target.closest("button, tr[data-buka]"); if (!t || t.disabled) return;
       const d = t.dataset, p = cariCair(buka);
+      if ("hapusCair" in d) { const c = d.hapusCair ? cariCair(d.hapusCair) : p; if (c && bisaTulis) await hapusPencairan(c); return; }
       if ("rekap" in d) { rekap = d.rekap === "1"; try { sessionStorage.setItem("spjls_rekap", rekap ? "1" : ""); } catch (x) {} return pindah(sub, ""); }
       if ("buka" in d && !ev.target.closest("a")) { if (d.sub) { rekap = false; try { sessionStorage.setItem("spjls_rekap", ""); } catch (x) {} } return pindah(d.sub || sub, d.buka); }
       if ("kembali" in d) return pindah(sub, "");
@@ -927,11 +942,7 @@ App.daftarModul({
       }
       if ("tambahPj" in d) { const t0 = PRESET[Number(d.tambahPj)]; p.pajak = (p.pajak || []).concat([t0 ? { nama: t0[0], tarif: t0[1], dasar: t0[2] } : { nama: "Pajak", tarif: 0, dasar: "bruto" }]); nantiSimpan(p); return gambar(); }
       if ("hapusPj" in d) { p.pajak.splice(Number(d.hapusPj), 1); nantiSimpan(p); return gambar(); }
-      if ("hapusCair" in d) {
-        if (!confirm("Hapus pencairan Termin ke-" + p.termin + " ini?\n\nData kontrak tidak ikut terhapus.")) return;
-        clearTimeout(jam); tunda = null;
-        try { await App.db.hapus(KOL, p.id); cair = cair.filter((x) => x.id !== p.id); cairSemua = cairSemua.filter((x) => x.id !== p.id); return pindah(sub, ""); } catch (x) { gagal(x); }
-      }
+
     };
     akar.onchange = (ev) => {
       const t = ev.target, d = t.dataset, p = cariCair(buka);

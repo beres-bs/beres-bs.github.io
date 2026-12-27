@@ -948,6 +948,7 @@ App.daftarModul({
     const barangUsul = () => { const k = new Set(usul); return daftarRusak().filter((b) => k.has(kunciB(b))); };
 
     function isiSurat() {
+      App.identitas.sementara(surat.tgl);   // nama & kop dinas menurut tanggal surat
       const J = JENIS_SURAT[surat.jenis], e = App.esc, isi = barangUsul(), awal = surat.jenis === "jual" || surat.jenis === "musnah";
       const kp = cariPejabat(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"], surat.tgl), pb = cariPejabat(["Pengurus Barang"], surat.tgl);
       const opd = kop.opd || K.instansi || "", tgl = e(tglPanjang(surat.tgl)), no = e(surat.no || TITIK);

@@ -298,6 +298,7 @@ App.daftarModul({
       try { sessionStorage.setItem("laporan_persediaan", JSON.stringify(st)); } catch (e) {}
       const p = periode();
       BATAS = p.iso;
+      App.identitas.pakai(p.iso);   // nama dinas pada akhir periode laporan
       pj = P.pejabatDari(ttdAsli, p.iso); ttdSemua = App.versiPada(ttdAsli, p.iso);
       const lots = P.hitungPeriode(D, p.dari, p.sampai, { habisPakai: st.habisPakai })
         .filter((l) => P.dalamBidang(D, l.sub, st.bidang));

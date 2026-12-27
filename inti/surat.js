@@ -24,7 +24,15 @@
     };
   };
   const barisAlamat = (a) => String(a || "").split(/\s+(?=Laman\s*:)/);   // alamat panjang (Setda) → 2 baris
+  // kop dari satu identitas dinas (inti/identitas.js): disusun dari tulisan, atau gambar kop apa adanya
+  App.kopHtml = (k) => {
+    if (k.gambar) return `<div class="kop-surat kop-gambar"><img class="kop-utuh" src="${esc(k.gambar)}" alt=""></div>`;
+    return `<div class="kop-surat"><img class="kop-logo" src="${esc(k.logo || "inti/logo-bs.png")}" alt="">
+      <div class="kop-teks">${[k.pemda].concat(k.opdBaris || []).filter(Boolean).map((x) => `<div class="k1">${esc(x)}</div>`).join("")}
+      ${k.alamat ? `<div class="k3">${barisAlamat(k.alamat).map(esc).join("<br>")}</div>` : ""}</div></div>`;
+  };
   App.kopSurat = (jenis, alamat) => {
+    if (!jenis && (K.kop || {}).gambar) return App.kopHtml(K.kop);
     const b = App.barisKop(jenis, alamat);
     return `<div class="kop-surat${jenis === "bupati" ? " kop-bupati" : ""}"${jenis ? ` data-kop="${esc(jenis)}" data-alamat="${esc(b.alamat)}"` : ""}><img class="kop-logo" src="${esc(App.logoKop(jenis))}" alt="">
       <div class="kop-teks"><div class="k1">${esc(b.pemda)}</div>${b.opd.map((x) => `<div class="k1">${esc(x)}</div>`).join("")}
@@ -72,6 +80,7 @@
     .kop-surat .k1 { font-size: 15pt; font-weight: bold; line-height: 1.18; letter-spacing: 0; }
     .kop-surat .k3 { font-size: 11pt; line-height: 1.4; }
     .kop-surat[data-kop="setda"] .k3 { font-size: 10pt !important; }
+    .kop-surat.kop-gambar { min-height: 0; border: 0; } .kop-surat.kop-gambar::after { display: none; } .kop-surat .kop-utuh { display: block; width: 100%; max-width: 18.6cm; height: auto; margin: 0 auto; }
     .kop-surat.kop-bupati { min-height: 0; border: 0; text-align: center; margin-bottom: 10px; } .kop-surat.kop-bupati::after { display: none; }
     .kop-surat.kop-bupati .kop-logo { position: static; width: 2.3cm; display: block; margin: 0 auto 4px; } .kop-surat.kop-bupati .kop-teks { margin: 0; }
     @media print { .kop-surat .k1 { font-size: 15pt; } .kop-surat .k3 { font-size: 11pt; } }
@@ -255,7 +264,7 @@
 
       function elemen(n, ctx) {
         const c = n.classList;
-        if (c.contains("kop-surat")) return kop(n.dataset.kop || "", n.dataset.alamat || "");
+        if (c.contains("kop-surat")) return kop(n);
         // cap "KONSEP" → satu baris kecil rata kanan (jangan jadi kotak sempit yang memakan 2–3 baris)
         if (c.contains("tanda-konsep")) return [new D.Paragraph({ alignment: D.AlignmentType.RIGHT, spacing: { before: 0, after: 0, line: 240 },
           children: [new D.TextRun({ text: n.textContent.trim(), bold: true, size: 16, color: "C0392B", font: "Arial" })] })];
@@ -447,9 +456,14 @@
         });
       }
 
-      function kop(jenis, alamat) {
-        const b = App.barisKop(jenis, alamat);
-        const logo = dataGambar.get(App.logoKop(jenis));
+      // dibaca dari kop yang tampil di lembar itu (nama dinas bisa berbeda menurut tanggal surat)
+      function kop(n) {
+        const jenis = n.dataset.kop || "", img = n.querySelector("img"), k1 = [...n.querySelectorAll(".k1")].map((x) => x.textContent), k3 = n.querySelector(".k3");
+        const b = { pemda: k1[0] || "", opd: k1.slice(1), alamat: n.dataset.alamat || (k3 ? k3.innerText.replace(/\n/g, " ") : "") };
+        const logo = img && dataGambar.get(img.getAttribute("src"));
+        if (n.classList.contains("kop-gambar")) { const l = Math.min(703, Math.round(lebar / 15));
+          return logo ? [new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { before: 0, after: 160 }, children: [new D.ImageRun({ data: logo, transformation: { width: l, height: Math.round((l * img.naturalHeight) / (img.naturalWidth || 1)) } })] })] : []; }
+        const lebarLogo = img && img.naturalWidth && !/logo-bs\.png/.test(img.getAttribute("src")) ? Math.min(125, Math.round((108 * img.naturalWidth) / img.naturalHeight)) : 93;
         if (jenis === "bupati") {
           const tengah = (anak, setelah) => new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { before: 0, after: setelah, line: 240 }, children: anak });
           return (logo ? [tengah([new D.ImageRun({ data: logo, transformation: { width: 87, height: 95 } })], 40)] : []).concat([tengah([new D.TextRun({ text: b.pemda, bold: true, size: 30, font: "Arial" })], 160)]);
@@ -462,7 +476,7 @@
         if (logo) out[0] = new D.Paragraph({
           alignment: D.AlignmentType.CENTER, indent: { firstLine: 1985 }, spacing: { before: 0, after: 0, line: 240 },
           children: [
-            new D.ImageRun({ data: logo, transformation: { width: 93, height: 108 },
+            new D.ImageRun({ data: logo, transformation: { width: lebarLogo, height: 108 },
               floating: { horizontalPosition: { relative: D.HorizontalPositionRelativeFrom.COLUMN, offset: 196215 }, verticalPosition: { relative: D.VerticalPositionRelativeFrom.PARAGRAPH, offset: 30000 }, allowOverlap: true } }),
             new D.TextRun({ text: b.pemda, bold: true, size: 30, font: "Arial" }),
           ],

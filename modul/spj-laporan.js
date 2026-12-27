@@ -13,7 +13,9 @@ App.daftarModul({
   async tampil(el) {
     const K = App.K, kop = K.kop || {}, e = App.esc, T = K.tahun, KOL = "spjkas";
     const KAB = kop.kabupaten || "", KOTA = kop.kota || "";
-    const OPD_SING = String((kop.opdBaris || []).slice(-1)[0] || K.instansi || "").replace(/[()]/g, "").trim();
+    // nama dinas yang berlaku pada akhir bulan laporan
+    let OPD_SING, SING;
+    const pakaiIdentitas = () => { App.identitas.pakai(bulan ? akhirBulan(bulan) : ""); SING = kop.singkat; OPD_SING = kop.singkatKop || String((kop.opdBaris || []).slice(-1)[0] || K.instansi || "").replace(/[()]/g, "").trim(); };
     const BULAN = App.BULAN;
     const bisaTulis = App.bolehTulis("spj-laporan");
     const rp = (v) => { v = Math.round(Number(v) || 0); return v ? App.rp(v) : "-"; };
@@ -137,7 +139,7 @@ App.daftarModul({
       const blok = (judul) => `<tr><td></td><td><b>${judul}</b></td><td colspan="12"></td></tr>` + brs("SPJ (UP/GU/TU/LS)", belanja) + `<tr><td></td><td>Potongan Pajak</td><td colspan="12"></td></tr>` +
         PAJAK.map(([, n], i) => brs(`&nbsp;&nbsp;${"abcde"[i]}. ${n}`, pj[i])).join("") + brs("JUMLAH " + judul.toUpperCase(), total, 1);
       return `<section class="lembar-cetak lap lanskap" data-nama="SPJ Fungsional">
-        <div class="lap-judul">${e(kop.pemda || "PEMERINTAH KABUPATEN " + KAB.toUpperCase())}<br>${e((kop.opdBaris || []).slice(0, 2).join(" "))}<br>( SPJ FUNGSIONAL )<br>TAHUN ANGGARAN ${T}</div>
+        ${App.kopSurat()}<div class="lap-judul">SURAT PERTANGGUNGJAWABAN (SPJ) FUNGSIONAL<br>TAHUN ANGGARAN ${T}</div>
         ${kepala("", k, d, [["Bulan", BULAN[bulan - 1]]])}
         <table class="tabel-surat lap-tabel"><thead>
           <tr><th rowspan="2" style="width:10%">Kode Rekening</th><th rowspan="2" style="width:16%">Uraian</th><th rowspan="2" style="width:6.5%">Pagu Anggaran</th><th colspan="3">SPJ LS (Gaji / Honor)</th><th colspan="3">SPJ LS (Barang dan Jasa)</th><th colspan="3">SPJ (UP/GU/TU)</th><th rowspan="2" style="width:6.5%">Jumlah s.d. Bulan Ini</th><th rowspan="2" style="width:6.5%">Sisa Pagu Anggaran</th></tr>
@@ -157,7 +159,7 @@ App.daftarModul({
         isi += `<tr><td class="tengah">${++no}</td><td>${e(r.kode)}</td><td>${e(r.nama)}</td><td class="angka">${rp(r.pagu)}</td><td class="angka">${rp(v)}</td><td class="angka">${rp(v)}</td><td class="angka">${rp(r.pagu - v)}</td></tr>`;
       });
       const lap = `<section class="lembar-cetak lap lanskap" data-nama="Laporan Pengeluaran Kas">
-        <div class="lap-judul">LAPORAN PENGELUARAN KAS<br>BULAN ${BULAN[bulan - 1].toUpperCase()} ${T}</div>
+        ${App.kopSurat()}<div class="lap-judul">LAPORAN PENGELUARAN KAS<br>BULAN ${BULAN[bulan - 1].toUpperCase()} ${T}</div>
         ${kepala("", k, d)}
         <table class="tabel-surat lap-tabel"><thead><tr><th style="width:5%">No Urut</th><th style="width:15%">Kode Rekening</th><th>Uraian</th><th style="width:13%">Pagu Anggaran</th><th style="width:13%">Penerimaan s.d. Bulan Ini</th><th style="width:13%">Pengeluaran s.d. Bulan Ini</th><th style="width:13%">Saldo Pagu</th></tr></thead>
           <tbody>${isi || '<tr><td colspan="7" class="tengah">NIHIL</td></tr>'}<tr class="tebal"><td colspan="3" class="tengah">JUMLAH</td><td class="angka">${rp(tP)}</td><td class="angka">${rp(tK)}</td><td class="angka">${rp(tK)}</td><td class="angka">${rp(tP - tK)}</td></tr></tbody></table>
@@ -165,7 +167,7 @@ App.daftarModul({
       const ini = tr.filter((x) => blnDari(x) === bulan);
       const jIni = jml(ini, () => true), jLalu = jml(tr, (x) => blnDari(x) < bulan);
       const bku = `<section class="lembar-cetak lap lanskap" data-nama="Buku Kas Bantu">
-        <div class="lap-judul">BUKU KAS BANTU<br>BULAN ${BULAN[bulan - 1].toUpperCase()} ${T}</div>
+        ${App.kopSurat()}<div class="lap-judul">BUKU KAS BANTU<br>BULAN ${BULAN[bulan - 1].toUpperCase()} ${T}</div>
         ${kepala("", k, d)}
         <table class="tabel-surat lap-tabel"><thead><tr><th style="width:15%">Tgl / No. Bukti</th><th style="width:15%">Kode Rekening</th><th>Uraian</th><th style="width:9%">Jenis</th><th style="width:13%">Penerimaan</th><th style="width:13%">Pengeluaran</th></tr></thead>
           <tbody>${ini.map((x) => `<tr><td>${e(tglPanjang(x.tanggal))}${x.noBukti ? "<br>" + e(x.noBukti) : ""}</td><td>${e(x.rekKode || "")}</td><td>${e(x.uraian || "")}</td><td class="tengah">${e(JENIS[x.jenis] || "")}</td><td class="angka">${rp(x.jumlah)}</td><td class="angka">${rp(x.jumlah)}</td></tr>`).join("") || '<tr><td colspan="6" class="tengah">NIHIL</td></tr>'}
@@ -180,7 +182,7 @@ App.daftarModul({
       const dua = (fn) => { const v = PAJAK.map(([kd]) => fn(kd)); return v.concat(v).map((n) => `<td class="angka">${rp(n)}</td>`).join(""); };
       const jumlah = (label, f) => `<tr class="tebal"><td></td><td>${label}</td>${dua((kd) => jmlPj(tr, f, kd))}</tr>`;
       return `<section class="lembar-cetak lap lanskap" data-nama="Buku Pajak">
-        <div class="lap-judul">BUKU PAJAK<br>BULAN ${BULAN[bulan - 1].toUpperCase()} ${T}</div>
+        ${App.kopSurat()}<div class="lap-judul">BUKU PAJAK<br>BULAN ${BULAN[bulan - 1].toUpperCase()} ${T}</div>
         ${kepala("", k, d)}
         <table class="tabel-surat lap-tabel"><thead><tr><th rowspan="2" style="width:4%">No</th><th rowspan="2">Uraian</th><th colspan="5">Penerimaan</th><th colspan="5">Pengeluaran</th></tr>
           <tr>${[0, 1].map(() => PAJAK.map(([, n]) => `<th style="width:7%">${n}</th>`).join("")).join("")}</tr>
@@ -197,7 +199,7 @@ App.daftarModul({
         const ls = (a) => jml(a, (x) => x.jenis !== "GU"), gu = (a) => jml(a, (x) => x.jenis === "GU");
         const baris = (a, b, c, tebal) => `<tr${tebal ? ' class="tebal"' : ""}><td colspan="2"${tebal ? ' class="kanan"' : ""}>${a}</td><td class="angka">${rp(b)}</td><td class="angka">${rp(c)}</td><td class="angka">${rp(b + c)}</td></tr>`;
         return `<section class="lembar-cetak lap" data-nama="Rincian Perobjek ${e(r.kode)}">
-          <div class="lap-judul">${e(kop.pemda || "PEMERINTAH KABUPATEN " + KAB.toUpperCase())}<br>BUKU REKAPITULASI PENGELUARAN<br>PERINCIAN PER OBJEK</div>
+          ${App.kopSurat()}<div class="lap-judul">BUKU REKAPITULASI PENGELUARAN<br>PERINCIAN PER OBJEK</div>
           <table class="tanpa-garis lap-info">${[["OPD", OPD_SING + " Kabupaten " + KAB], ["Sub Kegiatan", ((k.kode || "") + " " + (k.nama || "")).trim()], ["Kode Rekening", r.kode], ["Nama Rekening", r.nama], ["Kredit APBD", "Rp " + App.rp(r.pagu || 0)], ["Tahun Anggaran", T], ["Bulan", BULAN[bulan - 1]]]
             .map(([a, b]) => `<tr><td class="lbl">${e(a)}</td><td>:</td><td>${e(b)}</td></tr>`).join("")}</table>
           <table class="tabel-surat lap-tabel"><thead><tr><th style="width:17%">No. BKU / Tanggal</th><th>Uraian</th><th style="width:15%">LS</th><th style="width:15%">UP/GU/TU</th><th style="width:15%">Jumlah</th></tr>
@@ -222,7 +224,7 @@ App.daftarModul({
         if (Math.abs(d) >= 1) beda++;
         return `<tr><td>${e(kd)}</td><td>${e(r.nama || si.n || "")}</td><td class="angka">${rp(r.pagu || si.pagu)}</td><td class="angka">${rp(app)}</td><td class="angka">${rp(sipd)}</td><td class="angka${Math.abs(d) >= 1 ? " merah" : ""}">${Math.abs(d) >= 1 ? rp(d) : "✅"}</td></tr>`;
       }).join("");
-      return `<section class="lembar-cetak lap" data-nama="Cocokkan SIPD"><div class="lap-judul">PENCOCOKAN REALISASI APLIKASI DENGAN SPJ FUNGSIONAL SIPD<br>s.d. BULAN ${BULAN[bulan - 1].toUpperCase()} ${T}</div>
+      return `<section class="lembar-cetak lap" data-nama="Cocokkan SIPD">${App.kopSurat()}<div class="lap-judul">PENCOCOKAN REALISASI APLIKASI DENGAN SPJ FUNGSIONAL SIPD<br>s.d. BULAN ${BULAN[bulan - 1].toUpperCase()} ${T}</div>
         <p class="tak-cetak kecil">${beda ? `⚠ Ada ${beda} rekening yang berbeda. Biasanya karena transaksi belum dicatat di aplikasi (GU / LS Gaji-Honor diisi di tab Transaksi), atau Tanggal SP2D pencairan LS belum diisi.` : "Semua rekening sama dengan SIPD."}</p>
         <table class="tabel-surat lap-tabel"><thead><tr><th style="width:18%">Kode Rekening</th><th>Uraian</th><th style="width:13%">Pagu</th><th style="width:13%">Aplikasi s.d. bulan ini</th><th style="width:13%">SIPD s.d. bulan ini</th><th style="width:12%">Selisih</th></tr></thead><tbody>${isi}</tbody></table></section>`;
     }
@@ -232,11 +234,11 @@ App.daftarModul({
     //  nomor: format dari menu SPJ LS (⚙ Format nomor surat), nomor urut diketik di sini
     // =====================================================================
     const ROM = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
-    const SING = String((kop.opdBaris || []).slice(-1)[0] || "").replace(/[()]/g, "").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim().toLowerCase().replace(/(^|[-\s])([a-z])/g, (m, a, b) => a + b.toUpperCase()) || "Bappeda-Litbang";
+
     const idPengantar = () => `pengantar_${sub}_${T}_${bulan}`;
     const dataPengantar = () => kas.find((x) => x.id === idPengantar()) || {};
     function nomorPengantar(no, tgl) {
-      const pola = fmtLs.pola || "900/{no}/{jenis}/" + SING + "/{bidang}/{bulan}/{tahun}";
+      const pola = App.identitas.sesuaikan(fmtLs.pola || "900/{no}/{jenis}/" + SING + "/{bidang}/{bulan}/{tahun}");
       const bid = (K.kodeBidang || {})[App.bidangSubKeg(cariKeg(sub))] || "B. ....";
       return pola.replace(/\{no\}/g, no || " ........ ").replace(/\{jenis\}/g, "").replace(/\{bidang\}/g, bid).replace(/\{bulan\}/g, ROM[Number(tgl.slice(5, 7)) - 1]).replace(/\{tahun\}/g, tgl.slice(0, 4)).replace(/\/{2,}/g, "/");
     }
@@ -297,6 +299,7 @@ App.daftarModul({
     // =====================================================================
     const TAB = [["transaksi", "📝 Transaksi"], ["pengantar", "✉ Surat Pengantar"], ["fungsional", "SPJ Fungsional"], ["kas", "Lap. Pengeluaran Kas & Buku Kas Bantu"], ["objek", "Rincian per Objek"], ["pajak", "Buku Pajak"], ["sipd", "🔍 Cocokkan SIPD"]];
     function gambar() {
+      pakaiIdentitas();
       document.getElementById("kop-cetak").innerHTML = "";
       const w = el.querySelector(".wadah");
       const opsi = kegiatan.map((k) => `<option value="${e(k.id)}"${k.id === sub ? " selected" : ""}>${e(((k.kode ? k.kode + " " : "") + (k.nama || "")).trim())}</option>`).join("");
@@ -331,6 +334,7 @@ App.daftarModul({
         .spjlap .ttd-surat { width: 100%; margin-top: 12px; break-inside: avoid; border-collapse: collapse; } .spjlap .ttd-surat td { border: 0 !important; text-align: center; vertical-align: top; font-size: 12px; padding: 0 4px; }
         .spjlap .ruang-ttd { height: 52px; } .spjlap .surat-pg { font-family: Arial, sans-serif; font-size: 13px; color: #000; max-width: 860px; margin: 0 auto 18px; } .spjlap .surat-pg p { margin: 8px 0; } .spjlap .surat-pg p.kanan { text-align: right; } .spjlap .kecil-pg { font-size: 10.5px; } .spjlap .tab-spj { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 0; }
         .spjlap .tabel-trans input, .spjlap .tabel-trans select { font: inherit; font-size: 12px; } .spjlap .tabel-trans input.angka { text-align: right; } .spjlap tr.baris-ls td { background: #f6f9fc; }
+        .spjlap .lanskap .kop-surat { min-height: 0; padding-bottom: 6px; margin-bottom: 8px; } .spjlap .lanskap .kop-logo { height: 74px; width: auto; } .spjlap .lanskap .kop-surat .k1 { font-size: 11pt; line-height: 1.2; } .spjlap .lanskap .kop-surat .k3 { font-size: 9pt; }
         @media print { .spjlap .lap, .spjlap .lap.lanskap { max-width: none; } .lembar-cetak.lanskap { width: 303mm; }
           .spjlap .tabel-surat th, .spjlap .tabel-surat td { font-size: 8.5pt; border: 1px solid #000 !important; } .spjlap .lap-info td, .spjlap .ttd-surat td, .spjlap .lap-judul { font-size: 10pt; } .spjlap .tabel-surat tr { break-inside: avoid; }
           .spjlap .tabel-surat td { padding: 1px 3px; } .spjlap .lap-judul { margin: 0 0 4px; } .spjlap .ruang-ttd { height: 44px; } .spjlap .ttd-surat { margin-top: 6px; } }

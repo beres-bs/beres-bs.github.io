@@ -34,7 +34,7 @@
     if (!bidang) return null;
     const nb = App.namaBidang(bidang), pimpinan = (r) => r.jenis === "Ruang pimpinan";
     const cocok = (daftar || []).filter((r) => r.bidang && App.namaBidang(r.bidang) === nb).sort(urut);
-    if (/^\s*((plt|plh|pj)\.?\s*)?kepala\s+(badan|bappeda)/i.test(jabatan || "")) { const k = cocok.find(pimpinan); if (k) return k; }
+    if (/^\s*((plt|plh|pj)\.?\s*)?kepala\s+(badan|bappeda|dinas)/i.test(jabatan || "")) { const k = cocok.find(pimpinan); if (k) return k; }
     const biasa = cocok.filter((r) => !pimpinan(r) && r.jenis !== "Gudang");
     return biasa.find((r) => String(r.nama || "").toLowerCase().includes(nb.toLowerCase())) || biasa.find((r) => r.jenis === "Ruang kerja") || biasa[0] || cocok[0] || null;
   };

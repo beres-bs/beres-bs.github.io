@@ -14,7 +14,8 @@ App.daftarModul({
   koleksi: ["penghapusan"],
   async tampil(el) {
     const K = App.K, kop = K.kop || {}, e = App.esc, KOL = "penghapusan";
-    const KAB = kop.kabupaten || "", OPD = kop.opd || K.instansi || "", TITIK = "........................";
+    let OPD = kop.opd || K.instansi || "";   // nama dinas menurut tanggal surat
+    const KAB = kop.kabupaten || "", TITIK = "........................";
     const bisaTulis = App.bolehTulis("penghapusan");
     const SUMBER = [["kib_b", "kib-b", "KIB B"], ["kib_c", "kib-c", "KIB C"], ["kib_d", "kib-d", "KIB D"], ["kib_e", "kib-e", "KIB E"]];
     const ATURAN = "Peraturan Menteri Dalam Negeri Nomor 19 Tahun 2016 tentang Pedoman Pengelolaan Barang Milik Daerah sebagaimana telah diubah dengan Peraturan Menteri Dalam Negeri Nomor 7 Tahun 2024";
@@ -289,6 +290,7 @@ App.daftarModul({
 
     function isiSurat(u) {
       const s2 = suratKe === 2, J = JENIS[u.jenis], jual = u.jenis === "jual", tglS = (s2 ? u.tglHapus : u.tglSurat) || hariIni;
+      App.identitas.sementara(tglS, () => (OPD = kop.opd));
       const kp = pejabatPada(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"], tglS), pb = pejabatPada(["Pengurus Barang"], tglS);
       const tgl = e(tglPanjang(tglS)), no = e((s2 ? u.noHapus : u.noSurat) || TITIK), kota = e(kop.kota || "");
       const selaku = kp.peran === "Kuasa Pengguna Anggaran" ? "Kuasa Pengguna Barang" : "Pengguna Barang", dbp = "Daftar Barang " + selaku.replace(/ Barang$/, "");
