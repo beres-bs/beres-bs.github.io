@@ -62,8 +62,8 @@ window.KONFIG = {
     ]},
 
     { judul: "Anggaran", ikon: "💰", modul: [
-        "kegiatan",            // Sub-Kegiatan & Pagu DPA / DPA Perubahan
-        "rincian-dpa",         // Rincian Belanja DPA per rekening & barang (lihat / cetak F4)
+        "kegiatan",            // Daftar Sub-Kegiatan & Sisa Pagu
+        "rincian-dpa",         // Isi DPA (Barang & Harga) per rekening & barang (lihat / cetak F4)
         "kontrak-ekatalog",    // Surat Pesanan e-Katalog per sub-kegiatan vs pagu
         "cocok-sp",            // Cocokkan SP – DPA: barang SP disandingkan dengan DPA, rekeningnya ditetapkan (Admin)
         "realisasi-anggaran",  // hasil upload LRA & SPJ Fungsional per bulan (upload & hapus: Admin)
@@ -117,7 +117,7 @@ window.KONFIG = {
      masuk (login) sekali agar aturan keamanan server ikut diperbarui.    */
   peran: {
     "Admin":                     { lihat: "semua",                       tulis: "semua" },
-    // Anggaran (Sub-Kegiatan & Pagu DPA, Kontrak e-Katalog): hanya Admin yang boleh mengubah, peran lain hanya melihat
+    // Anggaran (Daftar Sub-Kegiatan & Sisa Pagu, Kontrak e-Katalog): hanya Admin yang boleh mengubah, peran lain hanya melihat
     "Operator SPJ":              { lihat: ["SPJ", "Kepegawaian", "Anggaran"], tulis: ["SPJ"] },   // Daftar Pegawai: lihat saja
     "Operator Barang":           { lihat: ["Barang", "Anggaran"],        tulis: ["Barang"] },
     "Operator Persediaan":       { lihat: ["Persediaan", "Anggaran"],    tulis: ["Persediaan"] },

@@ -83,7 +83,7 @@ App.daftarModul({
     function gambar() {
       try { sessionStorage.setItem("input_persediaan", JSON.stringify(st)); } catch (e) {}
       const wadah = el.querySelector(".wadah-input");
-      if (!st.sub) { wadah.innerHTML = '<div class="pita">Belum ada sub-kegiatan. Isi dulu di menu Anggaran → Sub-Kegiatan.</div>'; return; }
+      if (!st.sub) { wadah.innerHTML = '<div class="pita">Belum ada sub-kegiatan. Isi dulu di menu Anggaran → Daftar Sub-Kegiatan &amp; Sisa Pagu.</div>'; return; }
       const m = Number(st.bulan), k = D.petaKeg[st.sub] || {};
       ROWS = susun();
       const nih = NIHIL.find((x) => x.kegiatan === st.sub && Number(x.bulan) === m && (x.tahun == null || x.tahun == T));

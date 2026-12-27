@@ -344,7 +344,7 @@ App.daftarModul({
           <p class="kecil" style="margin:8px 0 0">Belanja yang dibayar <b>Bendahara Pengeluaran</b> (UP/GU). ${PJ ? "Satu berkas = satu SPT (bisa beberapa peserta)." : `Satu berkas = satu bukti pembayaran. Perjalanan dinas ada di menu <a href="#/spj-perjadin">Perjalanan Dinas</a>.`} Isi datanya, lalu cetak / unduh Word semua dokumennya.
           Berkas berstatus <b>Sudah dibayar</b> masuk otomatis ke <a href="#/spj-laporan">Laporan SPJ Bulanan</a> (kolom UP/GU/TU) pada bulan tanggal dibayarnya.
           Nama & NIP pegawai diambil dari menu <a href="#/spj-pegawai">Daftar Pegawai</a>; pejabat dari <a href="#/spj-penandatangan">Penandatangan</a>.</p></div>
-        ${isi || (kegiatan.length ? "" : '<div class="pita">Belum ada sub-kegiatan TA ' + T + ". Isi dulu di menu Anggaran → Sub-Kegiatan & Pagu DPA.</div>")}`;
+        ${isi || (kegiatan.length ? "" : '<div class="pita">Belum ada sub-kegiatan TA ' + T + ". Isi dulu di menu Anggaran → Daftar Sub-Kegiatan &amp; Sisa Pagu.</div>")}`;
     }
 
     // =====================================================================

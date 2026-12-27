@@ -1,10 +1,10 @@
-/* Modul (Anggaran): Rincian Belanja DPA — hanya melihat & mencetak.
+/* Modul (Anggaran): Isi DPA (Barang & Harga) — hanya melihat & mencetak.
    Halaman awal = daftar sub-kegiatan (pagu & kelengkapan rincian); klik → rekening belanja + rincian barang/jasa
    (uraian, koefisien, satuan, harga, jumlah) menurut DPA murni / DPA Perubahan yang diunggah di Pusat Upload.
    Data: Sub-Kegiatan.rincianDpa (koleksi "kegiatan"). */
 App.daftarModul({
   id: "rincian-dpa",
-  judul: "Rincian Belanja DPA",
+  judul: "Isi DPA (Barang & Harga)",
   ikon: "📑",
   koleksi: ["kegiatan"],
   perTahun: true,
@@ -51,9 +51,9 @@ App.daftarModul({
 
     function gambar() {
       try { sessionStorage.setItem(KUNCI, JSON.stringify(st)); } catch (x) {}
-      const k = KEG.find((x) => x.id === st.sub), kepala = `<style>@page { size: 330mm 215mm; margin: 8mm 10mm; } .rinci-beda td { color: #b42318 !important; }</style><h1>Rincian Belanja DPA</h1>`;
+      const k = KEG.find((x) => x.id === st.sub), kepala = `<style>@page { size: 330mm 215mm; margin: 8mm 10mm; } .rinci-beda td { color: #b42318 !important; }</style><h1>Isi DPA (Barang &amp; Harga)</h1>`;
       if (!k) {
-        el.innerHTML = `${kepala}<p class="ket">Klik salah satu sub-kegiatan untuk melihat rekening belanja, barang/jasa, volume, harga, dan jumlahnya sesuai DPA.</p>${App.pitaBidang()}
+        el.innerHTML = `${kepala}<p class="ket"><b>Untuk apa?</b> Melihat dan mencetak isi DPA: rekening belanja, barang/jasa, volume, harga, dan jumlahnya, juga perubahan dari DPA murni ke DPA Perubahan. Cocok untuk mengecek barang dan harga sebelum memesan. Klik salah satu sub-kegiatan. Halaman ini hanya untuk melihat; isinya dari PDF DPA yang di-upload di Pusat Upload. Mau melihat sisa pagu dan kontraknya? Buka <a href="#/kegiatan">Daftar Sub-Kegiatan &amp; Sisa Pagu</a>.</p>${App.pitaBidang()}
           <div class="kartu"><div class="baris-alat"><input type="search" class="cari-dpa" style="flex:1;min-width:260px" placeholder="🔍 Cari kode / nama sub-kegiatan atau rekening belanja (mis. perjalanan dinas)…"></div>
           <div class="tabel-bungkus"><table><thead><tr><th>No</th><th>Kode</th><th>Sub-kegiatan</th><th class="angka">Pagu berlaku (Rp)</th><th>Rincian terbaru</th></tr></thead><tbody class="tb-dpa"></tbody></table></div></div>`;
         const tb = el.querySelector(".tb-dpa"); tb.innerHTML = daftar();

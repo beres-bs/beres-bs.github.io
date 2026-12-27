@@ -312,7 +312,7 @@ App.daftarModul({
             Nomor berkas diisi sekali di pencairan pertama; pencairan berikutnya otomatis +1 (bisa diubah bila nomor agenda bidang berbeda).</p></details>
           <p class="kecil" style="margin:8px 0 0">Satu kontrak / SP bisa dicairkan beberapa kali (termin). Klik <b>＋ Pencairan baru</b>, isi volume termin ini, nomor surat, dan pajak — lalu cetak / unduh Word semua berkasnya sekaligus.
           Rincian barang & harga diambil dari menu <a href="#/spj-kontrak">Kontrak & Pencairan</a>; data perusahaan dari <a href="#/spj-penyedia">Penyedia</a>; nama & NIP dari <a href="#/spj-penandatangan">Penandatangan</a>.</p></div>
-        ${isi || (kegiatan.length ? "" : '<div class="pita">Belum ada sub-kegiatan TA ' + T + ". Isi dulu di menu Anggaran → Sub-Kegiatan & Pagu DPA.</div>")}`;
+        ${isi || (kegiatan.length ? "" : '<div class="pita">Belum ada sub-kegiatan TA ' + T + ". Isi dulu di menu Anggaran → Daftar Sub-Kegiatan &amp; Sisa Pagu.</div>")}`;
     }
 
     // =====================================================================

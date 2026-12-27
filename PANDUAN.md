@@ -30,7 +30,8 @@ Buat cadangan secara rutin lewat menu **Data & Cadangan → Unduh cadangan**.
 - **Cetak Rincian & Rekap** (Persediaan): Daftar Barang Persediaan / Stock Opname (Permendagri 108/2016), dengan format sama seperti file REKAP PERSEDIAAN. Bisa satu bulan atau **seluruh bulan Januari–Desember** sekaligus, dicetak F4 mendatar atau diekspor ke Excel.
   Pilihan *"Pemakaian = saldo + pembelian"* (barang habis pakai, sisa 0) aktif otomatis selama Barang Keluar belum diisi.
 - **Persediaan per Sub-Kegiatan**: matriks Bidang/Sub-Kegiatan × jenis belanja (kode rekening), untuk dicocokkan dengan LRA. Klik sub-kegiatan untuk melihat rincian barangnya.
-- **Anggaran → Sub-Kegiatan & Pagu DPA**: daftar sub-kegiatan beserta pagu DPA dan DPA Perubahan, dan bidangnya.
+- **Anggaran → Daftar Sub-Kegiatan & Sisa Pagu**: pagu tiap sub-kegiatan, nilai yang sudah dikontrak, sisa pagu, bidang, dan PPTK.
+- **Anggaran → Isi DPA (Barang & Harga)**: melihat dan mencetak isi DPA per rekening: barang/jasa, volume, harga, dan perubahannya.
 
 ## Impor DPA / DPA Perubahan
 

@@ -1,6 +1,6 @@
 /* =====================================================================
    PERBANDINGAN DPA — sebelum → setelah perubahan, per rekening dan per barang (susunan kolom seperti DPA Perubahan SIPD).
-   Dipakai di: Rincian Belanja DPA, Sub-Kegiatan & Pagu DPA, dan jendela periksa di Pusat Upload.
+   Dipakai di: Isi DPA (Barang & Harga), Daftar Sub-Kegiatan & Sisa Pagu, dan jendela periksa di Pusat Upload.
    Data = satu versi rincian DPA { tanggal, rekening: [{ kode, nama, jumlah, item: [{ n, j, v, s, h }] }] };
    hasil baca file (nama, jenis, volume, satuan, harga) juga diterima.
    App.versiDpa(RD)              → semua versi, terlama dulu: [{ id, d, label }]

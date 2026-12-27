@@ -1604,7 +1604,7 @@
             const P = x.H.jenis === "DPA Perubahan", v = P ? "perubahan" : "murni";
             const lama = peng.find((p) => p.id === "dpa_" + x.R.tahun + "_" + v);
             const tot = x.H.sub.reduce((t, s) => t + ((P ? s.paguPerubahan : s.paguMurni) || 0), 0), tp = (x.H.totalProgram || [])[P ? 1 : 0];
-            const b = { peringatan: [], x, kel: "dpa", jenis: "Rekap Belanja " + x.H.jenis + " " + x.R.tahun, tujuan: "Sub-Kegiatan & Pagu DPA",
+            const b = { peringatan: [], x, kel: "dpa", jenis: "Rekap Belanja " + x.H.jenis + " " + x.R.tahun, tujuan: "Daftar Sub-Kegiatan & Sisa Pagu",
               status: lama ? "timpa" : "baru", ket: `${x.H.sub.length} sub-kegiatan, Rp ${App.rp(tot)}${tp != null ? (Math.abs(tot - tp) < 1 ? " ✓ cocok total dokumen" : " ⚠ beda total dokumen") : ""}` + (lama ? "<br>Menggantikan rekap " + (P ? "Perubahan" : "Murni") + " lama: " + infoLama(lama.namaFile, lama._oleh, lama._waktu) : "") };
             if (x.R.tahun != T) b.peringatan.push(`tahun dokumen ${x.R.tahun} ≠ tahun anggaran yang dibuka (${T})`);
             if (x.R.hapus.length) b.peringatan.push(`${x.R.hapus.length} sub-kegiatan di aplikasi tidak ada di dokumen → dihapus: ${x.R.hapus.slice(0, 4).map((k) => App.esc(((k.kode || "") + " " + k.nama).trim())).join("; ")}${x.R.hapus.length > 4 ? "; …" : ""}`);

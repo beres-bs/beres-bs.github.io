@@ -86,7 +86,7 @@
         ${versi.length ? (versi.length > 1 ? `<div class="baris-alat"><label>Tampilkan <select class="v-rinci">${BANDING.map((x) => `<option value="${x.id}">${App.esc("📊 Perubahannya: " + x.a.label + " → " + x.b.label)}</option>`).join("")}${VERSI_R.map((x) => `<option value="${x.id}">${App.esc(x.label + (x.d.tanggal ? " · " + x.d.tanggal : ""))}</option>`).join("")}</select></label></div>` : "") + `<div class="wadah-rinci">${htmlRinci(versi[0])}</div>`
           : `<p class="kecil">Belum ada rincian belanja DPA untuk sub-kegiatan ini. Unggah PDF / Excel <b>DPA Rincian Belanja</b> sub-kegiatan ini di menu <a href="#/impor">Pusat Upload</a>.</p>`}
       </div>
-      <div class="dialog-kaki"><a class="tombol" href="#/rincian-dpa" data-ke-rincian style="text-decoration:none">📑 Buka Rincian Belanja DPA</a><a class="tombol" href="#/spj-kontrak" style="text-decoration:none">Buka menu Kontrak &amp; Pencairan</a><button class="tombol utama" type="button" data-tutup>Tutup</button></div>`;
+      <div class="dialog-kaki"><a class="tombol" href="#/rincian-dpa" data-ke-rincian style="text-decoration:none">📑 Buka Isi DPA (Barang &amp; Harga)</a><a class="tombol" href="#/spj-kontrak" style="text-decoration:none">Buka menu Kontrak &amp; Pencairan</a><button class="tombol utama" type="button" data-tutup>Tutup</button></div>`;
     document.body.appendChild(dlg);
     dlg.addEventListener("close", () => dlg.remove());
     dlg.querySelector("[data-tutup]").onclick = () => dlg.close();
@@ -105,7 +105,7 @@
   }
   App.daftarModul({
     id: "kegiatan",
-    judul: "Sub-Kegiatan & Pagu DPA",
+    judul: "Daftar Sub-Kegiatan & Sisa Pagu",
     ikon: "📋",
     koleksi: ["kegiatan"],
     perTahun: true,
@@ -122,10 +122,11 @@
         placeholderCari: "🔍 Cari kode / nama sub-kegiatan atau kode / nama rekening belanja…",
         klikBaris: (r) => bukaKontrak(r),
         judulKlik: "Klik untuk melihat kontrak sub-kegiatan ini",
-        judul: "Sub-Kegiatan & Pagu DPA",
+        judul: "Daftar Sub-Kegiatan & Sisa Pagu",
         judulSatuan: "Sub-Kegiatan",
-        keterangan: "Sub-kegiatan DPA. Dipakai di Barang Masuk dan di data Kontrak SPJ, serta untuk mencocokkan dengan LRA / SIPD Fungsional. " +
-          "Bisa diisi otomatis dari <b>Rekap Belanja DPA / DPA Perubahan</b> (PDF dari SIPD).",
+        keterangan: "<b>Untuk apa?</b> Melihat pagu tiap sub-kegiatan, berapa yang sudah dikontrak, dan sisanya. Bidang dan PPTK juga diatur di sini, lalu dipakai Persediaan, Kontrak, dan SPJ. " +
+          "Klik sub-kegiatan untuk melihat kontraknya. Pagu terisi dari PDF DPA yang di-upload di <a href=\"#/impor\">Pusat Upload</a>. " +
+          "Mau melihat barang, volume, dan harga di DPA, atau mencetaknya? Buka <a href=\"#/rincian-dpa\">Isi DPA (Barang &amp; Harga)</a>.",
         koleksi: "kegiatan",
         tetap: { tahun: App.K.tahun },
         kolom: KOLOM,
