@@ -305,7 +305,7 @@ App.daftarModul({
       try { sessionStorage.setItem("kontrak_ekatalog", JSON.stringify(st)); } catch (e) {}
       el.querySelector(".wadah-cetak").innerHTML = halaman();
       const dalam = !!st.pilih || !!(st.rekap && st.rek);
-      el.querySelector("[data-kembali]").hidden = !dalam;
+      el.querySelector("[data-bar-kembali]").hidden = !dalam;
       el.querySelector(".p-rekap").hidden = dalam;
       const ti = el.querySelector("[data-impor]");
       if (ti) ti.textContent = st.pilih && st.pilih !== "_tanpa" ? "⤒ Upload SP untuk sub-kegiatan ini (PDF)" : "⤒ Upload SP (sub-kegiatan dari kode di nama file)";
@@ -323,14 +323,15 @@ App.daftarModul({
         <label class="centang-ringan p-rekap">Rekap: <select class="s-rekap">${[["", "Per sub-kegiatan"], ["subrek", "Per sub-kegiatan + rekening belanja"], ["rek", "Per rekening belanja"]].map(([v, t]) => `<option value="${v}"${v === st.rekap ? " selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="centang-ringan"><input type="checkbox" class="s-semua"${st.semuaSub ? " checked" : ""}> Tampilkan semua sub-kegiatan</label>
         <button class="tombol" type="button" data-rek-sp title="Rekening belanja tiap barang di SP, mengikuti DPA sub-kegiatannya">🔗 Cocokkan SP – DPA</button>
-        <button class="tombol" data-kembali hidden>← Kembali ke rekap</button>
         <button class="tombol" data-cetak>🖨 Cetak</button>
         <button class="tombol" type="button" data-pdf>⤓ PDF</button><button class="tombol" data-excel>⤓ Excel</button>
         <span class="kecil">${ekat.length} SP e-Katalog · TA ${T}</span>
       </div></div>
+      <div class="tak-cetak" data-bar-kembali hidden style="position:sticky;top:70px;z-index:4;margin:0 0 10px;width:max-content"><button class="tombol utama" type="button" data-kembali style="box-shadow:0 2px 8px rgba(0,0,0,.25)">← Kembali ke rekap</button></div>
       <div class="wadah-cetak"></div>`;
     // upload SP: dari halaman satu sub-kegiatan / tombol di barisnya → semua file masuk ke sub-kegiatan itu
     let tujuanUpload = "";
+    let gulir = 0;   // letak layar di rekap sebelum masuk ke daftar
     const f = el.querySelector("[data-file]");
     const upload = (kid) => { tujuanUpload = kid && kid !== "_tanpa" ? kid : ""; f.click(); };
     if (bisaImpor) {
@@ -354,7 +355,7 @@ App.daftarModul({
     if (bisaUbah) el.querySelector("[data-tambah-sp]").onclick = () => formSp(null);
     el.querySelector(".s-semua").onchange = (e) => { st.semuaSub = e.target.checked; gambar(); };
     el.querySelector(".s-rekap").onchange = (e) => { st.rekap = e.target.value; st.rek = null; gambar(); };
-    el.querySelector("[data-kembali]").onclick = () => { if (st.pilih) st.pilih = ""; else st.rek = null; gambar(); };
+    el.querySelector("[data-kembali]").onclick = () => { if (st.pilih) st.pilih = ""; else st.rek = null; gambar(); window.scrollTo(0, gulir); };
     el.querySelector("[data-cetak]").onclick = () => window.print();
     el.querySelector("[data-pdf]").onclick = () => App.unduh("pdf", el.querySelector(".wadah-cetak"));
     el.querySelector("[data-excel]").onclick = () => App.unduh("excel", el.querySelector(".wadah-cetak"));   // seperti cetakan
@@ -382,9 +383,9 @@ App.daftarModul({
       const sp = e.target.closest("[data-sp]");
       if (sp) return rincianSp(sp.dataset.sp);
       const rk = e.target.closest("[data-rek]");
-      if (rk) { st.rek = { kd: rk.dataset.rek, kid: rk.dataset.rekKeg || "" }; gambar(); window.scrollTo(0, 0); return; }
+      if (rk) { gulir = window.scrollY; st.rek = { kd: rk.dataset.rek, kid: rk.dataset.rekKeg || "" }; gambar(); window.scrollTo(0, 0); return; }
       const tr = e.target.closest("[data-keg]");
-      if (tr && !st.pilih) { st.pilih = tr.dataset.keg; gambar(); window.scrollTo(0, 0); }
+      if (tr && !st.pilih) { gulir = window.scrollY; st.pilih = tr.dataset.keg; gambar(); window.scrollTo(0, 0); }
     };
     if (st.pilih && st.pilih !== "_tanpa" && !petaKeg[st.pilih]) st.pilih = "";
     gambar();

@@ -45,7 +45,7 @@
         ${bisaPdf ? '<button class="tombol" type="button" data-pdf>⤒ Isi dari PDF SP</button><input type="file" accept=".pdf" hidden data-file-pdf>' : ""}
         ${opsi.tautan ? `<a class="tombol" href="${App.esc(opsi.tautan.href)}" style="text-decoration:none" data-tautan>${App.esc(opsi.tautan.label)}</a>` : ""}
         <span style="flex:1"></span>
-        <button class="tombol" type="button" data-tutup>${bisa ? "Batal" : "Tutup"}</button>
+        <button class="tombol" type="button" data-tutup>← Kembali${bisa ? " (tanpa simpan)" : ""}</button>
         ${bisa ? '<button class="tombol utama" type="button" data-simpan>💾 Simpan rincian</button>' : ""}
       </div>`;
     document.body.appendChild(dlg);
