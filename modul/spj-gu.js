@@ -386,7 +386,7 @@ App.daftarModul({
       const jabK = stT + jab.replace(/^\s*(plt|plh|pj)\b\.?\s*/i, "");
       const atas = lain ? e(jabatan.trim().replace(/,$/, "") || TITIK).replace(/\n/g, "<br>") + "," : j === "bupati" ? `<b>${e(BUP)},</b>` : j === "sekda" ? `${an(e(BUP))}<b>${stT}SEKRETARIS DAERAH,</b>`
         : bg === "spt" ? (j === "sekban" ? `${an("Kepala,")}${stT}Sekretaris,` : j === "kabid" ? `${an("Kepala,")}${jabK},` : plt ? "Plt. Kepala," : "Kepala,")
-        : j === "sekban" ? `${an("Pengguna Anggaran,")}${stT}Sekretaris ${kop.sebutan || "Badan"},` : j === "kabid" && bg === "spd1" ? `<span style="font-size:85%">SELAKU PEJABAT PELAKSANA TEKNIS KEGIATAN<br>${jabK.replace(/&amp;/g, "dan").toUpperCase().replace("KEPALA BIDANG", "KABID")}<br>${e(SING.toUpperCase())}</span>` : j === "kabid" ? `${an("Pengguna Anggaran,")}${jabK}<br>selaku Pejabat Pelaksana Teknis Kegiatan,` : plt ? `PLT. KEPALA ${String(kop.sebutan || "Badan").toUpperCase()}<br>SELAKU PENGGUNA ANGGARAN` : "PENGGUNA ANGGARAN";
+        : j === "sekban" ? `${an("Pengguna Anggaran,")}${stT}Sekretaris ${kop.sebutan || "Badan"},` : j === "kabid" && bg === "spd1" ? `<span class="spd-selaku" style="font-size:85%">SELAKU PEJABAT PELAKSANA TEKNIS KEGIATAN<br>${jabK.replace(/&amp;/g, "dan").toUpperCase().replace("KEPALA BIDANG", "KABID")}<br>${e(SING.toUpperCase())}</span>` : j === "kabid" ? `${an("Pengguna Anggaran,")}${jabK}<br>selaku Pejabat Pelaksana Teknis Kegiatan,` : plt ? `PLT. KEPALA ${String(kop.sebutan || "Badan").toUpperCase()}<br>SELAKU PENGGUNA ANGGARAN` : "PENGGUNA ANGGARAN";
       const pangkat = lain ? bawaan("pangkat") : j !== "sekda" ? "" : s.pangkat != null ? s.pangkat : s.nama && s.nama !== o.nama ? "" : o.pangkat || ttPakai(j, "pangkat").pangkat || "";   // surat Setda memuat pangkat di atas NIP
       return { j, nama, nip, pangkat, jabatan, kopJ, plt, adaSt, adaAn, st, an: s.an !== "tidak", oto: o, atas, luar: kopJ !== "bappeda", alamat: s.alamat || ttPakai(j, "alamat").alamat || (kop.setda || {}).alamat || "", nipHtml: nip ? "NIP. " + e(nip) : j === "bupati" ? "&nbsp;" : "NIP. " + TITIK };
     }
@@ -590,7 +590,7 @@ App.daftarModul({
         // form kantor: dua tempat tujuan (II & III) lalu IV = tiba kembali; tujuan ketiga menambah satu baris (tidak di blanko 2, supaya susulannya tetap pas)
         const Lp = L.slice(0, tigaTujuan(p) ? 3 : 2), RM = ["II.", "III.", "IV.", "V.", "VI.", "VII."], a = Lp.length;
         return orangSpd(p).map((o) => `<section class="${kelasSpd()}">
-          <table class="tabel-surat spd"><colgroup><col style="width:5%"><col style="width:47%"><col style="width:48%"></colgroup><tbody>
+          <table class="tabel-surat spd rapat"><colgroup><col style="width:5%"><col style="width:47%"><col style="width:48%"></colgroup><tbody>
             <tr><td colspan="2" style="width:52%"></td><td>I. SPPD Nomor : ${v("no", noSpd(p, o), "", 36)}<br>${lb("Berangkat dari")}<br>${lb("(Tempat Kedudukan)")}${asalSpd(s)}<br>${lb("Ke")}${v("isi", tujuanSpd(s), TITIK, 34)}<br>${lb("Pada Tanggal")}${v("tgl", tglPanjang(s.tglBerangkat), tglAtauTitik(""))}<div style="text-align:center">${namaTt(tt1, "ruang-ttd-kecil")}</div></td></tr>
             ${Lp.map((y, i) => blok(RM[i], tiba(y), brkt(y))).join("")}
             ${blok(RM[a], `${lb("Tiba di")}${asalSpd(s)}<br>${lb("Pada Tanggal")}${v("tgl", tglPanjang(s.tglKembali), tglAtauTitik(""))}<br>${lb("Kepala")}`, "Telah diperiksa dengan keterangan bahwa perjalanan tersebut di atas benar dilakukan atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya")}
@@ -947,6 +947,8 @@ App.daftarModul({
         .spj-akar .spd-lembar .ruang-ttd, .spj-akar .spd-lembar .ruang-ttd-kecil, .spj-akar .spt-lembar .ruang-ttd { height: 70px; }   /* 1,85 cm, sama di SPT dan semua SPPD */
         /* rata tengah: nama selebar kolom; NIP memakai tempat tetap 18 angka, jadi "NIP." di blanko tidak bergeser saat susulan */
         .spj-akar .spd-nm .spd-v { display: block; width: 100%; } .spj-akar .spd-np .spd-v { width: 18ch; text-align: left; }
+        /* lembar II angka I–IV: baris rapat; "selaku PPTK" lebih rapat lagi karena hurufnya kecil */
+        .spj-akar .tabel-surat.spd.rapat td { line-height: 1.12; } .spj-akar .spd-selaku { display: block; line-height: 1.08; margin-top: 3px; } .spj-akar .spd-lembar .ttd-surat td { line-height: 1.2; }
         @media screen { .spj-akar .susulan, .spj-akar .susulan * { color: #c3c9cf !important; border-color: #e3e6e9 !important; } .spj-akar .susulan img { opacity: .25; } .spj-akar .susulan .spd-isi { color: #000 !important; } }
         /* tulisan yang lewat tepi tidak boleh mengecilkan halaman (Chrome menyusutkan semua lembar): posisi blanko & susulan harus sama */
         /* SPPD tanpa nomor halaman & catatan kaki */
