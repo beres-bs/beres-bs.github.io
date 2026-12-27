@@ -366,7 +366,8 @@
         let acuan = baris.find((r) => { const cs = [...r.cells].filter((c) => !lewati(c)); return cs.length === nKol && cs.every((c) => (c.colSpan || 1) === 1); });
         let lebarKol = acuan ? [...acuan.cells].filter((c) => !lewati(c)).map((c) => c.offsetWidth) : Array(nKol).fill(1);
         const jml = lebarKol.reduce((s, x) => s + x, 0) || 1;
-        const bergaris = (c) => { const cs = getComputedStyle(c); return cs.borderTopStyle !== "none" && parseFloat(cs.borderTopWidth) > 0 && !t.classList.contains("tanpa-garis"); };
+        const tegak = t.classList.contains("garis-tegak");   // hanya garis tegak & garis luar (tanpa garis mendatar antar baris)
+        const bergaris = (c) => { if (tegak) return true; const cs = getComputedStyle(c); return cs.borderTopStyle !== "none" && parseFloat(cs.borderTopWidth) > 0 && !t.classList.contains("tanpa-garis"); };
         const adaGaris = baris.some((r) => [...r.cells].some(bergaris));
         // tabel label tanpa garis (Nama : …, Ditetapkan di : …): kolom label selebar teksnya, kolom terakhir sisanya
         const kolomTitikDua = nKol >= 3 && baris.every((r) => { const c = [...r.cells].filter((x) => !lewati(x)); return c.length < 2 || c[1].colSpan > 1 || /^\s*:?\s*$/.test(c[1].textContent); });
@@ -434,8 +435,9 @@
               columnSpan: span > 1 ? span : undefined,
               rowSpan: c.rowSpan > 1 ? c.rowSpan : undefined,
               verticalAlign: csC.verticalAlign === "bottom" ? D.VerticalAlign.BOTTOM : vMid ? D.VerticalAlign.CENTER : D.VerticalAlign.TOP,
-              borders: garis ? { top: GARIS, bottom: GARIS, left: GARIS, right: GARIS } : { top: TANPA, bottom: TANPA, left: TANPA, right: TANPA },
-              shading: th && garis ? { fill: "EDEDED", type: D.ShadingType.CLEAR, color: "auto" } : undefined,
+              borders: tegak ? { top: parseFloat(csC.borderTopWidth) > 0 ? GARIS : TANPA, bottom: parseFloat(csC.borderBottomWidth) > 0 ? GARIS : TANPA, left: GARIS, right: GARIS }
+                : c.classList.contains("sel-gb") ? { top: TANPA, bottom: GARIS, left: TANPA, right: TANPA } : garis ? { top: GARIS, bottom: GARIS, left: GARIS, right: GARIS } : { top: TANPA, bottom: TANPA, left: TANPA, right: TANPA },
+              shading: th && garis && !tegak ? { fill: "EDEDED", type: D.ShadingType.CLEAR, color: "auto" } : undefined,
               margins: garis ? { top: 25, bottom: 25, left: 70, right: 70 } : { top: 0, bottom: 0, left: 0, right: 90 },
               // tabel tanda tangan: semua barisnya "keep with next" agar jabatan & nama tidak terpisah halaman
               children: pastikan(blok(c, { lebar: w - (garis ? 140 : 90), pxLebar: c.clientWidth, sel: true, tahan: ctx.tahan || t.classList.contains("ttd-surat"), skala: skalaHuruf || undefined })),
