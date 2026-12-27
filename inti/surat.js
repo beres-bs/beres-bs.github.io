@@ -289,6 +289,18 @@
         let no = Number(n.getAttribute("start") || 1);
         [...n.children].filter((li) => li.tagName === "LI" && !lewati(li)).forEach((li) => {
           let runs = [];
+          // butir yang memuat tabel (mis. perhitungan penginapan 30%, pengeluaran riil): teks — tabel — teks, bukan digabung satu paragraf
+          if (!huruf && [...li.children].some((x) => x.tagName === "TABLE")) {
+            const ind = Math.min(kiri, 500), hang = { indent: { left: ind, hanging: ind }, tabStops: [{ type: D.TabStopType.LEFT, position: ind }] };
+            let pertama = true;
+            runs.push({ teks: n.tagName === "OL" ? no++ + "." : "•", size: setPt(parseFloat(getComputedStyle(li).fontSize)) }, { tab: true });
+            const tuang = () => { if (isiRun(runs)) out.push(paragraf(runs, li, ctx, pertama ? hang : { indent: { left: ind } })); pertama = false; runs = []; };
+            li.childNodes.forEach((x) => {
+              if (x.nodeType === 1 && x.tagName === "TABLE") { tuang(); out.push(tabel(x, Object.assign({}, ctx, { lebar: ctx.lebar - ind, pxLebar: li.clientWidth, inden: ind })), parKecil(80)); }
+              else kumpulRun({ childNodes: [x] }, runs); });
+            tuang();
+            return;
+          }
           if (huruf && li.firstElementChild && li.firstElementChild.tagName === "SPAN") {
             kumpulRun(li.firstElementChild, runs);
             runs.push({ tab: true });
@@ -361,6 +373,11 @@
             return c[i] && (c[i].colSpan || 1) === 1 ? ukurTeks(c[i]) : 0;
           })) + 150;
           const awal = lebarKol.slice(0, -1).map((x, i) => Math.max(150, Math.round(x * k), butuh(i)));
+          // teks panjang (mis. nama sub-kegiatan di kepala kwitansi) turun baris: kolom terlebar disusutkan sampai lebar di layar agar tidak keluar kertas
+          const bagi = (i) => Math.round(tot * lebarKol[i] / jml), akhir = lebarKol.length - 1;
+          const akhirMin = nKol >= 5 ? Math.max(900, butuh(akhir), bagi(akhir)) : 900;
+          const lebih = awal.reduce((s, x) => s + x, 0) + akhirMin - ctx.lebar, iL = awal.indexOf(Math.max(...awal));
+          if (lebih > 0) awal[iL] = Math.max(Math.min(awal[iL], Math.round(bagi(iL) * 0.6)), awal[iL] - lebih);
           // tabel selebar halaman/sel: kolom terakhir mengisi sisa; tabel kecil: selebar isinya, dibatasi ruang yang tersedia
           const penuh = pxT >= (ctx.pxLebar || pxT) * 0.9;
           const sisaPenuh = (penuh ? tot : ctx.lebar) - awal.reduce((s, x) => s + x, 0);
@@ -420,7 +437,7 @@
         const kanan = csT.marginLeft !== "0px" && parseFloat(csT.marginLeft) > 2 && parseFloat(csT.marginRight) < 2;
         const tengah = parseFloat(csT.marginLeft) > 2 && Math.abs(parseFloat(csT.marginLeft) - parseFloat(csT.marginRight)) < 3;
         return new D.Table({
-          width: { size: totTabel, type: D.WidthType.DXA }, columnWidths: lebarKol,
+          width: { size: totTabel, type: D.WidthType.DXA }, columnWidths: lebarKol, indent: ctx.inden ? { size: ctx.inden, type: D.WidthType.DXA } : undefined,
           // tabel bergaris: Word boleh menyesuaikan lebar kolom agar kata tidak terpotong ("Tah-un"); tabel tata letak: tetap
           // tabel sangat lebar (≥ 12 kolom, mis. lampiran kendaraan): lebar tetap agar tidak keluar kertas
           layout: adaGaris && nKol < 12 ? D.TableLayoutType.AUTOFIT : D.TableLayoutType.FIXED,

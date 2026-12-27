@@ -1,5 +1,5 @@
 /* BERKAS DANA & PESANAN untuk menu SPJ GU dan Perjalanan Dinas (format mengikuti DATA\form SPJ):
-     npd     : Nota Pencairan Dana        telaah : Telaah GU (mendatar)        panjar : Telaah Panjar (perjalanan dinas)
+     npd     : Nota Pencairan Dana        telaah : Telaah GU (mendatar)        panjar : Telaah Panjar (uang muka)
      pesanan : Nota Pesanan               jawab  : Nota Jawaban Pesanan        bast1 / bast2 : BA Serah Terima toko → Pengurus Barang → PPTK
    App.spjDana(c): c = alat bantu dari modul spj-gu.js. Isian tersimpan di berkas: p.npd { no, tgl, dpaNo, gabung[], lalu{kode} }, p.pes { no, tgl, tglJawab, noBast1, noBast2, tglBast }.
    "Pencairan sebelumnya" dihitung otomatis: SPJ GU & perjalanan dinas (Diajukan / Sudah dibayar) + SPJ LS (Sudah cair) + transaksi Laporan SPJ Bulanan,
@@ -90,16 +90,21 @@ App.spjDana = (c) => {
         <p>Terbilang : <b><i>${e(rupiahHuruf(d.tot.ini))}</i></b></p>
         <p>Demikian disampaikan, atas perhatian dan persetujuannya diucapkan terima kasih.</p>
         ${ttd([orang(x.pa, `Mengetahui,<br>${e(kepalaOpd)},`), null, orang(x.pptk, "<br>PPTK,")])}</section>`; },
-    panjar: (p, x) => { const s = p.spt || {}, k = c.cariKeg(p.kegiatan), ps = (p.peserta || []).filter((o) => o.nama); if (!ps.length) return "";
+    panjar: (p, x) => { const s = p.spt || {}, k = c.cariKeg(p.kegiatan), PJ = /^perjadin/.test(p.jenis), ps = (p.peserta || []).filter((o) => o.nama);
       let tot = 0;
-      const isi = ps.map((o, i) => `<tr><td class="tengah">${i + 1}.</td><td colspan="6"><b>${e(o.nama)}</b></td></tr>` + (o.biaya || []).filter((b) => b.uraian || Number(b.tarif)).map((b) => { const j = jmlBaris(b.vol, b.tarif); tot += j;
+      const barang = PJ ? [] : p.jenis === "honor" ? (p.orang || []).filter((o) => o.nama).map((o) => ({ n: `${o.nama}${o.peran ? " (" + o.peran + ")" : ""}`, v: o.vol, s: o.satuan, h: o.tarif })) : (p.items || []).filter((y) => y.nama).map((y) => ({ n: y.nama, v: y.vol, s: y.satuan, h: y.harga }));
+      if (!(PJ ? ps : barang).length) return "";
+      const isi = !PJ ? barang.map((b, i) => { const j = jmlBaris(b.v, b.h); tot += j; return `<tr><td class="tengah">${i + 1}.</td><td>${e(b.n)}</td><td class="tengah">${e(c.angkaV(b.v))}</td><td class="tengah">${e(b.s || "")}</td><td class="angka">${angka(b.h)}</td><td class="angka">${angka(j)}</td></tr>`; }).join("")
+        : `<tr><td></td><td colspan="6"><b>Tanggal ${c.rentangTgl(s)}</b></td></tr>` + ps.map((o, i) => `<tr><td class="tengah">${i + 1}.</td><td colspan="6"><b>${e(o.nama)}</b></td></tr>` + (o.biaya || []).filter((b) => b.uraian || Number(b.tarif)).map((b) => { const j = jmlBaris(b.vol, b.tarif); tot += j;
         return `<tr><td></td><td>- ${e(b.uraian || "")}</td><td class="tengah">${e(c.angkaV(b.vol))} ${e(b.satuan || "")}</td><td class="tengah">1</td><td class="angka">${angka(b.penuh || b.tarif)}</td><td class="tengah">${b.penuh ? "30%" : ""}</td><td class="angka">${angka(j)}</td></tr>`; }).join("")).join("");
+      const kepala = PJ ? `<tr><th rowspan="2" style="width:5%">No</th><th rowspan="2">Uraian</th><th colspan="4">Rincian Perhitungan</th><th rowspan="2" style="width:17%">Jumlah (Rp)</th></tr><tr><th style="width:12%">Lama / Volume</th><th style="width:8%">Jml Org</th><th style="width:15%">Satuan Harga (Rp)</th><th style="width:7%">30%</th></tr>`
+        : `<tr><th style="width:5%">No</th><th>Uraian</th><th style="width:10%">Volume</th><th style="width:12%">Satuan</th><th style="width:17%">Satuan Harga (Rp)</th><th style="width:17%">Jumlah (Rp)</th></tr>`;
       return `<section class="lembar-cetak surat">${kopS()}
-        ${judul("TELAAH PANJAR", null)}
         <table class="tanpa-garis" style="margin:8px 0">${info("Kepada Yth.", `${e(kepalaOpd)} Kabupaten ${e(KAB)}`)}${info("Dari", `PPTK Sub Kegiatan ${e(k.nama || "")}`)}${info("Tanggal", e(tglDana(p)))}${info("Perihal", "Permohonan Uang Panjar")}</table>
-        <p>Dengan ini kami mengajukan Uang Panjar yang dibebankan pada Sub Kegiatan ${e(((k.kode || "") + " " + (k.nama || "")).trim())} di ${e(bidang(p) || TITIK)}, untuk perjalanan dinas ke ${e(s.tujuan || TITIK)} tanggal ${c.rentangTgl(s)}, dengan rincian sebagai berikut :</p>
-        <table class="tabel-surat"><thead><tr><th rowspan="2" style="width:5%">No</th><th rowspan="2">Uraian</th><th colspan="4">Rincian Perhitungan</th><th rowspan="2" style="width:17%">Jumlah (Rp)</th></tr><tr><th style="width:12%">Lama / Volume</th><th style="width:8%">Jml Org</th><th style="width:15%">Satuan Harga (Rp)</th><th style="width:7%">30%</th></tr></thead><tbody>${isi}
-          <tr><td colspan="6" class="tengah"><b>JUMLAH</b></td><td class="angka"><b>${angka(tot)}</b></td></tr></tbody></table>
+        ${judul("TELAAH PANJAR", null)}
+        <p>Dengan ini kami mengajukan Uang Panjar yang dibebankan pada Sub Kegiatan ${e(((k.kode || "") + " " + (k.nama || "")).trim())} di ${e(bidang(p) || TITIK)}, untuk ${PJ ? `perjalanan dinas ke ${e(s.tujuan || TITIK)} tanggal ${c.rentangTgl(s)}` : e(p.uraian || p.acara || p.rekNama || TITIK)}, dengan rincian sebagai berikut :</p>
+        <table class="tabel-surat"><thead>${kepala}</thead><tbody>${isi}
+          <tr><td colspan="${PJ ? 6 : 5}" class="tengah"><b>JUMLAH</b></td><td class="angka"><b>${angka(tot)}</b></td></tr></tbody></table>
         <p>Terbilang : <i>${e(rupiahHuruf(tot))}</i></p><p>Demikian disampaikan, atas persetujuannya kami ucapkan terima kasih.</p>
         ${ttd([orang(x.pa, `Mengetahui,<br>${e(kepalaOpd)},`), orang(x.pptk, `${e(KOTA)}, ${e(tglDana(p))}<br>PPTK,`)])}</section>`; },
 
@@ -147,9 +152,10 @@ App.spjDana = (c) => {
   const kotak = (grup, f, label, nilai, o) => `<label${o && o.lebar ? ' class="lebar"' : ""}>${label} <input data-${grup}="${f}"${o && o.tgl ? ' type="date"' : ""} value="${e(nilai || "")}"${o && o.ph ? ` placeholder="${e(o.ph)}"` : ""}${c.mati}></label>`;
   function form(p, no, centang) {
     const d = dana(p), n = p.npd || {}, induk = indukGabung(p), lain = c.guSemua().filter((x) => x.kegiatan === p.kegiatan && x.id !== p.id).sort((a, b) => waktu(a).localeCompare(waktu(b))), sp = sipd(p), brk = npdBerikut(p), ganti = n.lalu || {};
-    return `<details open data-dana><summary><b>${no ? no + ". " : ""}NPD & Telaah GU</b> — permintaan dana ke Bendahara</summary>
+    return `<details open data-dana><summary><b>${no ? no + ". " : ""}NPD, Telaah GU & Telaah Panjar</b> — permintaan dana ke Bendahara</summary>
       ${centang}
       ${induk ? `<div class="pita">Berkas ini sudah <b>digabung</b> ke NPD berkas “${e(c.judulBerkas(induk))}”${(induk.npd || {}).no ? " (" + e(induk.npd.no) + ")" : ""}. Cetak NPD & Telaahnya dari berkas itu saja.</div>` : ""}
+      <p class="kecil"><b>Telaah Panjar</b> = permohonan uang muka sebelum kegiatan; <b>Telaah GU</b> = permohonan ganti uang. Centang yang dipakai saja.</p>
       <div class="form-spj">${kotak("npd", "no", "Nomor NPD (kosong = nomor ditulis tangan)", n.no, { ph: brk ? "berikutnya: " + brk : "050 / 01 / B.2 / " + SING + " / " + T })}${kotak("npd", "tgl", "Tanggal NPD & Telaah (kosong = ditulis tangan)", n.tgl, { tgl: 1 })}${kotak("npd", "dpaNo", "Nomor DPA / DPPA (cukup diisi sekali)", noDpa(p), { ph: "DPA/A.1/…/001/" + T })}</div>
       ${lain.length ? `<details${(n.gabung || []).length ? " open" : ""}><summary class="kecil">＋ Gabungkan berkas lain ke NPD & Telaah ini (${(n.gabung || []).length} digabung)</summary><div class="pilih-dok">${lain.map((x) => { const di = c.guSemua().find((y) => y.id !== p.id && y.id !== x.id && ((y.npd || {}).gabung || []).includes(x.id)), pakai = (n.gabung || []).includes(x.id);
         return `<label><input type="checkbox" data-npd-gabung="${e(x.id)}"${pakai ? " checked" : ""}${di && !pakai ? " disabled" : c.mati}> ${e(tglPanjang(x.tanggal))} · ${e(c.judulBerkas(x))} · Rp ${rp(hitung(x).b)}${di ? " <i>(sudah di NPD lain)</i>" : ""}</label>`; }).join("")}</div></details>` : ""}
