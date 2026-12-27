@@ -874,7 +874,8 @@
           for (const i of bawah) {
             const baris = sebaris(bawah, i.y, 1.5).sort((a, b) => a.x - b.x);
             if (baris[0] !== i) continue;
-            if (/^[\d.,]+$/.test(baris[0].t) && baris.length >= 2 && baris[0].x < 45) { satuan = baris[1].t; continue; }
+            // baris "4,00 pcs (4 gr)": angkanya sama dengan jumlah di kanan. Nama barang yang diawali angka ("3 M Post it …") bukan baris jumlah.
+            if (nama.length && /^[\d.]+,\d+$/.test(baris[0].t) && App.angka(baris[0].t) === App.angka(qty.t) && baris.length >= 2 && baris[0].x < 45) { satuan = baris[1].t; continue; }
             if (/PPN/i.test(i.t)) { ppn = /bebas|tidak/i.test(i.t) ? "Tanpa PPN" : (i.t.match(/\d+\s*%/) || ["PPN"])[0]; break; }
             if (/^https?:|katalog\.inap/i.test(i.t)) break;
             if (!satuan) nama.push(baris.map((x) => x.t).join(" "));
@@ -889,15 +890,20 @@
         }
       } else {
         // Adendum: nama (kiri) + "Rp harga" (tengah) + jumlah lama/baru (kanan) pada satu baris
-        its.filter((i) => /^Rp\s*[\d.,]+$/.test(i.t) && i.x > 250 && i.x < 400).forEach((h) => {
+        const hargaAd = its.filter((i) => /^Rp\s*[\d.,]+$/.test(i.t) && i.x > 250 && i.x < 400);
+        hargaAd.forEach((h) => {
           const baris = sebaris(its, h.y, 2);
           const nama = baris.filter((i) => i.x < h.x - 5).sort((a, b) => a.x - b.x).map((i) => i.t).join(" ").trim();
           const angka = baris.filter((i) => i.x > 500 && /^[\d.,]+$/.test(i.t)).sort((a, b) => a.x - b.x);
           if (!nama || !angka.length || /ongkos kirim/i.test(nama)) return;
           const baru = App.angka(angka[angka.length - 1].t), lama = angka.length > 1 ? App.angka(angka[0].t) : baru;
           // satuan dari garis di bawahnya: "395,00 kotak 250,00 kotak"
-          const gSat = its.filter((i) => i.y < h.y - 3 && i.y > h.y - 18 && i.x < 200 && !/^[\d.,]+$/.test(i.t) && !/^Rp/.test(i.t)).sort((a, b) => b.y - a.y || b.x - a.x)[0];
-          H.item.push({ nama: nama, jumlah: baru, jumlahLama: lama, satuan: gSat && gSat.t.length < 20 ? gSat.t : "", harga: uangSp(h.t), ppn: "" });
+          const gSat = its.filter((i) => i.y < h.y - 3 && i.y > h.y - 18 && i.x < 200 && !/^[\d.,]+$/.test(i.t) && !/^Rp/.test(i.t) && !/^\(/.test(i.t)).sort((a, b) => b.y - a.y || b.x - a.x)[0];
+          // PPN yang berlaku sesudah adendum: "Golongan PPN 12%" / "Gol. Bebas Tidak Kena Pajak" di bawah barang ini (sebelum barang berikutnya)
+          const batas = Math.max(h.y - 60, ...hargaAd.filter((j) => j.y < h.y - 3).map((j) => j.y));
+          const gPpn = its.filter((i) => i.y < h.y - 3 && i.y > batas && i.x < 200 && /^(Gol\b|Golongan|Bebas)/i.test(i.t)).sort((a, b) => b.y - a.y)[0];
+          const ppnAd = !gPpn ? "" : /bebas|tidak/i.test(gPpn.t) ? "Tanpa PPN" : (gPpn.t.match(/\d+\s*%/) || ["PPN"])[0];
+          H.item.push({ nama: nama, jumlah: baru, jumlahLama: lama, satuan: gSat && gSat.t.length < 20 ? gSat.t : "", harga: uangSp(h.t), ppn: ppnAd });
         });
         const lTotal = its.find((i) => /^Total Harga$/i.test(i.t));
         if (lTotal && H.total == null) {
@@ -1027,6 +1033,9 @@
       } catch (e) { hasil.push({ namaFile: f.name, gagal: e.message }); }
     }
     App.toast("Memeriksa…", 2000);
+    // jumlah barang + PPN harus sama dengan total di PDF; bila tidak, ada yang tidak terbaca → beri peringatan sebelum disimpan
+    await App.muatSkrip("inti/persediaan.js");
+    hasil.forEach((H) => { if (H.gagal || H.hanyaWaktu) return; const k = App.Persediaan.cekSp({ rincian: H.item, nilai: H.total }); if (!k.cocok) H.peringatan.push("Barang yang terbaca + PPN = Rp " + App.rp(k.hitung) + ", selisih Rp " + App.rp(Math.abs(k.selisih)) + " dari total di PDF. Cek rinciannya."); });
     const kontrakLama = await App.db.semuaLengkap("kontrak").catch(() => []);
     const kegiatan = await App.db.semuaLengkap("kegiatan").catch(() => []);
     const penyedia = await App.db.semua("penyedia").catch(() => []);
@@ -1144,12 +1153,13 @@
         // 2) kontrak (adendum diproses setelah SP dasarnya)
         const jadi = {};
         // rincian adendum + riwayat volume per barang: [{t: "" (SP awal) | tanggal adendum, v}] → laporan tiap bulan memakai volume yang berlaku
-        const rincianRiwayat = (lamaR, baru, tgl) => baru.map((x) => {
+        const satuanBenar = (s) => (/^\(/.test(s || "") ? "" : s || "");   // versi lama kadang menyimpan berat "(500,00 gr)" sebagai satuan
+        const rincianRiwayat = (lamaR, baru, tgl, tglLama) => baru.map((x) => {
           const o = (lamaR || []).find((y) => norm(y.nama) === norm(x.nama));
-          // PDF adendum tidak memuat PPN (dan kadang satuan) → ambil dari SP awal
-          if (o) x = Object.assign({}, x, { ppn: x.ppn || o.ppn || "", satuan: x.satuan || o.satuan || "" });
+          // PPN / satuan yang tidak terbaca di PDF adendum → ambil dari SP awal
+          if (o) x = Object.assign({}, x, { ppn: x.ppn || o.ppn || "", satuan: satuanBenar(x.satuan) || satuanBenar(o.satuan) });
           if (!tgl) return Object.assign({}, x);
-          let riw = ((o && o.riwayat) || []).filter((r) => r.t !== tgl);
+          let riw = ((o && o.riwayat) || []).filter((r) => r.t !== tgl && (!tglLama || r.t !== tglLama));   // tglLama: tanggal adendum ini yang dulu salah terbaca
           if (!riw.length) riw = [{ t: "", v: x.jumlahLama != null ? x.jumlahLama : x.jumlah }];
           riw.push({ t: tgl, v: x.jumlah });
           riw.sort((p, q) => String(p.t).localeCompare(String(q.t)));
@@ -1181,7 +1191,7 @@
               const jmlR = (r) => (r || []).reduce((s, x) => s + (Number(x.jumlah) || 0) * (Number(x.harga) || 0), 0);
               const adaR = (lama.rincian || []).length;
               if (!adaR) d.rincian = H.item;   // adendum hanya jadwal → barang dari SP awal
-              else d.rincian = lama.rincian.map((x) => { const o = H.item.find((y) => norm(y.nama) === norm(x.nama)); return o ? Object.assign({}, x, { ppn: x.ppn || o.ppn || "", satuan: x.satuan || o.satuan || "" }) : x; });
+              else d.rincian = lama.rincian.map((x) => { const o = H.item.find((y) => norm(y.nama) === norm(x.nama)); return o ? Object.assign({}, x, { ppn: x.ppn || o.ppn || "", satuan: satuanBenar(x.satuan) || satuanBenar(o.satuan) }) : x; });
               if (!Number(lama.nilai) && H.total != null) {
                 // adendum hanya jadwal: nilai = SP awal; adendum ubah jumlah: nilai = rincian adendum × (total SP awal / harga barang SP awal) (PPN ikut)
                 const dasar = jmlR(H.item), r = dasar ? H.total / dasar : 1;
@@ -1202,7 +1212,9 @@
                 const jmlR = (r) => r.reduce((s, x) => s + (Number(x.jumlah) || 0) * (Number(x.harga) || 0), 0), dasar = jmlR(lama.rincian);
                 if (dasar) d.nilai = Math.round(jmlR(H.item) * Number(lama.nilai) / dasar);
               }
-              d.rincian = rincianRiwayat(lama && lama.rincian, H.item, d.tglAdendum || "");
+              const adLama = ((lama && lama.riwayatAdendum) || []).find((r) => r.no === H.noAdendum) || (lama && lama.noAdendum === H.noAdendum ? { tgl: lama.tglAdendum } : {});
+              const dipakaiLain = ((lama && lama.riwayatAdendum) || []).some((r) => r.no !== H.noAdendum && r.tgl === adLama.tgl);
+              d.rincian = rincianRiwayat(lama && lama.rincian, H.item, d.tglAdendum || "", dipakaiLain ? "" : adLama.tgl);
               if (lama && lama.nilaiBayar === lama.nilai && H.total != null) d.nilaiBayar = H.total;
             }   // adendum hanya jadwal: nilai & rincian kontrak TIDAK diubah
             d.riwayatAdendum = ((lama && lama.riwayatAdendum) || []).filter((r) => r.no !== H.noAdendum)

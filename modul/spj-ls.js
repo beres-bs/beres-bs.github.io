@@ -118,7 +118,20 @@ App.daftarModul({
     const totPajak = (p, nilai) => pajakDari(p, nilai).reduce((s, x) => s + x.jml, 0);
     const laluTercatat = (p) => cairKontrak(p.kontrak).filter((x) => x.id !== p.id && (Number(x.termin) || 0) < (Number(p.termin) || 0)).reduce((s, x) => s + bruto(x), 0);
     const lalu = (p) => (p.laluManual === 0 || p.laluManual ? Number(p.laluManual) : laluTercatat(p));
-    const volLain = (p, i) => cairKontrak(p.kontrak).filter((x) => x.id !== p.id).reduce((s, x) => s + (Number(((x.items || [])[i] || {}).vol) || 0), 0);
+    const volLain = (p, i) => cairKontrak(p.kontrak).filter((x) => x.id !== p.id).reduce((s, x) => {
+      const a = x.items || [], nama = ((p.items || [])[i] || {}).nama, sama = (y) => y && nmBrg(y.nama) === nmBrg(nama), it = sama(a[i]) ? a[i] : a.find(sama) || (a.length === (p.items || []).length ? a[i] : null);   // urutan barang bisa berbeda bila kontraknya diupload ulang
+      return s + (Number((it || {}).vol) || 0); }, 0);
+    const nmBrg = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+    // rincian kontrak berubah (barang yang dulu tidak terbaca kini masuk): susun ulang barang pencairan mengikuti kontrak, volume yang sudah diisi tetap
+    function susunItem(p, c) {
+      const R = (c && c.rincian) || [], lama = p.items || [], pakai = new Set();
+      if (!lama.length || R.length <= lama.length) return false;
+      const asal = R.map((r) => { const j = lama.findIndex((y, k) => !pakai.has(k) && nmBrg(y.nama) === nmBrg(r.nama)); if (j >= 0) pakai.add(j); return j; });
+      if (pakai.size !== lama.length) return false;   // ada nama yang tidak ketemu → jangan ditebak
+      p.items = R.map((x, i) => (asal[i] >= 0 ? lama[asal[i]] : { nama: x.nama || "", satuan: x.satuan || "", harga: Number(x.harga) || 0, ppnTarif: ppnDariKontrak(c, i), vol: 0, volKontrak: Number(x.jumlah) || 0 }));
+      (p.kirim || []).forEach((k) => { const v = k.vol || []; k.vol = asal.map((j) => (j >= 0 ? Number(v[j]) || 0 : 0)); });
+      return true;
+    }
 
     // rekening belanja dari DPA sub-kegiatan (versi perubahan terakhir, selain itu murni)
     const rekDpa = (k, tgl) => { const RB = App.rincianBerlaku(k.rincianDpa, tgl || hariIni); return ((RB && RB.data.rekening) || []).filter((x) => x.kode); };
@@ -576,7 +589,7 @@ App.daftarModul({
       },
 
       ringkas: (p, x) => {
-        const items = (x.c.rincian || []).map((r, i) => ({ _i: i, nama: r.nama, vol: r.jumlah, satuan: r.satuan, harga: r.harga, ppnTarif: (p.items && p.items[i] && p.items[i].ppnTarif != null) ? p.items[i].ppnTarif : ppnDariKontrak(x.c, i) }));
+        const items = (x.c.rincian || []).map((r, i) => ({ _i: i, nama: r.nama, vol: r.jumlah, satuan: r.satuan, harga: r.harga, ppnTarif: ppnDariKontrak(x.c, i) }));   // seluruh kontrak, bukan hanya termin ini
         const waktu = String(x.c.waktu || "").replace(/^s\.?\s*d\.?\s*/i, "").trim();
         return `<section class="lembar-cetak surat">${kopS()}
         ${judul("RINGKASAN KONTRAK", null)}
@@ -623,6 +636,8 @@ App.daftarModul({
       if (!(p.items || []).length) a.push('Kontrak belum punya rincian barang. Isi di menu <a href="#/spj-kontrak">Kontrak & Pencairan</a> (klik baris kontraknya), lalu buat pencairan baru.');
       else if (!itemAktif(p).length) a.push("<b>Volume belum diisi.</b> Isi volume tiap pengiriman di bagian 3.");
       (p.items || []).forEach((it, i) => { const sisa = (Number(it.volKontrak) || 0) - volLain(p, i); if (Number(it.vol) > sisa) a.push(`Volume <b>${e(it.nama.split("\n")[0])}</b> (${rp(it.vol)}) melebihi sisa kontrak (${rp(sisa)}).`); });
+      const kc = P.cekSp(Object.assign({}, x.c, { nilai: x.nil }));
+      if ((p.items || []).length && kc.masalah.length) a.push(`<b>Rincian barang kontrak belum cocok dengan nilai kontraknya</b>${kc.cocok ? "" : ` (barang + PPN Rp ${rp(kc.hitung)}, nilai kontrak Rp ${rp(kc.nilai)}, selisih Rp ${rp(Math.abs(kc.selisih))})`}: ${e(kc.masalah.join("; "))}. Ringkasan Kontrak ikut tidak cocok. Upload ulang PDF ${x.c.noAdendum ? "adendum" : "SP"}-nya di menu <a href="#/kontrak-ekatalog">Kontrak e-Katalog</a>.`);
       if (x.nil && x.l + x.b > x.nil) a.push(`Jumlah pencairan s.d. termin ini (Rp ${rp(x.l + x.b)}) <b>melebihi nilai kontrak</b> (Rp ${rp(x.nil)}).`);
       if (Number(p.termin) > 1 && !cairKontrak(p.kontrak).some((y) => y.id !== p.id && Number(y.termin) < Number(p.termin)) && !(p.laluManual === 0 || p.laluManual))
         a.push(`Termin sebelumnya belum tercatat di aplikasi. Isi <b>Nilai dibayar s.d. termin lalu</b> supaya BA Pembayaran benar.`);
@@ -658,6 +673,10 @@ App.daftarModul({
           if (p.uraian === c0.paket) p.rekKode = "";   // uraian & rekening dicocokkan ulang dari barang
           ubah = true;
         } else if (R0.length) (p.items || []).forEach((it, i) => { const r = R0.find((y) => nm(y.nama) === nm(it.nama)) || R0[i]; if (r && Number(r.jumlah) !== Number(it.volKontrak)) { it.volKontrak = Number(r.jumlah) || 0; ubah = true; } });
+        if (susunItem(p, c0)) ubah = true;
+        // draf mengikuti kontrak terakhir: tarif PPN dan satuan yang dulu salah terbaca dibetulkan
+        if (c0 && (p.status || "Draf") === "Draf") (p.items || []).forEach((it) => { const j = R0.findIndex((y) => nm(y.nama) === nm(it.nama)); if (j < 0) return;
+          const t = ppnDariKontrak(c0, j), s = R0[j].satuan || ""; if (it.ppnTarif != null && Number(it.ppnTarif) !== t) { it.ppnTarif = t; ubah = true; } if (/^\(/.test(it.satuan || "") && s && s !== it.satuan) { it.satuan = s; ubah = true; } });
         if (c0 && !p.rekKode) { const r = rekGabung(c0); if (r.kode) { p.rekKode = r.kode; p.rekNama = r.nama || ""; if (!p.uraian || p.uraian === c0.paket) p.uraian = r.uraian; ubah = true; } }
         // uraian lama = nama paket (mis. "A MM Koordinasi Penyusunan") → ganti dengan nama rekening belanja
         if (c0 && p.rekNama && (!p.uraian || p.uraian === c0.paket)) { const r = rekGabung(c0); p.uraian = p.rekKode === r.kode ? r.uraian : uraianGabung(p.rekNama.split(/\s*,\s*(?=Belanja)/)); ubah = true; }

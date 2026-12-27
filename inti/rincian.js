@@ -71,9 +71,10 @@
         <div class="tabel-bungkus"><table class="${bisa ? "edit-item" : ""} rincian-kini"><thead><tr><th style="width:40px">No</th><th>Barang / Jasa</th><th class="angka" style="width:95px">Jumlah</th><th style="width:95px">Satuan</th><th class="angka" style="width:130px">Harga (Rp)</th><th class="angka" style="width:130px">Jumlah (Rp)</th><th>${bisa ? "" : "PPN"}</th></tr></thead>
           <tbody>${bisa ? asal.map(barisUbah).join("") : asal.map(barisBaca).join("") || '<tr><td colspan="7" class="kosong">Belum ada rincian barang/jasa.</td></tr>'}</tbody>
           <tfoot><tr class="total"><td></td><td colspan="4">Jumlah harga barang / jasa</td><td class="angka tot">0</td><td></td></tr>
-            <tr class="total"><td></td><td colspan="4">Nilai kontrak / SP (termasuk PPN / ongkos kirim bila ada)</td>
+            <tr><td></td><td colspan="4">PPN <span class="kecil ket-ppn"></span></td><td class="angka tot-ppn">-</td><td></td></tr>
+            <tr class="total"><td></td><td colspan="4">Nilai kontrak / SP (termasuk PPN bila ada)</td>
               <td class="angka">${bisa ? `<input class="nilai" inputmode="decimal" value="${angkaTeks(c.nilai)}" style="text-align:right;width:100%">` : App.rp(c.nilai || 0)}</td><td></td></tr>
-            ${bisa ? '<tr><td></td><td colspan="6" class="kecil"><a href="#" data-samakan>Samakan nilai kontrak dengan jumlah rincian</a> <span class="selisih"></span></td></tr>' : ""}</tfoot></table></div>
+            <tr><td></td><td colspan="6" class="kecil"><span class="selisih"></span>${bisa ? ' <a href="#" data-samakan>Samakan nilai kontrak dengan jumlah barang + PPN</a>' : ""}</td></tr></tfoot></table></div>
       </div>
       <div class="dialog-kaki">
         ${(opsi.tombol || []).map((t, i) => `<button class="tombol ${t.kelas || ""}" type="button" data-tbl="${i}">${App.esc(t.label)}</button>`).join("")}
@@ -108,11 +109,15 @@
           tr.querySelector(".no").textContent = i + 1;
           tr.querySelector(".sub").textContent = s ? App.rp(s) : "-";
         });
-        const nv = App.angka(dlg.querySelector(".nilai").value) || 0;
-        dlg.querySelector(".selisih").textContent = nv && tot && nv !== tot ? `· selisih nilai kontrak − rincian: Rp ${App.rp(nv - tot)} (PPN / ongkos kirim?)` : "";
       } else tot = asal.reduce((s, x) => s + (x.jumlah || 0) * (x.harga || 0), 0);
       dlg.querySelector(".tot").textContent = App.rp(tot);
-      return tot;
+      const P = App.Persediaan;
+      if (!P || !P.cekSp) return tot;
+      const k = P.cekSp(Object.assign({}, c, { rincian: bisa ? bacaItem() : asal, nilai: bisa ? App.angka(dlg.querySelector(".nilai").value) || 0 : c.nilai }));
+      dlg.querySelector(".tot-ppn").textContent = k.ppn ? App.rp(k.ppn) : "-";
+      dlg.querySelector(".ket-ppn").textContent = "(" + k.jenis.toLowerCase() + ")";
+      dlg.querySelector(".selisih").textContent = k.masalah.length ? "⚠ " + (k.cocok || !k.nilai ? "" : "Selisih Rp " + App.rp(Math.abs(k.selisih)) + ": ") + k.masalah.join("; ") + ". Upload ulang PDF SP ini, atau perbaiki di tabel." : "✅ Cocok: jumlah barang + PPN sama dengan nilai kontrak.";
+      return k.hitung;
     }
 
     if (bisa) {
@@ -180,6 +185,7 @@
       };
     }
     hitung();
+    if (!App.Persediaan) App.muatSkrip("inti/persediaan.js").then(hitung).catch((x) => console.error(x));
     dlg.showModal();
   });
 })();

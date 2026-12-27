@@ -89,9 +89,24 @@
     const calon = [...new Set([tertulis === 0.12 ? 0.11 : tertulis, tertulis])], nilai = Number(c && c.nilai) || 0;
     if (!kena.length) { const s = jml(it); if (!s || !nilai) return { tarif: 0, semua: true }; const r = nilai / s - 1; const t = [0, ...calon].sort((a, b) => Math.abs(a - r) - Math.abs(b - r))[0]; return { tarif: Math.abs(t - r) < 0.004 ? t : 0, semua: true }; }
     if (!nilai) return { tarif: calon[0] };
+    if (Math.abs(jml(it) - nilai) <= 1) return { tarif: 0, semua: true };   // tanda PPN masih dari SP awal, tetapi PPN-nya sudah dihapus lewat adendum
     return { tarif: calon.sort((a, b) => Math.abs(jml(bebas) + jml(kena) * (1 + a) - nilai) - Math.abs(jml(bebas) + jml(kena) * (1 + b) - nilai))[0] };
   };
   P.ppnSp = (c, i) => { const t = P.tarifPpnSp(c), r = ((c && c.rincian) || [])[i] || {}; return t.semua ? t.tarif : /\d/.test(r.ppn || "") ? t.tarif : 0; };
+  /* COCOKKAN NILAI KONTRAK: jumlah barang + PPN harus = nilai SP / kontrak.
+     → { dpp, ppn, hitung, nilai, selisih, cocok, jenis: "Tanpa PPN" | "Semua kena PPN" | "Sebagian kena PPN", masalah: [teks], tanda: "✅" | "⚠" } */
+  P.cekSp = (c) => {
+    const it = (c && c.rincian) || [], nilai = Number(c && c.nilai) || 0;
+    let dpp = 0, ppn = 0, kena = 0;
+    it.forEach((x, i) => { const d = Math.round((Number(x.jumlah) || 0) * (Number(x.harga) || 0)), t = P.ppnSp(c, i); dpp += d; ppn += Math.round(d * t); if (t) kena++; });
+    const hitung = dpp + ppn, selisih = nilai - hitung, cocok = !!it.length && !!nilai && Math.abs(selisih) <= Math.max(10, it.length), masalah = [];
+    if (!it.length) masalah.push("rincian barang belum ada");
+    else if (!nilai) masalah.push("nilai kontrak masih kosong");
+    else if (!cocok && c.noAdendum && it.every((x) => !x.ppn)) masalah.push("tanda PPN di adendum belum terbaca");
+    else if (!cocok) masalah.push(selisih > 0 ? "ada barang yang belum masuk (atau ada ongkos kirim)" : "rincian barang lebih besar dari nilai kontrak");
+    if (it.some((x) => /^\(.*gr\)$/i.test(x.satuan || ""))) masalah.push("adendum dibaca aplikasi versi lama: satuan barang dan tanggal adendum belum benar");
+    return { dpp, ppn, hitung, nilai, selisih, cocok, jenis: !kena ? "Tanpa PPN" : kena === it.length ? "Semua kena PPN" : "Sebagian kena PPN", masalah, tanda: masalah.length ? "⚠" : "✅" };
+  };
   const namaBarang = (b) => [b.nama].concat(b.alias || []).map(P.normNama);
   // semua pilihan untuk barang ini di SP sebuah sub-kegiatan (kontrakId: hanya SP itu)
   P.pilihanDi = (D, b, sub, kontrakId) => {

@@ -156,7 +156,23 @@ App.daftarModul({
         <table class="ctk-info"><tbody><tr><td>Nama Perangkat Daerah</td><td>: ${App.esc(kop.opd || K.instansi || "")}</td></tr></tbody></table>
         ${App.tabelAdendum(spAd, { cetak: true, judul: (c) => `${App.esc(c.paket || "(tanpa nama paket)")}<br>${App.esc(c.noSp || "-")}${c.tglSp ? " tanggal " + App.esc(App.tglTeks(c.tglSp)) : ""}${(petaPny[c.penyedia] || {}).nama ? " · " + App.esc(petaPny[c.penyedia].nama) : ""}<br>${App.esc(labelKeg(petaKeg[c.kegiatan]))}` })}
         <p class="kecil">Jumlah per barang belum termasuk PPN. Harga memakai harga yang berlaku sekarang. Pagu dan rekap lain memakai nilai sesudah adendum.</p></section>`;
-    const halaman = () => (st.pilih ? daftarSp(st.pilih) : !st.rekap ? ringkasan() : st.rekap === "ad" ? rekapAdendum() : !D ? '<div class="kartu kosong">Menghitung rekening…</div>' : st.rek ? barangRek(st.rek) : st.rekap === "rek" ? rekapRek() : rekapSubRek());
+    // jumlah barang + PPN dibandingkan dengan nilai kontrak (yang perlu diperiksa di atas)
+    function rekapCocok() {
+      const a = ekat.map((c) => ({ c, k: App.Persediaan.cekSp(c) })).sort((x, y) => !x.k.masalah.length - !y.k.masalah.length || urutKeg(petaKeg[x.c.kegiatan] ? x.c.kegiatan : "_tanpa", petaKeg[y.c.kegiatan] ? y.c.kegiatan : "_tanpa") || String(x.c.tglSp || "").localeCompare(String(y.c.tglSp || "")));
+      const salah = a.filter((r) => r.k.masalah.length).length, t = (f) => a.reduce((s, r) => s + r.k[f], 0);
+      const tb = a.map(({ c, k }, i) => `<tr class="baris-klik" data-sp="${App.esc(c.id)}" title="Klik untuk rincian SP"><td class="tengah">${i + 1}</td>
+          <td class="kecil">${App.esc(c.noSp || "(tanpa nomor)")}${c.noAdendum ? `<br>↳ diadendum (${App.esc(adPendek(c))})` : ""}</td><td>${App.esc(c.paket || "")}<div class="kecil">${App.esc(labelKeg(petaKeg[c.kegiatan]))}</div></td>
+          <td class="angka">${n(k.dpp)}</td><td class="angka">${n(k.ppn)}</td><td class="angka">${n(k.hitung)}</td><td class="angka"><b>${n(k.nilai)}</b></td><td class="angka${k.cocok ? "" : " merah"}">${k.cocok ? "-" : App.rp(k.selisih)}</td>
+          <td class="kecil">${k.jenis}${k.masalah.length ? `<div class="merah">⚠ ${App.esc(k.masalah.join("; "))}. <span class="tak-cetak">Upload ulang PDF ${c.noAdendum ? "ADENDUM-nya" : "SP-nya"}.</span></div>` : " · cocok"}</td></tr>`).join("");
+      return `<section class="lembar-cetak" data-nama="Kontrak e-Katalog Cocok Nilai dan PPN">
+        <div class="pita tak-cetak">${salah ? `⚠ <b>${salah} dari ${a.length} kontrak perlu diupload ulang</b> (ada di baris paling atas). Buka daftar SP sub-kegiatannya, klik ⤒ Upload SP, pilih file PDF yang sama. Data lama diganti, tidak dobel.` : `✅ Semua ${a.length} kontrak cocok: jumlah barang + PPN sama dengan nilai kontraknya.`}</div>
+        <div class="ctk-judul">PENCOCOKAN NILAI KONTRAK E-KATALOG DENGAN RINCIAN BARANG DAN PPN<br>TAHUN ANGGARAN ${T}</div>
+        <table class="ctk-info"><tbody><tr><td>Nama Perangkat Daerah</td><td>: ${App.esc(kop.opd || K.instansi || "")}</td></tr></tbody></table>
+        <table class="ctk-tabel" data-lebar="3,17,25,10,8,10,10,7,10"><thead><tr><th>No</th><th>No. Kontrak / SP</th><th>Paket / Sub Kegiatan</th><th>Jumlah Barang (Rp)</th><th>PPN (Rp)</th><th>Barang + PPN (Rp)</th><th>Nilai Kontrak (Rp)</th><th>Selisih (Rp)</th><th>Keterangan</th></tr></thead>
+        <tbody>${tb || '<tr><td colspan="9" class="kosong">Belum ada Surat Pesanan e-Katalog.</td></tr>'}<tr class="ctk-tebal ctk-jumlah"><td></td><td colspan="2">JUMLAH</td><td class="angka">${n(t("dpp"))}</td><td class="angka">${n(t("ppn"))}</td><td class="angka">${n(t("hitung"))}</td><td class="angka">${n(t("nilai"))}</td><td class="angka">${n(t("nilai") - t("hitung"))}</td><td></td></tr></tbody></table>
+        <p class="kecil">Harga di Surat Pesanan belum termasuk PPN. Golongan PPN 12% dihitung 11% dari harga barang (12% × 11/12), sama seperti di PDF. Nilai kontrak yang diadendum = nilai sesudah adendum.</p></section>`;
+    }
+    const halaman = () => (st.pilih ? daftarSp(st.pilih) : !st.rekap ? ringkasan() : st.rekap === "ad" ? rekapAdendum() : st.rekap === "cocok" && D ? rekapCocok() : !D ? '<div class="kartu kosong">Menghitung rekening…</div>' : st.rek ? barangRek(st.rek) : st.rekap === "rek" ? rekapRek() : rekapSubRek());
 
     const selisihAd = (v) => { v = Math.round(v); return !v ? "tetap" : v < 0 ? "(" + App.rp(-v) + ")" : App.rp(v); };
     function daftarSp(kid) {
@@ -329,7 +345,7 @@ App.daftarModul({
       <div class="kartu tak-cetak"><div class="baris-alat">
         ${bisaImpor ? '<button class="tombol utama" type="button" data-impor>⤒ Upload SP</button><input type="file" accept=".pdf" multiple hidden data-file>' : ""}
         ${bisaUbah ? '<button class="tombol" data-tambah-sp>＋ Tambah SP</button>' : ""}
-        <label class="centang-ringan p-rekap">Rekap: <select class="s-rekap">${[["", "Per sub-kegiatan"], ["subrek", "Per sub-kegiatan + rekening belanja"], ["rek", "Per rekening belanja"], ["ad", `Sebelum & sesudah adendum (${spAd.length} kontrak)`]].map(([v, t]) => `<option value="${v}"${v === st.rekap ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label class="centang-ringan p-rekap">Rekap: <select class="s-rekap">${[["", "Per sub-kegiatan"], ["subrek", "Per sub-kegiatan + rekening belanja"], ["rek", "Per rekening belanja"], ["ad", `Sebelum & sesudah adendum (${spAd.length} kontrak)`], ["cocok", "Cocokkan nilai kontrak & PPN"]].map(([v, t]) => `<option value="${v}"${v === st.rekap ? " selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="centang-ringan"><input type="checkbox" class="s-semua"${st.semuaSub ? " checked" : ""}> Tampilkan semua sub-kegiatan</label>
         <button class="tombol" type="button" data-rek-sp title="Rekening belanja tiap barang di SP, mengikuti DPA sub-kegiatannya">🔗 Cocokkan SP – DPA</button>
         <button class="tombol" data-cetak>🖨 Cetak</button>
@@ -358,6 +374,8 @@ App.daftarModul({
     App.muatSkrip("inti/persediaan.js").then(() => App.muatSkrip("inti/rekening-sp.js")).then(() => App.db.semua("barang").catch(() => [])).then((barang) => {
       D = { tahun: T, kontrak: kontrakSemua, petaKeg, barang };
       if (st.rekap && !st.pilih && el.querySelector(".s-rekap")) gambar();
+      const salah = ekat.filter((c) => App.Persediaan.cekSp(c).masalah.length).length, oC = el.querySelector('.s-rekap option[value="cocok"]');
+      if (salah && oC) oC.textContent += ` (${salah} perlu diperiksa)`;
       const n = App.barisRekeningSp(D).filter((r) => r.status === "periksa" || r.status === "tidak").length;
       if (n) tRek.textContent = `🔗 Cocokkan SP – DPA (${n} perlu diperiksa)`;
     }).catch((x) => console.error(x));
