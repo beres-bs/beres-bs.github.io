@@ -105,6 +105,8 @@
     else if (!cocok && c.noAdendum && it.every((x) => !x.ppn)) masalah.push("tanda PPN di adendum belum terbaca");
     else if (!cocok) masalah.push(selisih > 0 ? "ada barang yang belum masuk (atau ada ongkos kirim)" : "rincian barang lebih besar dari nilai kontrak");
     if (it.some((x) => /^\(.*gr\)$/i.test(x.satuan || ""))) masalah.push("adendum dibaca aplikasi versi lama: satuan barang dan tanggal adendum belum benar");
+    if (c && c.noAdendum && !c.penyedia) masalah.push("SP awal belum diupload: penyedia, PPK dan PPTK masih kosong");
+    if (c && c.noAdendum && Number(c.nilaiAwal) === nilai && it.some((x) => x.jumlahLama != null && Number(x.jumlahLama) !== Number(x.jumlah))) masalah.push("nilai sebelum adendum belum benar");
     return { dpp, ppn, hitung, nilai, selisih, cocok, jenis: !kena ? "Tanpa PPN" : kena === it.length ? "Semua kena PPN" : "Sebagian kena PPN", masalah, tanda: masalah.length ? "⚠" : "✅" };
   };
   const namaBarang = (b) => [b.nama].concat(b.alias || []).map(P.normNama);

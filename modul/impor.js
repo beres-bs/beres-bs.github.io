@@ -907,8 +907,8 @@
         });
         const lTotal = its.find((i) => /^Total Harga$/i.test(i.t));
         if (lTotal && H.total == null) {
-          const v = its.filter((i) => /^Rp/.test(i.t) && i.x > 450 && i.y <= lTotal.y + 3 && i.y >= lTotal.y - 16).sort((a, b) => b.y - a.y);
-          if (v.length) { H.totalLama = uangSp(v[0].t); H.total = uangSp(v[v.length - 1].t); }
+          const v = its.filter((i) => /^Rp/.test(i.t) && i.x > 450 && i.y <= lTotal.y + 10 && i.y >= lTotal.y - 16).sort((a, b) => b.y - a.y);
+          if (v.length) { if (v.length > 1) H.totalLama = uangSp(v[0].t); H.total = uangSp(v[v.length - 1].t); }   // satu nilai saja = nilai tidak berubah
         }
       }
     });
@@ -939,7 +939,7 @@
       if (!H.tglAdendum) H.peringatan.push("Tanggal adendum (“Dibuat Pada”) tidak terbaca — isi Tanggal adendum di menu Kontrak.");
     }
     // "31 Oktober 2026 - 31 Oktober 2026" → "31 Oktober 2026"
-    const bagianSelesai = H.selesai.split(/\s+-\s+/);
+    H.selesai = H.selesai.replace(/\b(Senin|Selasa|Rabu|Kamis|Jumat|Sabtu|Minggu),\s*/gi, ""); const bagianSelesai = H.selesai.split(/\s+-\s+/);
     if (bagianSelesai.length === 2 && bagianSelesai[0].trim() === bagianSelesai[1].trim()) H.selesai = bagianSelesai[0].trim();
     if (!H.noSp) H.peringatan.push("No. Surat Pesanan tidak terbaca.");
     if (H.total == null && !H.hanyaWaktu) H.peringatan.push("Total pembayaran tidak terbaca.");
@@ -1052,7 +1052,7 @@
       const kegKode = H.kodeSub ? kegiatan.find((k) => k.kode === H.kodeSub && k.tahun == tahun) : null;
       const kegLama = lama && lama.kegiatan ? kegiatan.find((k) => k.id === lama.kegiatan) : null;
       const keg = kegTujuan || kegKode || kegLama || null;
-      const bedaKode = !!(kegTujuan && H.kodeSub && kegTujuan.kode !== H.kodeSub);
+      if (keg) H.peringatan = H.peringatan.filter((t) => !/^Kode sub-kegiatan tidak ada/.test(t)); const bedaKode = !!(kegTujuan && H.kodeSub && kegTujuan.kode !== H.kodeSub);
       const pny = H.penyedia.nama ? penyedia.find((p) => (H.penyedia.npwp && digit(p.npwp) && digit(p.npwp) === digit(H.penyedia.npwp)) || norm(p.nama) === norm(H.penyedia.nama)) : null;
       const ppk = H.ppk.nama ? pejabat.find((p) => norm(p.nama).startsWith(norm(H.ppk.nama))) : null;
       const adaDiBatch = H.adendum && ok.some((x) => !x.adendum && x.noSp === H.noSp);
@@ -1182,7 +1182,7 @@
               penyedia: b.pny ? b.pny.id : (lama && lama.penyedia) || "",
               ppk: b.ppk ? b.ppk.id : (lama && lama.ppk) || "",
               pptk: (lama && lama.pptk) || ((App.pptkDari(dlg.querySelector('[data-keg="' + i + '"]').value, { penandatangan: pejabat, kegiatan, kontrak: kontrakLama }) || {}).id || ""),
-              tglSp: H.tanggal, waktu: H.selesai ? "s.d. " + H.selesai : (lama && lama.waktu) || "",
+              tglSp: H.tanggal, waktu: lama && lama.waktu && (lama.riwayatAdendum || []).some((r) => r.selesai) ? lama.waktu : H.selesai ? "s.d. " + H.selesai : (lama && lama.waktu) || "",
               termin: H.termin || (lama && lama.termin) || "Tahap I",
               status: (lama && lama.status) || "Draf",
             });
@@ -1206,7 +1206,8 @@
             else if (!(lama && lama.tglAdendum && lama.noAdendum === H.noAdendum)) delete d.tglAdendum;
             if (H.selesai) d.waktu = "s.d. " + H.selesai;   // Tanggal Penyelesaian terbaru
             if (!H.hanyaWaktu && H.item.length) {
-              d.nilaiAwal = (lama && lama.nilaiAwal) || H.totalLama;
+              // nilai SEBELUM adendum pertama = SP awal: dari PDF adendum, selain itu dari SP awal yang tersimpan
+              d.nilaiAwal = (H.adNo === 1 && H.totalLama) || (lama && (lama.nilaiAwal || (!lama.noAdendum && Number(lama.nilai)))) || H.totalLama || H.total;
               if (H.total != null) d.nilai = H.total;
               else if (lama && Number(lama.nilai) && (lama.rincian || []).length) {   // "Total Harga" tidak terbaca: hitung dari jumlah baru × harga (rasio PPN dari kontrak lama)
                 const jmlR = (r) => r.reduce((s, x) => s + (Number(x.jumlah) || 0) * (Number(x.harga) || 0), 0), dasar = jmlR(lama.rincian);

@@ -589,8 +589,8 @@ App.daftarModul({
       },
 
       ringkas: (p, x) => {
-        const items = (x.c.rincian || []).map((r, i) => ({ _i: i, nama: r.nama, vol: r.jumlah, satuan: r.satuan, harga: r.harga, ppnTarif: ppnDariKontrak(x.c, i) }));   // seluruh kontrak, bukan hanya termin ini
-        const waktu = String(x.c.waktu || "").replace(/^s\.?\s*d\.?\s*/i, "").trim();
+        const items = (x.c.rincian || []).map((r, i) => ({ _i: i, nama: r.nama, vol: r.jumlah, satuan: r.satuan, harga: r.harga, ppnTarif: ppnDariKontrak(x.c, i) })).filter((r) => Number(r.vol));   // seluruh kontrak, bukan hanya termin ini; barang yang dikeluarkan lewat adendum (volume 0) tidak ditulis
+        const waktu = String(x.c.waktu || "").replace(/^s\.?\s*d\.?\s*/i, "").replace(/\b(Senin|Selasa|Rabu|Kamis|Jumat|Sabtu|Minggu),\s*/gi, "").trim();
         return `<section class="lembar-cetak surat">${kopS()}
         ${judul("RINGKASAN KONTRAK", null)}
         <p>Untuk kegiatan yang dananya berasal dari APBD:</p>

@@ -163,7 +163,7 @@ App.daftarModul({
       const tb = a.map(({ c, k }, i) => `<tr class="baris-klik" data-sp="${App.esc(c.id)}" title="Klik untuk rincian SP"><td class="tengah">${i + 1}</td>
           <td class="kecil">${App.esc(c.noSp || "(tanpa nomor)")}${c.noAdendum ? `<br>↳ diadendum (${App.esc(adPendek(c))})` : ""}</td><td>${App.esc(c.paket || "")}<div class="kecil">${App.esc(labelKeg(petaKeg[c.kegiatan]))}</div></td>
           <td class="angka">${n(k.dpp)}</td><td class="angka">${n(k.ppn)}</td><td class="angka">${n(k.hitung)}</td><td class="angka"><b>${n(k.nilai)}</b></td><td class="angka${k.cocok ? "" : " merah"}">${k.cocok ? "-" : App.rp(k.selisih)}</td>
-          <td class="kecil">${k.jenis}${k.masalah.length ? `<div class="merah">⚠ ${App.esc(k.masalah.join("; "))}. <span class="tak-cetak">Upload ulang PDF ${c.noAdendum ? "ADENDUM-nya" : "SP-nya"}.</span></div>` : " · cocok"}</td></tr>`).join("");
+          <td class="kecil">${k.jenis}${k.masalah.length ? `<div class="merah">⚠ ${App.esc(k.masalah.join("; "))}. <span class="tak-cetak">Upload ulang PDF ${c.noAdendum ? (c.penyedia ? "ADENDUM-nya" : "SP AWAL dan ADENDUM-nya") : "SP-nya"}.</span></div>` : " · cocok"}</td></tr>`).join("");
       return `<section class="lembar-cetak" data-nama="Kontrak e-Katalog Cocok Nilai dan PPN">
         <div class="pita tak-cetak">${salah ? `⚠ <b>${salah} dari ${a.length} kontrak perlu diupload ulang</b> (ada di baris paling atas). Buka daftar SP sub-kegiatannya, klik ⤒ Upload SP, pilih file PDF yang sama. Data lama diganti, tidak dobel.` : `✅ Semua ${a.length} kontrak cocok: jumlah barang + PPN sama dengan nilai kontraknya.`}</div>
         <div class="ctk-judul">PENCOCOKAN NILAI KONTRAK E-KATALOG DENGAN RINCIAN BARANG DAN PPN<br>TAHUN ANGGARAN ${T}</div>
