@@ -759,6 +759,26 @@
     async ambil(k, id) { return this._baca(k).find((x) => x.id === id) || null; },
   };
 
+  /* Firestore menolak "daftar di dalam daftar" dan nilai undefined (di mode coba keduanya diterima, jadi galatnya baru muncul saat online).
+     Sebelum disimpan: daftar bersarang dibungkus { _larik: […] } dan undefined dibuang; saat dibaca bungkusnya dibuka lagi. */
+  const objekBiasa = (v) => { if (!v || typeof v !== "object") return false; const p = Object.getPrototypeOf(v); return p === Object.prototype || p === null; };
+  const bungkus = (v) => {
+    if (Array.isArray(v)) return Array.from(v, (x) => (Array.isArray(x) ? { _larik: bungkus(x) } : x === undefined ? null : bungkus(x)));
+    if (!objekBiasa(v)) return v;
+    const r = {};
+    Object.keys(v).forEach((k) => { if (v[k] !== undefined) r[k] = bungkus(v[k]); });
+    return r;
+  };
+  const bukaBungkus = (v) => {
+    if (Array.isArray(v)) return v.map(bukaBungkus);
+    if (!objekBiasa(v)) return v;
+    if (Array.isArray(v._larik)) return v._larik.map(bukaBungkus);
+    const r = {};
+    Object.keys(v).forEach((k) => (r[k] = bukaBungkus(v[k])));
+    return r;
+  };
+  App._bungkusData = { bungkus, buka: bukaBungkus };   // untuk pengujian
+
   const FB_VER = "10.12.2";
   const Firebase = {
     nama: "Online (Firebase)",
@@ -878,13 +898,13 @@
     async semua(k, tahun) {
       const q = tahun ? this._kol(k).where("tahun", "==", tahun) : this._kol(k);
       const snap = await q.get();
-      return snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
+      return snap.docs.map((d) => Object.assign({}, bukaBungkus(d.data()), { id: d.id }));
     },
     async simpan(k, d) {
       const data = Object.assign({}, d);
       const id = data.id || this._kol(k).doc().id;
       delete data.id;
-      await this._kol(k).doc(id).set(data);
+      await this._kol(k).doc(id).set(bungkus(data));
       return Object.assign({}, data, { id: id });
     },
     async simpanBanyak(k, list) {
@@ -895,7 +915,7 @@
           const data = Object.assign({}, d);
           const id = data.id || this._kol(k).doc().id;
           delete data.id;
-          batch.set(this._kol(k).doc(id), data);
+          batch.set(this._kol(k).doc(id), bungkus(data));
           hasil.push(Object.assign({}, data, { id: id }));
         });
         await batch.commit();
@@ -910,7 +930,7 @@
         await batch.commit();
       }
     },
-    async ambil(k, id) { const d = await this._kol(k).doc(id).get(); return d.exists ? Object.assign({}, d.data(), { id: d.id }) : null; },
+    async ambil(k, id) { const d = await this._kol(k).doc(id).get(); return d.exists ? Object.assign({}, bukaBungkus(d.data()), { id: d.id }) : null; },
   };
 
   // "otomatis": dibuka dari file di laptop -> lokal; dibuka dari internet -> firebase

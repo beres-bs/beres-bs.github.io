@@ -15,6 +15,7 @@ App.daftarModul({
     const st = { sub: "", bulan: App.bulanIni(), tab: "masuk" };
     try { Object.assign(st, JSON.parse(sessionStorage.getItem("transaksi_sub") || "{}"), JSON.parse(sessionStorage.getItem("persediaan_sub_tab") || "{}")); } catch (e) {}
     if (!pilihSub.some((x) => x.nilai === st.sub)) st.sub = (pilihSub[0] || {}).nilai || "";
+    const bisaSaldo = Number(T) > (App.K.tahunAwal || Number(T)) && App.bolehTulis("persediaan-sub");   // tahun pertama aplikasi tidak punya tahun lalu
     const TAB = [["masuk", "📥 Barang Masuk (Pembelian)"], ["keluar", "📤 Barang Keluar (Pemakaian)"], ["laporan", "🖨 Cetak Laporan"], ["kontrol", "📊 Kontrol DPA"], ["kontrolk", "📑 Kontrol Kontrak/SP"]];
     // tab Kontrol DPA (DPA vs pembelian vs SPJ Fungsional) dan Kontrol Kontrak/SP (SP vs pembelian), s.d. bulan terpilih
     async function tabKontrol(wadah, jenis) {
@@ -47,6 +48,7 @@ App.daftarModul({
           <label><b>Bulan</b> <select class="c-bulan">${App.pilihanBulan().map((b) => `<option value="${b.nilai}"${b.nilai == st.bulan ? " selected" : ""}>${b.label}</option>`).join("")}</select></label>
         </div>
         <div class="baris-alat tab-persediaan" style="margin-top:6px"><b>2.</b> ${TAB.map(([k, t]) => `<button class="tombol" type="button" data-tab="${k}">${t}</button>`).join("")}</div>
+        ${bisaSaldo ? `<div class="baris-alat" style="margin-top:6px"><button class="tombol" type="button" data-saldo-lalu>⤓ Ambil saldo akhir ${T - 1}</button><span class="kecil">Awal tahun: sisa barang 31 Desember ${T - 1} dijadikan saldo awal ${T}. Diperiksa dulu sebelum disimpan.</span></div>` : ""}
       </div>
       <div class="wadah-tab"></div>`;
     const wadah = el.querySelector(".wadah-tab");
@@ -76,6 +78,13 @@ App.daftarModul({
     });
     el.querySelector(".c-bulan").onchange = (e) => { st.bulan = Number(e.target.value); gambar(); };
     el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { st.tab = b.dataset.tab; gambar(); }));
+    const tSaldo = el.querySelector("[data-saldo-lalu]");
+    if (tSaldo) tSaldo.onclick = async () => {
+      tSaldo.disabled = true;
+      try { await App.muatSkrip("inti/saldo-awal.js"); if (await App.ambilSaldoAkhir()) { st.bulan = 1; el.querySelector(".c-bulan").value = "1"; st.tab = "masuk"; await gambar(); } }
+      catch (e) { console.error(e); App.toast("Gagal mengambil saldo: " + e.message, 7000); }
+      tSaldo.disabled = false;
+    };
     await gambar();
   },
 });
