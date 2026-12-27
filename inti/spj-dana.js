@@ -66,7 +66,7 @@ App.spjDana = (c) => {
   const dok = {
     npd: (p, x) => { const d = dana(p);
       return `<section class="lembar-cetak surat npd-lembar">
-        <div class="tengah" style="text-align:center;font-weight:bold;line-height:1.45">PEMERINTAH KABUPATEN ${e(KAB.toUpperCase())}<br>NOTA PENCAIRAN DANA (NPD)<br><span style="font-weight:normal">Nomor : ${e(noNpd(p))}</span></div>
+        <div class="tengah" style="text-align:center;font-weight:bold;line-height:1.45">PEMERINTAH KABUPATEN ${e(KAB.toUpperCase())}<br>${App.barisKop().opd.filter((b) => !/^\s*\(.*\)\s*$/.test(b)).map((b) => e(b) + "<br>").join("")}NOTA PENCAIRAN DANA (NPD)<br><span style="font-weight:normal">Nomor : ${e(noNpd(p))}</span></div>
         <div class="npd-kotak"><p style="margin:2px 0;text-align:left"><b>BENDAHARA PENGELUARAN</b><br>SKPD : ${e(OPD)}<br>Supaya mencairkan dana kepada :</p>
           <table class="tanpa-garis daftar-no">${[["Pejabat Pelaksana Teknis Kegiatan", e(x.pptk.nama || TITIK)], ["Program", e(d.k.program || TITIK)], ["Kegiatan", e(d.k.kegiatan || TITIK)], ["Sub Kegiatan", e(((d.k.kode || "") + " " + (d.k.nama || "")).trim())],
             ["Nomor DPA / DPPA-SKPD", e(noDpa(p) || TITIK)], ["Tahun Anggaran", T], ["Jumlah Dana Yang Diminta", `<b>Rp ${angka(d.tot.ini)}</b><br><i>${e(rupiahHuruf(d.tot.ini))}</i>`]]
