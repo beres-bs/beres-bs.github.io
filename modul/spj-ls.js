@@ -48,6 +48,7 @@ App.daftarModul({
 
     // ---------- data ----------
     await App.muatSkrip("inti/persediaan.js");
+    await App.muatDpa();   // nomor & tanggal DPA
     const P = App.Persediaan;
     let DP = null, cRekBarang = new Map();   // data untuk P.rekeningSpj (sumber rekening yang sama dengan persediaan)
     let kegiatan = [], kontrak = [], penyedia = [], pejabat = [], cair = [], cairSemua = [], gagalMuat = [], fmt = null;
@@ -267,7 +268,7 @@ App.daftarModul({
         kirim: [{ tanggal: hariIni, vol: (c.rincian || []).map(() => 0), noBapb: "", noBasthp: "" }],
         pajak: prev ? (prev.pajak || []).map((x) => Object.assign({}, x)) : pajakAwal([rek.nama, c.paket].concat((c.rincian || []).map((x) => x.nama)).join(" "))
           .concat((c.rincian || []).some((x, i) => ppnDariKontrak(c, i) > 0) ? [{ nama: "PPN 11%", tarif: 11, dasar: "dpp" }] : []),
-        dpaNo: prev ? prev.dpaNo || "" : akhir.dpaNo || "", dpaTgl: prev ? prev.dpaTgl || "" : akhir.dpaTgl || "",
+        dpaNo: "", dpaTgl: "",   // kosong = otomatis dari file DPA menurut tanggal berkas (dpaNoOf / dpaTglOf)
         rekKode: rek.kode || "", rekNama: rek.nama || "", uraian: rek.uraian || rek.nama || c.paket || "",
         jenisBelanja: (prev && prev.jenisBelanja) || jenisDariRek(rek.kode || ""),
         program: (prev && prev.program) || k.program || "", kegiatanNama: (prev && prev.kegiatanNama) || k.kegiatan || "",
@@ -355,6 +356,7 @@ App.daftarModul({
     const POLA_AWAL = "900/{no}/{jenis}/" + SING + "/{bidang}/{bulan}/{tahun}";
     const JENIS_AWAL = { sp: "", bapb: "BAPB", basthp: "BASTHP", bap: "BAP", sptj: "SPTJ", sptjm: "SPP-LS", data: "DK" };
     const JENIS_LABEL = { sp: "Surat Pesanan", bapb: "BA Pemeriksaan", basthp: "BA Serah Terima", bap: "BA Pembayaran", sptj: "SPTJ PA", sptjm: "SPTJM", data: "Pengantar Data Kontrak" };
+    const dpaOto = (p) => App.dpaPada(p.kegiatan, p.tanggal || hariIni), dpaNoOf = (p) => p.dpaNo || dpaOto(p).no, dpaTglOf = (p) => p.dpaTgl || (p.dpaNo && p.dpaNo !== dpaOto(p).no ? "" : dpaOto(p).tgl);
     const polaNomor = () => App.identitas.sesuaikan((fmt && fmt.pola) || POLA_AWAL);
     const kodeJenis = (d) => { const j = (fmt && fmt.jenis) || {}; return j[d] != null ? j[d] : JENIS_AWAL[d] || ""; };
     // SPTJ PA & Surat Pengantar Data Kontrak dinomori di Sekretariat → kode B.1
@@ -535,7 +537,7 @@ App.daftarModul({
         ${daftarNo([["I.", `Pada hari ini ${e(hariTgl(p.tanggal))}, kami yang bertanda tangan di bawah ini:`]])}
         <div class="masuk">${pihak(1, [["Nama", e(x.pa.nama || TITIK)], ["Jabatan", e(jabPa(x))], ["Alamat", e(ALAMAT)]], "PIHAK KESATU")}${pihak(2, rowsPny(x), "PIHAK KEDUA")}</div>
         ${daftarNo([["II.", "Berdasarkan:"]])}
-        <table class="tanpa-garis data-abjad masuk">${[["DPA", e(SING + " Kabupaten " + KAB) + (p.dpaNo ? " Nomor " + e(p.dpaNo) : "")], ["Pekerjaan", e(p.uraian || "") + " Sub Kegiatan " + e(subTeks(x))], ["Nomor SP", e(x.c.noSp || TITIK) + (x.c.noAdendum ? " / Adendum " + e(x.c.noAdendum) : "")], ["Tanggal SP", e(tglAtauTitik(x.c.tglSp))], ["Nilai Pekerjaan", "Rp. " + rpStrip(x.nil)], ["Pelaksana", e(x.pny.nama || TITIK)], ["NPWP", e(x.pny.npwp || TITIK)]].map(([a, b], i) => `<tr><td class="no-p">${"abcdefg"[i]}.</td><td class="lbl-p">${a}</td><td class="tt-p">:</td><td>${b}</td></tr>`).join("")}</table>
+        <table class="tanpa-garis data-abjad masuk">${[["DPA", e(SING + " Kabupaten " + KAB) + (dpaNoOf(p) ? " Nomor " + e(dpaNoOf(p)) + " Tanggal " + e(tglAtauTitik(dpaTglOf(p))) : "")], ["Pekerjaan", e(p.uraian || "") + " Sub Kegiatan " + e(subTeks(x))], ["Nomor SP", e(x.c.noSp || TITIK) + (x.c.noAdendum ? " / Adendum " + e(x.c.noAdendum) : "")], ["Tanggal SP", e(tglAtauTitik(x.c.tglSp))], ["Nilai Pekerjaan", "Rp. " + rpStrip(x.nil)], ["Pelaksana", e(x.pny.nama || TITIK)], ["NPWP", e(x.pny.npwp || TITIK)]].map(([a, b], i) => `<tr><td class="no-p">${"abcdefg"[i]}.</td><td class="lbl-p">${a}</td><td class="tt-p">:</td><td>${b}</td></tr>`).join("")}</table>
         ${daftarNo([["III.", `Berita Acara Serah Terima Hasil Pekerjaan ${daftarBa(p, "basthp")}`],
           ["IV.", `Berdasarkan Surat Pesanan tersebut di atas, maka kepada PIHAK KEDUA dapat dibayarkan sebesar ${x.nil ? persen(x.b / x.nil * 100) : "...%"} dari nilai sebesar Rp. ${rpStrip(x.nil)} = Rp. ${rpStrip(x.b)} (<i>${e(rupiahHuruf(x.b))}</i>), dengan rincian sebagai berikut:`]])}
         <table class="tanpa-garis rincian-rp masuk">${[["a.", "Nilai Pekerjaan BAP sampai dengan sekarang", rpStrip(sd)], ["b.", "Nilai Pekerjaan BAP s.d. yang lalu", rpStrip(x.l)], ["c.", "Nilai Pekerjaan BAP ini", rpStrip(x.b)], ["d.", "Pengembalian Uang Muka", "-"], ["e.", "Jumlah Fisik BAP ini", rpStrip(x.b)]].concat(x.pj.map((t, i) => ["fghijk"[i] + ".", e(t.nama), rpStrip(t.jml)]))
@@ -578,7 +580,7 @@ App.daftarModul({
         ${pihak(1, [["Nama", "<b>" + e(x.pa.nama || TITIK) + "</b>"], ["Jabatan", "Pengguna Anggaran"], ["Alamat", e(SING) + " " + e(ALAMAT)]], "PIHAK KESATU")}
         ${pihak(2, [["Nama", "<b>" + e(x.pny.direktur || TITIK) + "</b>"], ["Jabatan", e((x.pny.jabatan || "Pimpinan") + " " + (x.pny.nama || ""))], ["Alamat", e(x.pny.alamat || TITIK)]], "PIHAK KEDUA")}
         <p>Berdasarkan:</p>
-        ${ol([`DPA-SKPD Nomor : ${e(p.dpaNo || TITIK)} Tanggal ${e(tglAtauTitik(p.dpaTgl))}.`, `${e(x.k.kode || "")} Sub Kegiatan ${e(subTeks(x))} Pekerjaan ${e(p.uraian || "")}.`,
+        ${ol([`DPA-SKPD Nomor : ${e(dpaNoOf(p) || TITIK)} Tanggal ${e(tglAtauTitik(dpaTglOf(p)))}.`, `${e(x.k.kode || "")} Sub Kegiatan ${e(subTeks(x))} Pekerjaan ${e(p.uraian || "")}.`,
           `Surat Pesanan Nomor : ${spTeks(x)}. Nilai Pesanan Rp. ${rpStrip(x.c.noAdendum && x.c.nilaiAwal ? x.c.nilaiAwal : x.nil)} (${e(rupiahHuruf(x.c.noAdendum && x.c.nilaiAwal ? x.c.nilaiAwal : x.nil))}).`,
           x.c.noAdendum ? `Adendum Nomor : ${e(x.c.noAdendum)} Tanggal ${e(tglAtauTitik(x.c.tglAdendum))} Nilai Adendum Rp. ${rpStrip(x.nil)} (${e(rupiahHuruf(x.nil))}).` : "Adendum Nomor Kontrak : ........ Tanggal ........ Nilai Adendum Rp. ........",
           `Berita Acara Pembayaran Nomor : ${noAtau(p.noBap, p, "bap")} Tanggal ${e(tglAtauTitik(p.tanggal))}.`,
@@ -596,7 +598,7 @@ App.daftarModul({
         return `<section class="lembar-cetak surat">${kopS()}
         ${judul("RINGKASAN KONTRAK", null)}
         <p>Untuk kegiatan yang dananya berasal dari APBD:</p>
-        <table class="tanpa-garis data-abjad">${[["Nomor dan tanggal DPA", e(p.dpaNo || TITIK) + " Tanggal " + e(tglAtauTitik(p.dpaTgl))], ["Kode dan Nama Sub Kegiatan", e(x.k.kode || "") + " " + e(subTeks(x))], ["Kode dan Nama Rekening Belanja", e(rekTeks(p) || TITIK)],
+        <table class="tanpa-garis data-abjad">${[["Nomor dan tanggal DPA", e(dpaNoOf(p) || TITIK) + " Tanggal " + e(tglAtauTitik(dpaTglOf(p)))], ["Kode dan Nama Sub Kegiatan", e(x.k.kode || "") + " " + e(subTeks(x))], ["Kode dan Nama Rekening Belanja", e(rekTeks(p) || TITIK)],
           ["Nomor dan Tanggal SP / Kontrak", spTeks(x) + (x.c.noAdendum ? "<br>Adendum " + e(x.c.noAdendum) + (x.c.tglAdendum ? " Tanggal " + e(tglPanjang(x.c.tglAdendum)) : "") : "")], ["Nama Perusahaan", e(x.pny.nama || TITIK)], ["NPWP Perusahaan", e(x.pny.npwp || TITIK)],
           ["Alamat Perusahaan", e(x.pny.alamat || TITIK)], ["Nilai SP / Kontrak", "Rp. " + rpStrip(x.nil)], ["Uraian dan volume pekerjaan", ""]].map(([a, b], i) => `<tr><td class="no-p">${i + 1}.</td><td class="lbl-r">${a}</td><td class="tt-p">:</td><td>${b}</td></tr>`).join("")}</table>
         ${tabelBarang(p, items, true)}
@@ -653,7 +655,7 @@ App.daftarModul({
       if (bd.kurang.length || bd.lebih.length) a.push("<b>Rekening di SPJ ini berbeda dengan rekening barangnya.</b> Lihat bagian 2, tombol <b>Samakan rekening SPJ dengan barangnya</b>.");
       if (ragu) a.push(`${ragu} barang belum pasti rekeningnya (⚠ / ❓). Admin memeriksanya lewat tombol <b>🔗 Cocokkan SP – DPA</b> di bagian 2.`);
       if (p.status === "Sudah cair" && !p.tglCair) a.push('Status <b>Sudah cair</b> tetapi <b>Tanggal SP2D</b> belum diisi — pencairan ini belum masuk <a href="#/spj-laporan">Laporan SPJ Bulanan</a>.');
-      if (!p.dpaNo) a.push("Nomor DPA belum diisi (dipakai di Pernyataan Fisik & Keuangan dan Ringkasan Kontrak).");
+      if (!dpaNoOf(p)) a.push('Nomor DPA belum ada (dipakai di BA Pembayaran, Pernyataan Fisik & Keuangan, dan Ringkasan Kontrak). Upload Rekap Belanja DPA di <a href="#/impor">Pusat Upload</a>, atau ketik di bagian 2.');
       if (!(p.pajak || []).length) a.push("Pajak belum diisi. Bila memang tanpa potongan pajak, abaikan.");
       if (!p.noBerkas) a.push("<b>Nomor berkas</b> belum diisi (bagian 1), jadi nomor surat dicetak titik-titik. Cukup isi sekali di pencairan pertama bidang ini — pencairan berikutnya otomatis +1.");
       const tanpaTgl = kirimDari(p).map((k, i) => (!k.tanggal ? i + 1 : 0)).filter(Boolean);
@@ -732,7 +734,7 @@ App.daftarModul({
             <div class="kecil" style="align-self:end">Nomor BA Pemeriksaan & BA Serah Terima ada di bagian 3 (per pengiriman).</div>
           </div></details></details>
           <details open><summary><b>2. Anggaran & uraian</b></summary><div class="form-spj">
-            ${inp("dpaNo", "Nomor DPA", { ph: "DPA/A.1/…/" + T })}${inp("dpaTgl", "Tanggal DPA", { tipe: "date" })}
+            ${inp("dpaNo", "Nomor DPA (otomatis dari file DPA, bisa diubah)", { oto: dpaOto(p).no, ph: "DPA/A.1/…/" + T })}${inp("dpaTgl", "Tanggal DPA (otomatis, bisa diubah)", { tipe: "date", oto: dpaOto(p).tgl })}
             ${inp("rekKode", "Kode rekening belanja", { list: "spjls-rek" })}${inp("rekNama", "Nama rekening belanja")}
             ${inp("uraian", "Uraian belanja (ditulis di surat)", { ph: "Belanja Makanan dan Minuman Rapat" })}${inp("jenisBelanja", "Jenis belanja", { ph: "Belanja Bahan Habis Pakai" })}
             ${inp("program", "Program (Surat Pengantar Data Kontrak)")}${inp("kegiatanNama", "Kegiatan (Surat Pengantar Data Kontrak)")}

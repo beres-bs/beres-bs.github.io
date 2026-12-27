@@ -460,6 +460,8 @@
     });
     return o;
   };
+  // "Nomor DPA : DPA/A.1/<kode SKPD>/001/2026" (perubahan: DPPA/A.3/…)
+  const nomorDpa = (teks) => (String(teks).match(/\bDPP?A\s*\/\s*[A-Z][\w.]*\s*\/\s*[\d.]+\s*\/\s*\d+\s*\/\s*\d{4}/) || [""])[0].replace(/\s+/g, "");
   async function bacaDpaRincian(buffer, namaFile) {
     const pdf = await bukaPdf(buffer);
     const H = { namaFile, perubahan: false, subKode: "", subNama: "", item: [], rekening: [], lain: 0, peringatan: [] };
@@ -476,6 +478,7 @@
       rows.sort((a, b) => b.y - a.y).forEach((r) => r.it.sort((a, b) => a.x - b.x));
       if (n === 1) {
         H.perubahan = /PERUBAHAN DOKUMEN PELAKSANAAN|DPPA\//i.test(its.map((i) => i.t).join(" "));
+        H.nomor = nomorDpa(its.map((i) => i.t).join(" "));
         const rSub = rows.find((r) => r.it[0] && /^Sub Kegiatan$/i.test(r.it[0].t));
         const kode = rSub && rSub.it.find((i) => /^\d+(\.\d+){4,}$/.test(i.t));
         if (kode) { H.subKode = kode.t; H.subNama = rSub.it.filter((i) => i.x > kode.x && i.t !== "-").map((i) => i.t).join(" ").replace(/^-\s*/, "").trim(); }
@@ -618,7 +621,7 @@
     const teksAwal = rows.slice(0, 12).map((r) => r.join(" ")).join(" ");
     if (adalahRka(teksAwal)) throw new Error(PESAN_RKA);
     if (!/RINCIAN BELANJA/i.test(teksAwal)) throw new Error("Bukan Excel DPA Rincian Belanja SKPD.");
-    const H = { namaFile, perubahan: /PERUBAHAN|DPPA/i.test(teksAwal), subKode: "", subNama: "", item: [], rekening: [], lain: 0, peringatan: [], tanggal: "" };
+    const H = { namaFile, perubahan: /PERUBAHAN|DPPA/i.test(teksAwal), subKode: "", subNama: "", item: [], rekening: [], lain: 0, peringatan: [], tanggal: "", nomor: nomorDpa(teksAwal) };
     const uangX = (v) => (typeof v === "number" ? v : App.angka(String(v || "").replace(/^Rp\s*/i, "").trim()));
     const BL = ["jan", "feb", "mar", "apr", "mei", "jun", "jul", "agu", "sep", "okt", "nov", "des"];
     // kolom dari baris judul (Koefisien / Satuan / Harga); DPA Perubahan punya dua set → pakai yang terakhir ("Setelah")
@@ -679,12 +682,13 @@
       if (n === 1) {
         if (/PERUBAHAN DOKUMEN PELAKSANAAN ANGGARAN/i.test(semua)) H.jenis = "DPA Perubahan";
         const nomor = items.find((i) => /^D?P{1,2}A\/[A-Z]/.test(i.t));
-        if (nomor) H.nomor = nomor.t;
+        H.nomor = nomorDpa(semua) || (nomor ? nomor.t : "");
         const mT = semua.match(/TAHUN ANGGARAN\s+(\d{4})/i);
         if (mT) H.tahun = Number(mT[1]);
         const iSkpd = items.find((i) => i.t === "SKPD" && i.x < 40);
         if (iSkpd) H.skpd = items.filter((i) => Math.abs(i.y - iSkpd.y) < 2 && i.x > iSkpd.x + 20 && i.t !== ":").sort((a, b) => a.x - b.x).map((i) => i.t).join(" ").replace(/^:\s*/, "");
       }
+      if (!H.tanggal) H.tanggal = tanggalTtdDpa(items);
       const hOps = items.find((i) => /^Belanja Operasi$/i.test(i.t));
       if (!hOps) continue;
       const jumlahX = items.filter((i) => i.t === "Jumlah" && Math.abs(i.y - hOps.y) <= 3).map((i) => i.x + i.w / 2).sort((a, b) => a - b);
@@ -995,7 +999,7 @@
     App.db.lupakan("kegiatan");
     // ringkasan dokumen (untuk pencocokan di menu Sub-Kegiatan: jumlah sub-kegiatan & total pagu harus sama dengan dokumen)
     const jumlah = (f) => H.sub.reduce((t, s) => t + (s[f] || 0), 0);
-    await App.db.simpan("pengaturan", { id: "dpa_" + rencana.tahun + "_" + (P ? "perubahan" : "murni"), jenis: H.jenis, tahun: rencana.tahun, namaFile: H.namaFile, nomor: H.nomor || "",
+    await App.db.simpan("pengaturan", { id: "dpa_" + rencana.tahun + "_" + (P ? "perubahan" : "murni"), jenis: H.jenis, tahun: rencana.tahun, namaFile: H.namaFile, nomor: H.nomor || "", tanggal: H.tanggal || "",
       jumlahSub: H.sub.length, kode: H.sub.map((s) => s.kode),
       pagu: Object.fromEntries(H.sub.map((s) => [s.kode, (P ? s.paguPerubahan : s.paguMurni) || 0])),   // pagu per sub-kegiatan menurut Rekap (acuan kelengkapan rincian)
       totalMurni: jumlah("paguMurni"), totalPerubahan: P ? jumlah("paguPerubahan") : null,
@@ -1398,7 +1402,7 @@
     opsi = opsi || {};
     const T = App.K.tahun;
     const per = {};
-    const ringkasRinci = (H) => ({ tanggal: H.tanggal || "", namaFile: H.namaFile || "", jumlah: H.alokasi,
+    const ringkasRinci = (H) => ({ tanggal: H.tanggal || "", nomor: H.nomor || "", namaFile: H.namaFile || "", jumlah: H.alokasi,
       rekening: (H.rekening || []).map((r) => ({ kode: r.kode, nama: r.nama, kelompok: r.kelompok || "", jumlah: r.jumlah,
         item: (r.item || []).map((x) => ({ n: x.nama, j: x.jenis || "", v: x.volume, s: x.satuan || "", h: x.harga })) })) });
     // pagu tidak terbaca tetapi rekening ada → pakai jumlah rekening; tanpa kode sub-kegiatan → dilaporkan, tidak diam-diam dilewati

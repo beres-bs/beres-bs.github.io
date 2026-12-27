@@ -376,6 +376,25 @@
     if (p) return { versi: "perubahan", data: p, ke: semua.indexOf(p) + 1, dari: semua.length };
     return RD.murni ? { versi: "murni", data: RD.murni } : null;
   };
+  /* Nomor & tanggal dokumen DPA yang berlaku pada tanggal berkas: App.muatDpa() dulu (sekali per halaman), lalu App.dpaPada(idSubKeg, tgl) → { no, tgl, versi }.
+     Nomor satu dokumen sama untuk semua sub-kegiatan: dari file Rincian DPA, atau dari Rekap Belanja (pengaturan dpa_<tahun>_murni / _perubahan).
+     Tanggal pengesahan kosong di satu sub-kegiatan → memakai tanggal yang paling banyak di sub-kegiatan lain. */
+  let DPA = null;
+  App.muatDpa = async () => {
+    const T = App.K.tahun, [keg, peng] = await Promise.all(["kegiatan", "pengaturan"].map((k) => App.db.semua(k).catch(() => [])));
+    const kk = keg.filter((k) => k.rincianDpa && (k.tahun == null || k.tahun == T)), rekap = (v) => peng.find((p) => p.id === "dpa_" + T + "_" + v) || {};
+    DPA = { peta: Object.fromEntries(kk.map((k) => [k.id, k.rincianDpa])), murni: kk.map((k) => k.rincianDpa.murni).filter(Boolean), perubahan: kk.flatMap((k) => App.versiPerubahan(k.rincianDpa)), rekapM: rekap("murni"), rekapP: rekap("perubahan") };
+  };
+  App.dpaPada = (idKeg, tgl) => {
+    if (!DPA) return { no: "", tgl: "", versi: "" };
+    const banyak = (a) => { const h = {}; a.filter(Boolean).forEach((x) => (h[x] = (h[x] || 0) + 1)); return Object.keys(h).sort((x, y) => h[y] - h[x])[0] || ""; };
+    const RD = DPA.peta[idKeg] || {}, tglP = [...new Set(DPA.perubahan.map((v) => v.tanggal).filter(Boolean))].sort();
+    if (DPA.rekapP.tanggal && !tglP.includes(DPA.rekapP.tanggal)) { tglP.push(DPA.rekapP.tanggal); tglP.sort(); }
+    // perubahan terakhir yang sudah disahkan pada tanggal berkas: milik sub-kegiatan itu, atau dokumen OPD bila sub-kegiatannya tidak bertanggal
+    const punya = App.versiPerubahan(RD).map((v) => v.tanggal).filter(Boolean), kini = (punya.length ? punya : tglP).filter((x) => !tgl || x <= tgl).pop();
+    if (kini) return { versi: "perubahan", tgl: kini, no: banyak(DPA.perubahan.filter((v) => v.tanggal === kini).map((v) => v.nomor)) || (kini === tglP[tglP.length - 1] ? DPA.rekapP.nomor || "" : "") };
+    return { versi: "murni", tgl: (RD.murni || {}).tanggal || DPA.rekapM.tanggal || banyak(DPA.murni.map((v) => v.tanggal)), no: banyak(DPA.murni.map((v) => v.nomor)) || DPA.rekapM.nomor || "" };
+  };
   App.kontrakBerlaku = (peta, tahun, petaKontrak, batas) => {
     const hasil = [];
     Object.entries(peta || {}).forEach(([k, e]) => {

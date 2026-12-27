@@ -27,7 +27,8 @@ App.spjDana = (c) => {
   const noPes = (p, f, tgl) => String((p.pes || {})[f] || "").trim() || `900/${KOSONG}/${SING}/${kodeBid(p)}/${bln(tgl)}/${T}`;
   // nomor DPA sama untuk semua sub-kegiatan: bawaan = yang terakhir diisi (di sini atau di menu SPJ LS)
   const dpaTerakhir = () => { const a = c.guSemua().filter((x) => (x.npd || {}).dpaNo).map((x) => [x._waktu || "", x.npd.dpaNo]).concat(c.lsSemua().filter((x) => x.dpaNo).map((x) => [x._waktu || "", x.dpaNo])).sort((x, y) => x[0].localeCompare(y[0])); return a.length ? a[a.length - 1][1] : ""; };
-  const noDpa = (p) => (p.npd || {}).dpaNo || dpaTerakhir();
+  const dpaOto = (p) => App.dpaPada(p.kegiatan, (p.npd || {}).tgl || (p.spt || {}).tgl || p.tanggal || App.isoLokal()).no || dpaTerakhir();   // dari file DPA yang berlaku pada tanggal berkas
+  const noDpa = (p) => (p.npd || {}).dpaNo || dpaOto(p);
 
   // ---------- hitungan per rekening ----------
   const grupOf = (p) => [p].concat(((p.npd || {}).gabung || []).map((id) => c.guSemua().find((x) => x.id === id && x.kegiatan === p.kegiatan && x.id !== p.id)).filter(Boolean));
@@ -156,7 +157,7 @@ App.spjDana = (c) => {
       ${centang}
       ${induk ? `<div class="pita">Berkas ini sudah <b>digabung</b> ke NPD berkas “${e(c.judulBerkas(induk))}”${(induk.npd || {}).no ? " (" + e(induk.npd.no) + ")" : ""}. Cetak NPD & Telaahnya dari berkas itu saja.</div>` : ""}
       <p class="kecil"><b>Telaah Panjar</b> = permohonan uang muka sebelum kegiatan; <b>Telaah GU</b> = permohonan ganti uang. Centang yang dipakai saja.</p>
-      <div class="form-spj">${kotak("npd", "no", "Nomor NPD (kosong = nomor ditulis tangan)", n.no, { ph: brk ? "berikutnya: " + brk : "050 / 01 / B.2 / " + SING + " / " + T })}${kotak("npd", "tgl", "Tanggal NPD & Telaah (kosong = ditulis tangan)", n.tgl, { tgl: 1 })}${kotak("npd", "dpaNo", "Nomor DPA / DPPA (cukup diisi sekali)", noDpa(p), { ph: "DPA/A.1/…/001/" + T })}</div>
+      <div class="form-spj">${kotak("npd", "no", "Nomor NPD (kosong = nomor ditulis tangan)", n.no, { ph: brk ? "berikutnya: " + brk : "050 / 01 / B.2 / " + SING + " / " + T })}${kotak("npd", "tgl", "Tanggal NPD & Telaah (kosong = ditulis tangan)", n.tgl, { tgl: 1 })}${kotak("npd", "dpaNo", "Nomor DPA / DPPA (otomatis dari file DPA, bisa diubah)", noDpa(p), { ph: "DPA/A.1/…/001/" + T })}</div>
       ${lain.length ? `<details${(n.gabung || []).length ? " open" : ""}><summary class="kecil">＋ Gabungkan berkas lain ke NPD & Telaah ini (${(n.gabung || []).length} digabung)</summary><div class="pilih-dok">${lain.map((x) => { const di = c.guSemua().find((y) => y.id !== p.id && y.id !== x.id && ((y.npd || {}).gabung || []).includes(x.id)), pakai = (n.gabung || []).includes(x.id);
         return `<label><input type="checkbox" data-npd-gabung="${e(x.id)}"${pakai ? " checked" : ""}${di && !pakai ? " disabled" : c.mati}> ${e(tglPanjang(x.tanggal))} · ${e(c.judulBerkas(x))} · Rp ${rp(hitung(x).b)}${di ? " <i>(sudah di NPD lain)</i>" : ""}</label>`; }).join("")}</div></details>` : ""}
       <div class="tabel-bungkus"><table class="tabel-dana"><thead><tr><th>Kode rekening</th><th>Uraian</th><th class="angka">Pagu (Rp)</th><th class="angka">Pencairan sebelumnya (Rp)</th><th class="angka">Diminta sekarang (Rp)</th><th class="angka">Sisa (Rp)</th></tr></thead><tbody>
@@ -175,6 +176,7 @@ App.spjDana = (c) => {
   function ubah(t, p) {
     const d = t.dataset, v = String(t.value || "").trim();
     if (d.pes) { (p.pes = p.pes || {})[d.pes] = v; return "segar"; }
+    if (d.npd === "dpaNo") { (p.npd = p.npd || {}).dpaNo = v === dpaOto(p) ? "" : v; if (!v) t.value = dpaOto(p); return "segar"; }   // sama / dikosongkan = tetap otomatis
     if (d.npd) { (p.npd = p.npd || {})[d.npd] = v; return "segar"; }
     if (d.npdGabung) { const n = (p.npd = p.npd || {}), a = new Set(n.gabung || []); if (t.checked) a.add(d.npdGabung); else a.delete(d.npdGabung); n.gabung = [...a]; return "gambar"; }
     if (d.npdLalu) { const n = (p.npd = p.npd || {}), r = dana(p).rek.find((x) => x.kode === d.npdLalu), a = Math.round(c.angkaDari(v)); n.lalu = Object.assign({}, n.lalu); if (r && a === Math.round(r.oto)) delete n.lalu[d.npdLalu]; else n.lalu[d.npdLalu] = a; return "gambar"; }
@@ -187,7 +189,7 @@ App.spjDana = (c) => {
   }
   function periksa(p) {
     const a = [], d = dana(p); if (indukGabung(p)) return a;
-    if (!noDpa(p)) a.push("Nomor DPA belum diisi (dipakai di NPD).");
+    if (!noDpa(p)) a.push('Nomor DPA belum ada (dipakai di NPD). Upload Rekap Belanja DPA di <a href="#/impor">Pusat Upload</a>, atau ketik sendiri.');
     d.rek.filter((r) => r.sisa < 0 && r.ini).forEach((r) => a.push(`NPD: pencairan rekening <b>${e(r.nama || r.kode)}</b> melebihi pagu sebesar <b>Rp ${rp(-r.sisa)}</b>.`));
     return a;
   }
