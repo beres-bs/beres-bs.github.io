@@ -29,7 +29,8 @@ window.KONFIG = {
     alamat: "Jln. Affan Bachsin Telp. Fax. (0739) 21475  M A N N A",
     logo: "inti/logo-bs.png",
     // KOP LAIN untuk SPT / SPD yang ditandatangani Sekretaris Daerah atau Bupati (dipilih di menu Perjalanan Dinas)
-    setda: { opdBaris: ["SEKRETARIAT DAERAH"], alamat: "" },   // alamat kosong = diketik di berkasnya (diingat untuk berkas berikutnya)
+    setda: { opdBaris: ["SEKRETARIAT DAERAH"],   // alamat bisa diubah per berkas; "Laman" selalu mulai baris baru
+      alamat: "Jalan Raya Padang Panjang No.01, Telepon (0739) 21001, Faksimile (0739) 21396 Laman : setda.bengkuluselatan.go.id, Pos-el : setda@bengkuluselatankab.go.id" },
     bupati: { logo: "inti/garuda.png" },                       // Garuda di tengah + "BUPATI <KABUPATEN>"
     // KEPALA KIB (tab "KIB Awal"), ditulis persis seperti di file KIB dari aplikasi BMD
     bmd: {

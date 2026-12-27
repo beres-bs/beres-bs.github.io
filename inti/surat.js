@@ -23,11 +23,12 @@
       alamat: k.alamat || "",
     };
   };
+  const barisAlamat = (a) => String(a || "").split(/\s+(?=Laman\s*:)/);   // alamat panjang (Setda) → 2 baris
   App.kopSurat = (jenis, alamat) => {
     const b = App.barisKop(jenis, alamat);
     return `<div class="kop-surat${jenis === "bupati" ? " kop-bupati" : ""}"${jenis ? ` data-kop="${esc(jenis)}" data-alamat="${esc(b.alamat)}"` : ""}><img class="kop-logo" src="${esc(App.logoKop(jenis))}" alt="">
       <div class="kop-teks"><div class="k1">${esc(b.pemda)}</div>${b.opd.map((x) => `<div class="k1">${esc(x)}</div>`).join("")}
-      ${b.alamat ? `<div class="k3">${esc(b.alamat)}</div>` : ""}</div></div>`;
+      ${b.alamat ? `<div class="k3">${barisAlamat(b.alamat).map(esc).join("<br>")}</div>` : ""}</div></div>`;
   };
 
   // ---------------- jabatan panjang → beberapa baris ----------------
@@ -70,6 +71,7 @@
     .kop-surat .kop-teks { margin-left: 3.5cm; text-align: center; }
     .kop-surat .k1 { font-size: 15pt; font-weight: bold; line-height: 1.18; letter-spacing: 0; }
     .kop-surat .k3 { font-size: 11pt; line-height: 1.4; }
+    .kop-surat[data-kop="setda"] .k3 { font-size: 10pt !important; }
     .kop-surat.kop-bupati { min-height: 0; border: 0; text-align: center; margin-bottom: 10px; } .kop-surat.kop-bupati::after { display: none; }
     .kop-surat.kop-bupati .kop-logo { position: static; width: 2.3cm; display: block; margin: 0 auto 4px; } .kop-surat.kop-bupati .kop-teks { margin: 0; }
     @media print { .kop-surat .k1 { font-size: 15pt; } .kop-surat .k3 { font-size: 11pt; } }
@@ -449,9 +451,11 @@
           ],
         });
         // kop pendek (Sekretariat Daerah): garis tetap di bawah logo
-        const garisKop = 5 - out.length;
-        if (garisKop > 1) out.push(p(b.alamat || " ", false, 22), ...Array.from({ length: garisKop - 2 }, () => p(" ", false, 22)));
-        out.push(p(garisKop > 1 ? " " : b.alamat || " ", false, 22, { border: { bottom: { style: D.BorderStyle.THICK_THIN_SMALL_GAP, size: 24, space: 1, color: "auto" } } }));
+        const isiAlamat = barisAlamat(b.alamat || " ");
+        while (out.length + isiAlamat.length < 5) isiAlamat.push(" ");
+        const akhirKop = isiAlamat.pop();
+        isiAlamat.forEach((t) => out.push(p(t, false, jenis === "setda" ? 20 : 22)));
+        out.push(p(akhirKop, false, 22, { border: { bottom: { style: D.BorderStyle.THICK_THIN_SMALL_GAP, size: 24, space: 1, color: "auto" } } }));
         out.push(new D.Paragraph({ spacing: { before: 0, after: 60 }, children: [] }));
         return out;
       }
