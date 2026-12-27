@@ -5,7 +5,7 @@
    hasil baca file (nama, jenis, volume, satuan, harga) juga diterima.
    App.versiDpa(RD)              → semua versi, terlama dulu: [{ id, d, label }]
    App.bandingDpa(lama, baru)    → [{ kode, nama, a, b, item: [{ n, j, s, a, b }], beda }]   (a / b = { v, h, jml } atau null)
-   App.tabelBandingDpa(lama, baru, { barang, hanyaBeda, cetak }) → html tabel
+   App.tabelBandingDpa(lama, baru, { barang, hanyaBeda, cetak, judulA, judulB }) → html tabel (judulA / judulB: judul kolom)
    App.ringkasBandingDpa(lama, baru) → "Rp … → Rp … · 2 rekening bertambah, 1 berkurang, 1 baru"
    ===================================================================== */
 (function () {
@@ -54,7 +54,7 @@
     const a = semua.reduce((t, r) => t + r.a, 0), b = semua.reduce((t, r) => t + r.b, 0);
     // salah satu versi belum terbaca lengkap (di-upload dengan versi lama aplikasi) → barangnya bisa tampak "baru" / "dihapus" padahal tidak berubah
     const kurang = o.barang && App.cekRincianDpa && (App.cekRincianDpa(lama || {}).length || App.cekRincianDpa(baru || {}).length);
-    return (kurang ? `<div class="pita tak-cetak">⚠ Barang di salah satu DPA ini belum terbaca lengkap, jadi sebagian bisa tampak “baru” atau “dihapus” padahal tidak berubah. Upload ulang DPA murni dan DPA Perubahan sub-kegiatan ini di Pusat Upload. Jumlah per rekening tetap benar.</div>` : "") + `<table${C ? ' class="ctk-tabel"' : ""}><thead><tr><th rowspan="2"${C ? ' style="width:12%"' : ""}>Kode Rekening</th><th rowspan="2">Uraian</th><th colspan="3" class="tengah">Sebelum perubahan</th><th colspan="3" class="tengah">Setelah perubahan</th><th rowspan="2"${C ? ' style="width:10%"' : ""}>Bertambah / (Berkurang)</th></tr>
+    return (kurang ? `<div class="pita tak-cetak">⚠ Barang di salah satu DPA ini belum terbaca lengkap, jadi sebagian bisa tampak “baru” atau “dihapus” padahal tidak berubah. Upload ulang DPA murni dan DPA Perubahan sub-kegiatan ini di Pusat Upload. Jumlah per rekening tetap benar.</div>` : "") + `<table${C ? ' class="ctk-tabel"' : ""}><thead><tr><th rowspan="2"${C ? ' style="width:12%"' : ""}>Kode Rekening</th><th rowspan="2">Uraian</th><th colspan="3" class="tengah">${e(o.judulA || "Sebelum perubahan")}</th><th colspan="3" class="tengah">${e(o.judulB || "Setelah perubahan")}</th><th rowspan="2"${C ? ' style="width:10%"' : ""}>Bertambah / (Berkurang)</th></tr>
       <tr>${'<th>Koefisien</th><th>Harga (Rp)</th><th>Jumlah (Rp)</th>'.repeat(2)}</tr></thead>
       <tbody>${isi || '<tr><td colspan="9" class="kosong">Tidak ada perubahan.</td></tr>'}<tr class="${C ? "ctk-tebal ctk-jumlah" : "total"}"><td colspan="4" class="tengah">JUMLAH</td><td class="angka">${rp(a)}</td><td colspan="2"></td><td class="angka">${rp(b)}</td><td class="angka">${selisih(b - a)}</td></tr></tbody></table>`;
   };

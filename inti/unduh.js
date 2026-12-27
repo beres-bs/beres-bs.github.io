@@ -14,7 +14,7 @@
   const muatXl = () => App.muatSkrip(CDN + "exceljs/4.4.0/exceljs.min.js");
   const bersih = (s) => String(s || "").replace(/ /g, " ").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
   // huruf yang tidak ada di font PDF standar → padanan
-  const pdfTeks = (s) => bersih(s).replace(/✅|✔/g, "OK").replace(/⚠️?/g, "!").replace(/[−–]/g, "-").replace(/≠/g, "<>").replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[▸▾]/g, "")
+  const pdfTeks = (s) => bersih(s).replace(/✅|✔/g, "OK").replace(/⚠️?/g, "!").replace(/[−–]/g, "-").replace(/→/g, "->").replace(/≠/g, "<>").replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[▸▾]/g, "")
     .replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/…/g, "...").replace(/[^\x00-\xFF]/g, "");
 
   // ---------- urai lembar menjadi blok ----------
