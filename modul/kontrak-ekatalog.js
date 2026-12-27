@@ -39,6 +39,11 @@ App.daftarModul({
       (perKeg[kid] = perKeg[kid] || []).push(c);
     });
 
+    // kolom No. Kontrak / SP di semua rekap: klik nomornya → rincian SP
+    const selNo = (sp) => `<td class="kecil">${[...new Map(sp.map((c) => [c.id, c])).values()].sort((a, b) => String(a.tglSp || "").localeCompare(String(b.tglSp || "")))
+      .map((c) => `<div data-sp="${App.esc(c.id)}" style="cursor:pointer;white-space:nowrap" title="${App.esc((c.paket || "") + " — Rp " + App.rp(c.nilai || 0) + (c.noAdendum ? " — Adendum " + c.noAdendum : ""))}">${App.esc(c.noSp || "(tanpa nomor)")}</div>`).join("")}</td>`;
+    const LEBAR = ' data-lebar="3,33,19,5,6,10,10,9,5"';
+
     function ringkasan() {
       const daftar = (st.semuaSub ? keg.map((k) => k.id) : Object.keys(perKeg).filter((x) => x !== "_tanpa"))
         .map((kid) => ({ kid, k: petaKeg[kid], sp: perKeg[kid] || [] }))
@@ -50,11 +55,11 @@ App.daftarModul({
       const nilai = (arr) => arr.reduce((s, c) => s + (Number(c.nilai) || 0), 0);
       let tb = "", tPm = 0, tPp = 0, tN = 0, tSp = 0;
       urutB.forEach((bd, i) => {
-        tb += `<tr class="ctk-tebal"><td class="tengah">${ROM[i] || i + 1}</td><td colspan="7">${App.esc(bd)}</td>${A}</tr>`;
+        tb += `<tr class="ctk-tebal"><td class="tengah">${ROM[i] || i + 1}</td><td colspan="8">${App.esc(bd)}</td>${A}</tr>`;
         perBidang[bd].forEach((d, j) => {
           const v = nilai(d.sp), pg = pagu(d.k), sisa = pg - v;
           tPm += Number((d.k || {}).paguMurni) || 0; tPp += pg; tN += v; tSp += d.sp.length;
-          tb += `<tr class="baris-klik" data-keg="${App.esc(d.kid)}" title="Klik untuk daftar SP"><td class="tengah">${j + 1}</td><td>${App.esc(labelKeg(d.k))}</td>
+          tb += `<tr class="baris-klik" data-keg="${App.esc(d.kid)}" title="Klik untuk daftar SP"><td class="tengah">${j + 1}</td><td>${App.esc(labelKeg(d.k))}</td>${selNo(d.sp)}
             <td class="angka">${n((d.k || {}).paguMurni)}</td><td class="angka">${n((d.k || {}).paguPerubahan)}</td><td class="angka">${d.sp.length || "-"}</td>
             <td class="angka"><b>${n(v)}</b></td><td class="angka${sisa < 0 ? " merah" : ""}">${pg ? App.rp(sisa) : "-"}</td><td class="angka">${pg ? (v / pg * 100).toFixed(1).replace(".", ",") + "%" : "-"}</td>${tUpload(d.kid)}</tr>`;
         });
@@ -62,14 +67,14 @@ App.daftarModul({
       const tanpa = perKeg._tanpa || [];
       if (tanpa.length) {
         const v = nilai(tanpa); tN += v; tSp += tanpa.length;
-        tb += `<tr class="baris-klik minus" data-keg="_tanpa"><td></td><td>⚠ <b>${tanpa.length} SP belum punya sub-kegiatan</b> — klik di sini untuk memilihkan sub-kegiatannya (nama file SP tanpa kode sub-kegiatan)</td><td></td><td></td><td class="angka">${tanpa.length}</td><td class="angka"><b>${n(v)}</b></td><td></td><td></td>${A}</tr>`;
+        tb += `<tr class="baris-klik minus" data-keg="_tanpa"><td></td><td>⚠ <b>${tanpa.length} SP belum punya sub-kegiatan</b> — klik di sini untuk memilihkan sub-kegiatannya (nama file SP tanpa kode sub-kegiatan)</td>${selNo(tanpa)}<td></td><td></td><td class="angka">${tanpa.length}</td><td class="angka"><b>${n(v)}</b></td><td></td><td></td>${A}</tr>`;
       }
-      if (!tb) tb = `<tr><td colspan="${bisaImpor ? 9 : 8}" class="kosong">Belum ada Surat Pesanan e-Katalog di TA ${T}. ${bisaImpor ? "Klik “⤒ Upload SP” di baris sub-kegiatannya." : ""}</td></tr>`;
-      tb += `<tr class="ctk-tebal ctk-jumlah"><td></td><td>JUMLAH</td><td class="angka">${n(tPm)}</td><td class="angka">${n(tPp)}</td><td class="angka">${tSp || "-"}</td><td class="angka">${n(tN)}</td><td></td><td></td>${A}</tr>`;
+      if (!tb) tb = `<tr><td colspan="${bisaImpor ? 10 : 9}" class="kosong">Belum ada Surat Pesanan e-Katalog di TA ${T}. ${bisaImpor ? "Klik “⤒ Upload SP” di baris sub-kegiatannya." : ""}</td></tr>`;
+      tb += `<tr class="ctk-tebal ctk-jumlah"><td></td><td>JUMLAH</td><td></td><td class="angka">${n(tPm)}</td><td class="angka">${n(tPp)}</td><td class="angka">${tSp || "-"}</td><td class="angka">${n(tN)}</td><td></td><td></td>${A}</tr>`;
       return `<section class="lembar-cetak" data-nama="Kontrak e-Katalog">
         <div class="ctk-judul">REKAP KONTRAK / SURAT PESANAN E-KATALOG PER SUB KEGIATAN<br>TAHUN ANGGARAN ${T}</div>
         <table class="ctk-info"><tbody><tr><td>Nama Perangkat Daerah</td><td>: ${App.esc(kop.opd || K.instansi || "")}</td></tr></tbody></table>
-        <table class="ctk-tabel"><thead><tr><th>No</th><th>Bidang / Sub Kegiatan</th><th>Pagu DPA (Rp)</th><th>Pagu DPA Perubahan (Rp)</th><th>Jumlah SP</th>
+        <table class="ctk-tabel" data-lebar="3,33,19,10,10,5,10,9,5"><thead><tr><th>No</th><th>Bidang / Sub Kegiatan</th><th>No. Kontrak / SP</th><th>Pagu DPA (Rp)</th><th>Pagu DPA Perubahan (Rp)</th><th>Jumlah SP</th>
           <th>Nilai Kontrak e-Katalog (Rp)</th><th>Sisa Pagu (Rp)</th><th>% thd Pagu</th>${bisaImpor ? '<th class="tak-cetak aksi"></th>' : ""}</tr></thead><tbody>${tb}</tbody></table>
         <p class="kecil">Sisa pagu dihitung dari pagu DPA Perubahan (bila ada), selain itu pagu DPA. Nilai kontrak = nilai SP terakhir (setelah adendum).</p></section>`;
     }
@@ -96,7 +101,7 @@ App.daftarModul({
     const ketPagu = (kid, kd) => (kid === "_tanpa" || tanpaKode(kd) ? "-" : dpaAkhir(kid).length ? "tidak ada di DPA" : "rincian DPA belum diunggah");
     const KOP_REK = (judul, kolom) => `<div class="ctk-judul">${judul}<br>TAHUN ANGGARAN ${T}</div>
         <table class="ctk-info"><tbody><tr><td>Nama Perangkat Daerah</td><td>: ${App.esc(kop.opd || K.instansi || "")}</td></tr></tbody></table>
-        <table class="ctk-tabel"><thead><tr><th>No</th><th>${kolom}</th><th>Jumlah SP</th><th>Jenis Barang</th><th>Pagu DPA (Rp)</th><th>Nilai Kontrak e-Katalog (Rp)</th><th>Sisa Pagu (Rp)</th><th>% thd Pagu</th></tr></thead>`;
+        <table class="ctk-tabel"${LEBAR}><thead><tr><th>No</th><th>${kolom}</th><th>No. Kontrak / SP</th><th>Jumlah SP</th><th>Jenis Barang</th><th>Pagu DPA (Rp)</th><th>Nilai Kontrak e-Katalog (Rp)</th><th>Sisa Pagu (Rp)</th><th>% thd Pagu</th></tr></thead>`;
     const KAKI_REK = () => { const a = barisRek(), ragu = a.reduce((s, r) => s + r.ragu, 0), kosong = a.filter((r) => r.kd === TANPA_REK && r.nilai);
       return `<p class="kecil">Nilai termasuk PPN, dari SP terakhir (setelah adendum). Pagu = DPA terakhir (Perubahan bila ada). Sisa pagu hanya dikurangi kontrak e-Katalog; belanja lain (GU, perjalanan dinas, kontrak non e-Katalog) belum dihitung.</p>
         ${ragu || kosong.length ? `<p class="kecil tak-cetak">⚠ ${ragu ? `<b>${ragu} barang</b> rekeningnya masih perkiraan. ` : ""}${kosong.length ? `<b>${nSp(kosong)} SP</b> (Rp ${App.rp(jml(kosong))}) ada di baris “belum ada rekening”. ` : ""}Periksa lewat tombol 🔗 Cocokkan SP – DPA supaya rekap ini tepat.</p>` : ""}</section>`; };
@@ -106,13 +111,13 @@ App.daftarModul({
       let tb = "", tPg = 0;
       ids.forEach((kid, i) => {
         const a = per.get(kid) || [], pg = kid === "_tanpa" ? null : pagu(petaKeg[kid]); tPg += pg || 0;
-        tb += `<tr class="ctk-tebal baris-klik" data-keg="${App.esc(kid)}" title="Klik untuk daftar SP"><td class="tengah">${i + 1}</td><td>${App.esc(kid === "_tanpa" ? "(SP belum punya sub-kegiatan)" : labelKeg(petaKeg[kid]))}</td>${selRek(a, pg)}</tr>`;
+        tb += `<tr class="ctk-tebal baris-klik" data-keg="${App.esc(kid)}" title="Klik untuk daftar SP"><td class="tengah">${i + 1}</td><td>${App.esc(kid === "_tanpa" ? "(SP belum punya sub-kegiatan)" : labelKeg(petaKeg[kid]))}</td>${selNo(a.map((r) => r.c))}${selRek(a, pg)}</tr>`;
         if (kid !== "_tanpa") [...kelompokkan(a, "kd")].sort((x, y) => urutKode(x[0], y[0])).forEach(([kd, b]) => {
-          tb += `<tr class="baris-klik" data-rek="${App.esc(kd)}" data-rek-keg="${App.esc(kid)}" title="Klik untuk daftar barangnya"><td></td><td style="padding-left:18px">${tanpaKode(kd) ? "" : App.esc(kd) + " "}${App.esc(namaRek(kd))}</td>${selRek(b, paguRek(kid, kd), ketPagu(kid, kd))}</tr>`;
+          tb += `<tr class="baris-klik" data-rek="${App.esc(kd)}" data-rek-keg="${App.esc(kid)}" title="Klik untuk daftar barangnya"><td></td><td style="padding-left:18px">${tanpaKode(kd) ? "" : App.esc(kd) + " "}${App.esc(namaRek(kd))}</td>${selNo(b.map((r) => r.c))}${selRek(b, paguRek(kid, kd), ketPagu(kid, kd))}</tr>`;
         });
       });
       return `<section class="lembar-cetak" data-nama="Kontrak e-Katalog per Sub Kegiatan dan Rekening">${KOP_REK("REKAP KONTRAK E-KATALOG PER SUB KEGIATAN DAN REKENING BELANJA", "Sub Kegiatan / Rekening Belanja")}
-        <tbody>${tb || '<tr><td colspan="8" class="kosong">Belum ada Surat Pesanan e-Katalog.</td></tr>'}<tr class="ctk-tebal ctk-jumlah"><td></td><td>JUMLAH</td>${selRek(barisRek(), tPg)}</tr></tbody></table>${KAKI_REK()}`;
+        <tbody>${tb || '<tr><td colspan="9" class="kosong">Belum ada Surat Pesanan e-Katalog.</td></tr>'}<tr class="ctk-tebal ctk-jumlah"><td></td><td>JUMLAH</td><td></td>${selRek(barisRek(), tPg)}</tr></tbody></table>${KAKI_REK()}`;
     }
 
     function rekapRek() {
@@ -122,11 +127,11 @@ App.daftarModul({
         const perK = kelompokkan(a, "kid");
         const ids = [...new Set((st.semuaSub && !tanpaKode(kd) ? keg.map((k) => k.id).filter((id) => paguRek(id, kd)) : []).concat([...perK.keys()]))].sort(urutKeg);
         const pg = ids.map((id) => paguRek(id, kd)).filter((v) => v != null), tot = pg.length ? pg.reduce((s, v) => s + v, 0) : null; tPg += tot || 0;
-        tb += `<tr class="ctk-tebal baris-klik" data-rek="${App.esc(kd)}" title="Klik untuk daftar barangnya"><td class="tengah">${i + 1}</td><td>${tanpaKode(kd) ? "" : App.esc(kd) + " "}${App.esc(namaRek(kd))}</td>${selRek(a, tot)}</tr>`;
-        ids.forEach((kid) => { tb += `<tr class="baris-klik" data-rek="${App.esc(kd)}" data-rek-keg="${App.esc(kid)}" title="Klik untuk daftar barangnya"><td></td><td style="padding-left:18px">${App.esc(kid === "_tanpa" ? "(SP belum punya sub-kegiatan)" : labelKeg(petaKeg[kid]))}</td>${selRek(perK.get(kid) || [], paguRek(kid, kd), ketPagu(kid, kd))}</tr>`; });
+        tb += `<tr class="ctk-tebal baris-klik" data-rek="${App.esc(kd)}" title="Klik untuk daftar barangnya"><td class="tengah">${i + 1}</td><td>${tanpaKode(kd) ? "" : App.esc(kd) + " "}${App.esc(namaRek(kd))}</td><td></td>${selRek(a, tot)}</tr>`;
+        ids.forEach((kid) => { tb += `<tr class="baris-klik" data-rek="${App.esc(kd)}" data-rek-keg="${App.esc(kid)}" title="Klik untuk daftar barangnya"><td></td><td style="padding-left:18px">${App.esc(kid === "_tanpa" ? "(SP belum punya sub-kegiatan)" : labelKeg(petaKeg[kid]))}</td>${selNo((perK.get(kid) || []).map((r) => r.c))}${selRek(perK.get(kid) || [], paguRek(kid, kd), ketPagu(kid, kd))}</tr>`; });
       });
       return `<section class="lembar-cetak" data-nama="Kontrak e-Katalog per Rekening Belanja">${KOP_REK("REKAP KONTRAK E-KATALOG PER REKENING BELANJA", "Rekening Belanja / Sub Kegiatan")}
-        <tbody>${tb || '<tr><td colspan="8" class="kosong">Belum ada Surat Pesanan e-Katalog.</td></tr>'}<tr class="ctk-tebal ctk-jumlah"><td></td><td>JUMLAH</td>${selRek(barisRek(), tPg, "", barisRek().some((r) => r.nilai && paguRek(r.kid, r.kd) == null))}</tr></tbody></table>${KAKI_REK()}`;
+        <tbody>${tb || '<tr><td colspan="9" class="kosong">Belum ada Surat Pesanan e-Katalog.</td></tr>'}<tr class="ctk-tebal ctk-jumlah"><td></td><td>JUMLAH</td><td></td>${selRek(barisRek(), tPg, "", barisRek().some((r) => r.nilai && paguRek(r.kid, r.kd) == null))}</tr></tbody></table>${KAKI_REK()}`;
     }
 
     // barang di satu rekening (semua sub-kegiatan, atau satu saja)
