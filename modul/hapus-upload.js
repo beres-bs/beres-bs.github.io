@@ -18,7 +18,11 @@ App.daftarModul({
     }
     await muat();
     const petaKeg = () => Object.fromEntries(KEG.map((k) => [k.id, k]));
-    const st = { tab: "dpa", cari: "" };
+    const st = { tab: "dpa", cari: "", urut: { dpa: ["kode", 1], kontrak: ["sub", 1] } };
+    // judul kolom bisa diklik: urut naik ▲, klik lagi turun ▼
+    const banding = (a, b) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "id", { numeric: true, sensitivity: "base" }));
+    const urutkan = (rs, nilai) => { const [k, arah] = st.urut[st.tab], f = nilai[k]; return rs.map((r) => [f(r), r]).sort((a, b) => { const ka = a[0] === "" || a[0] == null, kb = b[0] === "" || b[0] == null; return ka || kb ? ka - kb : banding(a[0], b[0]) * arah; }).map((x) => x[1]); };   // yang kosong selalu di bawah
+    const kep = (k, label, kls) => { const [s, arah] = st.urut[st.tab], ini = s === k; return `<th class="${kls || ""}" data-urut="${k}" tabindex="0" role="button" aria-sort="${ini ? (arah > 0 ? "ascending" : "descending") : "none"}" title="Klik untuk mengurutkan" style="cursor:pointer;user-select:none">${label} <span${ini ? "" : ' style="opacity:.35"'}>${ini ? (arah > 0 ? "▲" : "▼") : "↕"}</span></th>`; };
     const cocok = (teks) => { const w = st.cari.toLowerCase().split(/\s+/).filter(Boolean); const l = String(teks).toLowerCase(); return w.every((x) => l.includes(x)); };
     const adaDpa = (k, ver) => !!((k.rincianDpa || {})[ver] || (ver === "murni" ? k.paguMurni != null : k.paguPerubahan != null) ||
       BRG.some((b) => Object.entries(b.dpa || {}).some(([kk, e]) => { const [t, s, p] = kk.split("|"); return t === String(T) && s === k.kode && ((p === "P" || (e && e.j === "DPPA")) === (ver === "perubahan")); })));
@@ -28,26 +32,40 @@ App.daftarModul({
       const w = el.querySelector(".wadah-hapus");
       const pk = petaKeg();
       if (st.tab === "dpa") {
-        const baris = KEG.filter((k) => cocok((k.kode || "") + " " + k.nama + " " + App.bidangSubKeg(k)));
-        w.innerHTML = `<div class="tabel-bungkus"><table><thead><tr><th>Sub-kegiatan</th><th class="tengah">DPA Murni</th><th class="tengah">DPA Perubahan</th><th class="tengah">Seluruh sub-kegiatan</th></tr></thead><tbody>
-          ${baris.map((k) => {
+        const jmlPakai = (k) => KON.filter((c) => c.kegiatan === k.id).length + MSK.filter((r) => r.kegiatan === k.id).length + KLR.filter((r) => r.kegiatan === k.id).length;
+        const pagu = (f) => (k) => (k[f] == null || k[f] === "" ? "" : Number(k[f]) || 0);
+        const baris = urutkan(KEG.filter((k) => cocok((k.kode || "") + " " + k.nama + " " + App.bidangSubKeg(k))), { kode: (k) => k.kode || "", murni: pagu("paguMurni"), perubahan: pagu("paguPerubahan"), pakai: jmlPakai });
+        w.innerHTML = `<div class="tabel-bungkus"><table><thead><tr><th style="width:40px">No</th>${kep("kode", "Sub-kegiatan")}${kep("murni", "DPA Murni")}${kep("perubahan", "DPA Perubahan")}${kep("pakai", "Seluruh sub-kegiatan", "tengah")}</tr></thead><tbody>
+          ${baris.map((k, i) => {
             const m = adaDpa(k, "murni"), p = adaDpa(k, "perubahan");
-            const pakai = KON.filter((c) => c.kegiatan === k.id).length + MSK.filter((r) => r.kegiatan === k.id).length + KLR.filter((r) => r.kegiatan === k.id).length;
+            const pakai = jmlPakai(k);
             const sel = (ada, ver) => ada ? `<label class="centang-ringan"><input type="checkbox" data-dpa="${ver}" data-id="${App.esc(k.id)}"> ${k.rincianDpa && k.rincianDpa[ver] ? App.esc(k.rincianDpa[ver].namaFile || "rincian") : ""}${ver === "perubahan" && ((k.rincianDpa || {}).riwayatP || []).length ? ` <span class="kecil">(+${k.rincianDpa.riwayatP.length} versi perubahan sebelumnya — ikut terhapus)</span>` : ""}<br><span class="kecil">${(ver === "murni" ? k.paguMurni : k.paguPerubahan) != null ? "Rp " + App.rp(ver === "murni" ? k.paguMurni : k.paguPerubahan) : ""} · ${jmlBarangDpa(k, ver)} barang</span></label>` : '<span class="kecil">-</span>';
-            return `<tr><td><b>${App.esc(k.kode || "")}</b> ${App.esc(k.nama || "")}<div class="kecil">${App.esc(App.bidangSubKeg(k))}</div></td>
+            return `<tr><td>${i + 1}</td><td><b>${App.esc(k.kode || "")}</b> ${App.esc(k.nama || "")}<div class="kecil">${App.esc(App.bidangSubKeg(k))}</div></td>
               <td>${sel(m, "murni")}</td><td>${sel(p, "perubahan")}</td>
               <td class="tengah">${pakai ? `<span class="kecil" title="Masih ada kontrak / barang masuk / keluar">masih dipakai (${pakai})</span>` : `<input type="checkbox" data-sub="${App.esc(k.id)}" title="Hapus sub-kegiatan ini seluruhnya">`}</td></tr>`;
-          }).join("") || '<tr><td colspan="4" class="kosong">Tidak ada sub-kegiatan.</td></tr>'}</tbody></table></div>`;
+          }).join("") || '<tr><td colspan="5" class="kosong">Tidak ada sub-kegiatan.</td></tr>'}</tbody></table></div>`;
       } else {
-        const baris = KON.filter((c) => cocok([c.noSp, c.paket, c.penyedia, (pk[c.kegiatan] || {}).kode, (pk[c.kegiatan] || {}).nama].join(" ")));
-        w.innerHTML = `<div class="tabel-bungkus"><table><thead><tr><th><input type="checkbox" data-semua-k title="Centang semua yang tampil"></th><th>No. SP / Kontrak</th><th>Paket</th><th>Sub-kegiatan</th><th class="angka">Nilai (Rp)</th><th class="angka">Item</th><th class="angka">Barang Masuk dari kontrak</th></tr></thead><tbody>
-          ${baris.map((c) => { const k = pk[c.kegiatan]; const kb = MSK.filter((r) => String(r.id).startsWith("kb_" + c.id + "_")).length;
-            return `<tr><td class="tengah"><input type="checkbox" data-kon="${App.esc(c.id)}"></td><td>${App.esc(c.noSp || "-")}<div class="kecil">${App.esc(c.tglSp || "")}</div></td><td class="kecil">${App.esc(c.paket || "")}</td>
+        const jmlKb = (c) => MSK.filter((r) => String(r.id).startsWith("kb_" + c.id + "_")).length;
+        const baris = urutkan(KON.filter((c) => cocok([c.noSp, c.paket, c.penyedia, (pk[c.kegiatan] || {}).kode, (pk[c.kegiatan] || {}).nama].join(" "))), { sp: (c) => c.noSp || "", tgl: (c) => c.tglSp || "", paket: (c) => c.paket || "", sub: (c) => (pk[c.kegiatan] || {}).kode || "", nilai: (c) => Number(c.nilai) || 0, item: (c) => (c.rincian || []).length, kb: jmlKb });
+        w.innerHTML = `<div class="tabel-bungkus"><table><thead><tr><th><input type="checkbox" data-semua-k title="Centang semua yang tampil"></th><th style="width:40px">No</th>${kep("sp", "No. SP / Kontrak")}${kep("tgl", "Tanggal")}${kep("paket", "Paket")}${kep("sub", "Sub-kegiatan")}${kep("nilai", "Nilai (Rp)", "angka")}${kep("item", "Item", "angka")}${kep("kb", "Barang Masuk dari kontrak", "angka")}</tr></thead><tbody>
+          ${baris.map((c, i) => { const k = pk[c.kegiatan], kb = jmlKb(c);
+            return `<tr><td class="tengah"><input type="checkbox" data-kon="${App.esc(c.id)}"></td><td>${i + 1}</td><td>${App.esc(c.noSp || "-")}</td><td class="kecil" style="white-space:nowrap">${App.esc(String(c.tglSp || "").split("-").reverse().join("-"))}</td><td class="kecil">${App.esc(c.paket || "")}</td>
               <td class="kecil">${k ? "<b>" + App.esc(k.kode || "") + "</b> " + App.esc(k.nama || "") : '<span style="color:var(--bahaya)">belum ada sub-kegiatan</span>'}</td>
-              <td class="angka">${App.rp(c.nilai || 0)}</td><td class="angka">${(c.rincian || []).length}</td><td class="angka">${kb || "-"}</td></tr>`; }).join("") || '<tr><td colspan="7" class="kosong">Tidak ada kontrak.</td></tr>'}</tbody></table></div>`;
+              <td class="angka">${App.rp(c.nilai || 0)}</td><td class="angka">${(c.rincian || []).length}</td><td class="angka">${kb || "-"}</td></tr>`; }).join("") || '<tr><td colspan="9" class="kosong">Tidak ada kontrak.</td></tr>'}</tbody></table></div>`;
         const sk = w.querySelector("[data-semua-k]");
         if (sk) sk.onchange = () => w.querySelectorAll("[data-kon]").forEach((x) => (x.checked = sk.checked));
       }
+      w.querySelectorAll("[data-urut]").forEach((th) => {
+        const klik = () => {
+          const k = th.dataset.urut, u = st.urut[st.tab], kunci = (x) => [x.dataset.dpa, x.dataset.id, x.dataset.sub, x.dataset.kon].join("|");
+          const centang = new Set([...w.querySelectorAll("tbody input:checked")].map(kunci));   // centang tidak hilang saat diurutkan
+          st.urut[st.tab] = [k, u[0] === k ? -u[1] : 1];
+          gambar();
+          w.querySelectorAll("tbody input[type=checkbox]").forEach((x) => (x.checked = centang.has(kunci(x))));
+        };
+        th.onclick = klik;
+        th.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); klik(); } };
+      });
       el.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("utama", b.dataset.tab === st.tab));
       el.querySelector(".opsi-kb").hidden = st.tab !== "kontrak";
     }
