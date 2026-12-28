@@ -17,23 +17,30 @@ App.spjDana = (c) => {
   const kodeBid = (p) => (App.K.kodeBidang || {})[bidang(p)] || ". . .";
 
   // ---------- nomor ----------
-  const noNpd = (p) => String((p.npd || {}).no || "").trim() || `050/${KOSONG}/${kodeBid(p)}/${SING}/${T}`;
+  const noNpd = (p) => String((p.npd || {}).no || "").trim() || `900/${KOSONG}/${kodeBid(p)}/${SING}/${bln((p.npd || {}).tgl)}/${T}`;
   // ---------- pengajuan dana ----------
   const isAju = (p) => p.tipe === "pengajuan";
   const ajuUrut = (q) => [q.tanggal || "", q._dibuatWaktu || "9", q.id || "~"].join("|");
   const ajuDari = (p, mode, kecuali) => c.ajuSemua().find((q) => q.id !== kecuali && q.mode === mode && (q.isi || []).includes(p.id)) || null;
   const lamaAda = (p) => { const n = p.npd || {}; return !!(n.no || n.tgl || (n.gabung || []).length || Object.keys(n.lalu || {}).length); };
   /* nomor otomatis: nomor urut terbesar di bidang yang sama + 1, bentuknya mengikuti nomor itu; belum ada → mulai 01.
-     Tiap jenis surat punya urutan sendiri: npd, panjar (kode TP), gu (kode TGU). */
+     Tiap jenis surat punya urutan sendiri: npd, panjar (kode TP), gu (kode TGU).
+     NPD & Telaah Panjar: 900/<no urut>/<bidang>/<singkatan dinas>/<bulan Romawi>/<tahun>; bulan mengikuti tanggal suratnya, no urut tetap berlanjut sepanjang tahun.
+     Nomor bentuk lama (050/…, tanpa bulan) yang sudah ada tidak diubah; nomor berikutnya memakai bentuk baru. */
   const NOMOR = { npd: ["", (q) => (q.npd || {}).no], panjar: ["TP/", (q) => q.noPanjar], gu: ["TGU/", (q) => q.noGu] };
   const urutNo = (s) => { const v = parseInt(String(s || "").split("/")[1], 10); return isFinite(v) ? v : -1; };
+  const gantiBulan = (no, tgl) => { const b = String(no || "").split("/"), i = b.length - 2, s = i > 2 ? b[i].trim() : "-"; if (s && !ROM.includes(s)) return no; b[i] = tgl ? (s ? b[i].replace(s, bln(tgl)) : bln(tgl)) : KOSONG; return b.join("/"); };
+  const tanpaBulan = (no) => { const b = String(no || "").split("/").map((s) => s.trim()), i = b.length - 2; if (i > 2 && (!b[i] || ROM.includes(b[i]))) b.splice(i, 1); return b.join("/"); };
   function noBerikut(jn, q) {
     const [kode, ambil] = NOMOR[jn], sebidang = (x) => x.id !== q.id && c.semuaKeg(x.kegiatan) && App.bidangSubKeg(c.semuaKeg(x.kegiatan)) === bidang(q);
     const ada = c.ajuSemua().filter(sebidang).map(ambil).concat(jn === "npd" ? c.guSemua().filter((x) => sebidang(x) && !ajuDari(x, "panjar")).map(ambil) : []);
     const atas = ada.reduce((a, s) => (urutNo(s) > urutNo(a) ? s : a), "");
-    if (urutNo(atas) < 0) return `050/01/${kode}${kodeBid(q)}/${SING}/${T}`;
-    const b = String(atas).split("/"), lama = b[1].trim(); b[1] = b[1].replace(lama, String(urutNo(atas) + 1).padStart(lama.length, "0"));
-    return App.identitas.sesuaikan(b.join("/"));
+    const tgl = (q.npd || {}).tgl, baru = (urut) => (jn === "gu" ? `050/${urut}/${kode}${kodeBid(q)}/${SING}/${T}` : `900/${urut}/${kode}${kodeBid(q)}/${SING}/${bln(tgl)}/${T}`);
+    if (urutNo(atas) < 0) return baru("01");
+    const b = String(atas).split("/"), lama = b[1].trim(), urut = String(urutNo(atas) + 1).padStart(lama.length, "0");
+    if (jn !== "gu" && b[0].trim() === "050") return baru(urut);
+    b[1] = b[1].replace(lama, urut);
+    return App.identitas.sesuaikan(gantiBulan(b.join("/"), tgl));
   }
   // pengajuan baru; berkas yang sudah punya nomor / gabungan NPD bentuk lama → datanya ikut dibawa
   function ajuBaru(mode, kegiatan, ids) {
@@ -193,17 +200,19 @@ App.spjDana = (c) => {
   // ---------- isian ----------
   const kotak = (grup, f, label, nilai, o) => `<label${o && o.lebar ? ' class="lebar"' : ""}>${label} <input data-${grup}="${f}"${o && o.tgl ? ' type="date"' : ""} value="${e(nilai || "")}"${o && o.ph ? ` placeholder="${e(o.ph)}"` : ""}${c.mati}></label>`;
   const MODE = { panjar: ["Panjar", "uang diminta sebelum kegiatan → Telaah Panjar + NPD"], gu: ["GU", "uang sudah dipakai, minta diganti → Telaah GU"] };
+  // satu pengajuan sebaiknya satu rekening belanja: hanya diingatkan, tidak dilarang
+  const rekBeda = (q, x) => !!x.rekKode && grupOf(q).some((g) => g.id !== x.id && g.rekKode && g.rekKode !== x.rekKode);
   // di dalam berkas: sudah / belum diajukan
   function form(p, no, centang) {
     const induk = indukGabung(p), lama = lamaAda(p) && !ajuDari(p, "panjar") && !ajuDari(p, "gu");
     const baris = ["panjar", "gu"].map((m) => { const q = ajuDari(p, m), lain = c.ajuSemua().filter((y) => y.mode === m && y.kegiatan === p.kegiatan).sort((a, b) => ajuUrut(a).localeCompare(ajuUrut(b)));
       return `<tr><td><b>${MODE[m][0]}</b><div class="kecil">${MODE[m][1]}</div></td><td>${q ? `✅ ${m === "gu" ? "Telaah GU" : "NPD"} ${e(noAju(q) || "(nomor ditulis tangan)")}<div class="kecil">${q.npd && q.npd.tgl ? e(tglPanjang(q.npd.tgl)) + " · " : ""}${(q.isi || []).length > 1 ? `gabungan ${q.isi.length} berkas` : "berkas ini saja"} · Rp ${rp(ajuNilai(q))}</div>` : "Belum diajukan"}</td>
-        <td>${q ? `<button type="button" class="tombol kecil-btn" data-aju-buka="${e(q.id)}">Buka pengajuan</button>` : c.mati ? "" : `<button type="button" class="tombol kecil-btn utama" data-aju-baru="${m}:${e(p.id)}">Ajukan berkas ini saja</button>${lain.length ? ` <select data-aju-masuk="${m}" title="Gabungkan ke pengajuan yang sudah ada"><option value="">＋ gabungkan ke…</option>${lain.map((y) => `<option value="${e(y.id)}">${e(noAju(y) || "tanpa nomor")} (${(y.isi || []).length} berkas)</option>`).join("")}</select>` : ""}`}</td></tr>`; }).join("");
+        <td>${q ? `<button type="button" class="tombol kecil-btn" data-aju-buka="${e(q.id)}">Buka pengajuan</button>` : c.mati ? "" : `<button type="button" class="tombol kecil-btn utama" data-aju-baru="${m}:${e(p.id)}">Ajukan berkas ini saja</button>${lain.length ? ` <select data-aju-masuk="${m}" title="Gabungkan ke pengajuan yang sudah ada"><option value="">＋ gabungkan ke…</option>${lain.map((y) => `<option value="${e(y.id)}">${e(noAju(y) || "tanpa nomor")} (${(y.isi || []).length} berkas)${rekBeda(y, p) ? " ⚠ rekening berbeda" : ""}</option>`).join("")}</select>` : ""}`}</td></tr>`; }).join("");
     return `<details open data-dana><summary><b>${no ? no + ". " : ""}NPD, Telaah GU & Telaah Panjar</b> — permintaan dana ke Bendahara</summary>
       <div class="tabel-bungkus"><table><thead><tr><th>Jenis</th><th>Pengajuan</th><th></th></tr></thead><tbody>${baris}</tbody></table></div>
-      ${induk ? `<div class="pita">Berkas ini digabung ke NPD berkas “${e(c.judulBerkas(induk))}”${(induk.npd || {}).no ? " (" + e(induk.npd.no) + ")" : ""} memakai cara lama. Buka berkas itu, lalu klik <b>Ajukan</b>: gabungannya ikut pindah ke Pengajuan Dana.</div>`
+      ${induk ? `<div class="pita">Berkas ini digabung ke NPD berkas “${e(c.judulBerkas(induk))}”${(induk.npd || {}).no ? " (" + e(induk.npd.no) + ")" : ""} memakai cara lama. Buka berkas itu, lalu klik <b>Ajukan</b>: gabungannya ikut pindah ke tab 💰 pengajuan.</div>`
         : lama ? `<div class="pita">Surat di bawah masih memakai isian lama. Untuk mengubah nomor atau tanggalnya, klik <b>Ajukan berkas ini saja</b> — nomor, tanggal, dan gabungannya ikut terbawa.</div>` : ""}
-      <p class="kecil">Mau menggabungkan beberapa berkas sekaligus? Kembali ke daftar, buka tab <b>💰 Pengajuan Dana</b>, lalu centang berkasnya.</p>${centang}</details>`;
+      <p class="kecil">Mau menggabungkan beberapa berkas sekaligus? Kembali ke daftar, buka tab <b>💰 Telaah Panjar &amp; NPD</b> atau <b>💰 Telaah GU</b>, lalu centang berkasnya. Sebaiknya satu pengajuan berisi berkas dengan rekening belanja yang sama.</p>${centang}</details>`;
   }
   // layar satu pengajuan: nomor & tanggal, berkas yang diajukan, hitungan per rekening
   function formAju(q) {
@@ -214,7 +223,7 @@ App.spjDana = (c) => {
       <details open><summary><b>Berkas yang diajukan</b> — centang satu, atau beberapa untuk digabung</summary><div class="tabel-bungkus"><table class="tabel-aju"><thead><tr><th></th><th>Tanggal</th><th>Berkas</th><th>Status</th><th class="angka">Jumlah (Rp)</th><th>Keterangan</th></tr></thead><tbody>
         ${daftar.map((x) => { const pakai = (q.isi || []).includes(x.id), di = ajuDari(x, q.mode, q.id), lain = ajuDari(x, GU ? "panjar" : "gu");
           return `<tr${di ? ' style="opacity:.6"' : ""}><td><input type="checkbox" data-aju-isi="${e(x.id)}"${pakai ? " checked" : ""}${di && !pakai ? " disabled" : c.mati}></td><td>${e(tglPanjang((x.spt || {}).tglBerangkat || x.tanggal))}</td><td><a href="#" data-buka-berkas="${e(x.id)}">${e(c.judulBerkas(x))}</a><div class="kecil">${e(((x.rekKode || "") + " " + (x.rekNama || "")).trim())}</div></td><td>${e(x.status || "Draf")}</td><td class="angka">${angka(hitung(x).b)}</td>
-            <td class="kecil">${di ? `sudah di ${GU ? "Telaah GU" : "NPD"} ${e(noAju(di))}` : lain ? `${GU ? "panjar: NPD" : "GU:"} ${e(noAju(lain))}` : ""}</td></tr>`; }).join("") || '<tr><td colspan="6" class="kosong">Belum ada berkas SPJ GU atau Perjalanan Dinas di sub-kegiatan ini.</td></tr>'}</tbody>
+            <td class="kecil">${di ? `sudah di ${GU ? "Telaah GU" : "NPD"} ${e(noAju(di))}` : lain ? `${GU ? "panjar: NPD" : "GU:"} ${e(noAju(lain))}` : ""}${!di && rekBeda(q, x) ? `${lain ? "<br>" : ""}⚠ rekening berbeda` : ""}</td></tr>`; }).join("") || '<tr><td colspan="6" class="kosong">Belum ada berkas SPJ GU atau Perjalanan Dinas di sub-kegiatan ini.</td></tr>'}</tbody>
         <tfoot><tr class="total"><td></td><td colspan="3">Jumlah diajukan (${grupOf(q).length} berkas)</td><td class="angka">${angka(ajuNilai(q))}</td><td></td></tr></tfoot></table></div></details>
       <details open><summary><b>Hitungan per rekening</b></summary>${tabelDana(q)}</details>`;
   }
@@ -248,7 +257,7 @@ App.spjDana = (c) => {
     }
     if (d.pes) { (p.pes = p.pes || {})[d.pes] = v; return "segar"; }
     if (d.npd === "dpaNo") { (p.npd = p.npd || {}).dpaNo = v === dpaOto(p) ? "" : v; if (!v) t.value = dpaOto(p); return "segar"; }   // sama / dikosongkan = tetap otomatis
-    if (d.npd === "tgl" && isAju(p)) { (p.npd = p.npd || {}).tgl = v; if (v) p.tanggal = v; return "gambar"; }
+    if (d.npd === "tgl" && isAju(p)) { const n = (p.npd = p.npd || {}); n.tgl = v; if (v) p.tanggal = v; if (n.no) n.no = gantiBulan(n.no, v); ["noPanjar", "noGu"].forEach((f) => { if (p[f]) p[f] = gantiBulan(p[f], v); }); return "gambar"; }   // bulan di nomor ikut tanggal
     if (d.npd) { (p.npd = p.npd || {})[d.npd] = v; return "segar"; }
     if (d.aju) { p[d.aju] = v; return "segar"; }
     if (d.ajuIsi) { const a = new Set(p.isi || []); if (t.checked) a.add(d.ajuIsi); else a.delete(d.ajuIsi); p.isi = c.guSemua().filter((x) => a.has(x.id)).sort((x, y) => waktu(x).localeCompare(waktu(y))).map((x) => x.id); p.nilai = ajuNilai(p); return "gambar"; }
@@ -262,8 +271,10 @@ App.spjDana = (c) => {
     return false;
   }
   function periksa(p) {   // satu pengajuan
-    const a = [], d = dana(p), GU = p.mode === "gu", kembar = (jn, f, nama) => { const v = NOMOR[jn][1](p); if (v && c.ajuSemua().some((q) => q.id !== p.id && NOMOR[jn][1](q) === v)) a.push(`Nomor ${nama} <b>${e(v)}</b> sudah dipakai pengajuan lain.`); };
+    const a = [], d = dana(p), GU = p.mode === "gu", kembar = (jn, f, nama) => { const v = NOMOR[jn][1](p); if (v && c.ajuSemua().some((q) => q.id !== p.id && NOMOR[jn][1](q) && tanpaBulan(NOMOR[jn][1](q)) === tanpaBulan(v))) a.push(`Nomor ${nama} <b>${e(v)}</b> sudah dipakai pengajuan lain.`); };
     if (!grupOf(p).length) a.push("Belum ada berkas yang dicentang.");
+    const rek = new Map(); grupOf(p).forEach((g) => { if (g.rekKode && !rek.has(g.rekKode)) rek.set(g.rekKode, g.rekNama || ""); });
+    if (rek.size > 1) a.push(`⚠ Berkas yang digabung memakai <b>${rek.size} rekening belanja berbeda</b>: ${[...rek].map(([kd, nm]) => `${e(kd)} ${e(nm)}`.trim()).join("; ")}. Sebaiknya satu pengajuan untuk satu rekening. Bila memang disengaja, boleh dilanjutkan.`);
     if (GU) kembar("gu", "noGu", "Telaah GU"); else { kembar("npd", "no", "NPD"); kembar("panjar", "noPanjar", "Telaah Panjar"); }
     grupOf(p).filter((g) => !hitung(g).b).forEach((g) => a.push(`Rincian biaya <b>${e(c.judulBerkas(g))}</b> masih 0.`));
     if (p.nilai != null && Math.round(p.nilai) !== Math.round(d.tot.ini)) a.push(`Nilai berkas berubah sejak diajukan: dulu Rp ${rp(p.nilai)}, sekarang Rp ${rp(d.tot.ini)}. Bila suratnya sudah ditandatangani, periksa lagi.${c.mati ? "" : ' <button type="button" class="tombol kecil-btn" data-aju-nilai>Pakai nilai sekarang</button>'}`);
@@ -278,5 +289,5 @@ App.spjDana = (c) => {
   const dokBerkas = Object.assign({}, dok, { panjar: lewat("panjar", "panjar"), npd: lewat("npd", "panjar"), telaah: lewat("telaah", "gu") });
   // surat gabungan cukup ikut dicetak di berkas pertamanya
   const utama = (p, kd) => { const q = ["panjar", "npd", "telaah"].includes(kd) && ajuDari(p, kd === "telaah" ? "gu" : "panjar"); return !q || q.isi[0] === p.id; };
-  return { dok: dokBerkas, dokAju: dok, form, formAju, formPesanan, mtBerikut, ubah, klik, periksa, rujukan, dana, ajuBaru, ajuDari, ajuUrut, ajuNilai, noAju, tandaAju, utama, MODE };
+  return { dok: dokBerkas, dokAju: dok, form, formAju, formPesanan, mtBerikut, ubah, klik, periksa, rujukan, dana, ajuBaru, ajuDari, ajuUrut, ajuNilai, noAju, rekBeda, tandaAju, utama, MODE };
 };
