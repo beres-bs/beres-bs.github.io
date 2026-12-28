@@ -17,7 +17,7 @@ App.daftarModul({
   async tampil(el, menu) {
     const PJ = menu === "spj-perjadin", IDM = PJ ? "spj-perjadin" : "spj-gu", NAMA = PJ ? "Perjalanan Dinas" : "SPJ GU", KUNCI = PJ ? "spjpd_buka" : "spjgu_buka";
     await App.muatDpa();   // nomor & tanggal DPA untuk NPD
-    await App.muatSkrip("inti/spj-dana.js");   // NPD, Telaah GU, Telaah Panjar, Nota Pesanan, BAST
+    await App.muatSkrip("inti/sp2d.js"); await App.muatSkrip("inti/spj-dana.js");   // NPD, Telaah GU, Telaah Panjar, Nota Pesanan, BAST
     const K = App.K, kop = K.kop || {}, e = App.esc, KOL = "spjgu", T = K.tahun;
     const KAB = kop.kabupaten || "", KOTA = kop.kota || "";
     let OPD = kop.opd || "", SING = kop.singkat;   // nama dinas menurut tanggal berkas → pakaiIdentitas(p)

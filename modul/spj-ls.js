@@ -47,7 +47,7 @@ App.daftarModul({
     const angkaDari = (s) => { const a = String(s || "").replace(/\./g, "").replace(",", "."); const n = Number(a); return isFinite(n) ? n : 0; };
 
     // ---------- data ----------
-    await App.muatSkrip("inti/persediaan.js");
+    await App.muatSkrip("inti/persediaan.js"); await App.muatSkrip("inti/sp2d.js");
     await App.muatDpa();   // nomor & tanggal DPA
     const P = App.Persediaan;
     let DP = null, cRekBarang = new Map();   // data untuk P.rekeningSpj (sumber rekening yang sama dengan persediaan)
@@ -723,7 +723,7 @@ App.daftarModul({
             ${inp("noBerkas", "Nomor berkas (nomor urut per bidang — otomatis, bisa diubah)", { ph: berkasBerikut(p) ? "otomatis: " + berkasBerikut(p) : "isi nomor pertama, mis. 30" })}
             ${inp("tglSurat", "Tanggal surat pernyataan, surat pengantar & kwitansi (kosong = tanggal & bulan ditulis tangan)", { tipe: "date" })}
             <label>Status <select data-isi="status"${mati}>${["Draf", "Diajukan", "Sudah cair"].map((s) => `<option${s === (p.status || "Draf") ? " selected" : ""}>${s}</option>`).join("")}</select></label>
-            ${p.status === "Sudah cair" ? inp("noSp2d", "Nomor SP2D") + inp("tglCair", "Tanggal SP2D (masuk Laporan SPJ Bulanan pada bulan ini)", { tipe: "date" }) : ""}
+            ${p.status === "Sudah cair" ? inp("noSp2d", "Nomor SP2D (ketik angkanya saja, misalnya 278)") + inp("tglCair", "Tanggal SP2D (masuk Laporan SPJ Bulanan pada bulan ini)", { tipe: "date" }) : ""}
             ${inp("kodeBidang", "Kode bidang di nomor surat", { ph: (kodeBidOto(p) || "B.1 … B.5") + " (otomatis dari bidang sub-kegiatan)" })}
             ${inp("tglSpTermin", "Tanggal Surat Pesanan (termin)", { tipe: "date" })}${inp("noKwitansi", "Nomor Kwitansi (otomatis +1 dari nomor terakhir, bisa diubah; kosong = tulis tangan)", { ph: kwBerikut(p) ? "berikutnya: " + kwBerikut(p) : "isi nomor pertama, berikutnya otomatis +1" })}
           </div>
@@ -959,6 +959,7 @@ App.daftarModul({
         if (d.isi === "laluManual") { const a = v.replace(/,\d*$/, "").replace(/\D/g, ""); v = a === "" ? "" : Number(a); t.value = a === "" ? "" : rp(v); }
         if (d.isi === "rekKode") { const r = rekDpa(cariKeg(p.kegiatan)).find((y) => y.kode === v); if (r && !p.rekNama) { p.rekNama = r.nama; const n = el.querySelector('[data-isi="rekNama"]'); if (n) n.value = r.nama; } }
         if (d.isi === "bapbTtd") try { localStorage.setItem("beres_spjls_bapb2", v); } catch (x) {}
+        if (d.isi === "noSp2d") { v = App.sp2d.lengkap(v, { jenis: "LS", tgl: p.tglCair, ada: cairSemua.map((x) => x.noSp2d) }); t.value = v; }
         p[d.isi] = v;
         nantiSimpan(p);
         return ["status", "termin", "kodeBidang", "noBerkas", "tanggal", "tglSpTermin", "tglSurat"].includes(d.isi) ? gambar() : segarkan();
