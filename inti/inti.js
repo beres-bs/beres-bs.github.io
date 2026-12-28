@@ -1776,7 +1776,7 @@
     // KIB A/C/D/E di BMD: jabatan huruf besar, NIP tanpa awalan; KIB B: huruf biasa dengan "NIP."
     const kap = (t) => (def.kapital ? String(t).toUpperCase() : t);
     const nipTeks = (x) => (def.kapital ? x.nip || "..................................." : x.nip ? "NIP. " + x.nip : "NIP. ..................................");
-    const ttdKol = (atas, jab, x) => `<div class="ttd-kol"><div>${atas}</div><div>${e(kap(jab))}</div><div class="ttd-ruang"></div><div class="ttd-nama">${e(x.nama || "(..................................)")}</div><div>${e(nipTeks(x))}</div></div>`;
+    const ttdKol = (atas, jab, x) => `<div class="ttd-kol"><div>${atas}</div><div>${e(kap(jab))}</div><div class="ttd-ruang"></div><div class="ttd-nama">${e(x.nama || "..................................")}</div><div>${e(nipTeks(x))}</div></div>`;
     const ttd = `<div class="ttd ctk-ttd">${ttdKol("Mengetahui:", kepalaOpd.jabatan || "Kepala SKPD", kepalaOpd)}<div class="ttd-kol"><div></div><div></div><div class="ttd-ruang"></div><div></div><div></div></div>${ttdKol(e((kop.kabupaten || kop.kota || "") + ", " + tglPanjang(tgl)), "Pengurus Barang Pengguna", pengurus)}</div>`;
     const info = (kual) => {
       const r = (a, b, c, d) => `<tr><td>${e(a)}</td><td>: ${e(b || "")}</td>${c ? `<td>${e(c)}</td><td>: ${e(d || "")}</td>` : ""}</tr>`;

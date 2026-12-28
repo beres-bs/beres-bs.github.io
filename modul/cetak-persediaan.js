@@ -32,10 +32,10 @@ App.daftarModul({
       <div class="ctk-catatan">*) Bagi OPD yang memiliki UPTD<br>**) Diisi disesuaikan jenis komponen barang dengan pembelian oleh Perangkat Daerah</div>
       <div class="ttd ctk-ttd">
         <div class="ttd-kol"><div>MENGETAHUI :</div><div>Pengguna Barang / Kuasa Pengguna Barang</div><div class="ttd-ruang"></div>
-          <div class="ttd-nama">${App.esc(pj.pengguna.nama || "(..................................)")}</div><div>${App.esc(P.nipCetak(pj.pengguna.nip))}</div></div>
+          <div class="ttd-nama">${App.esc(pj.pengguna.nama || "..................................")}</div><div>${App.esc(P.nipCetak(pj.pengguna.nip))}</div></div>
         <div class="ttd-kol"></div>
         <div class="ttd-kol"><div>${App.esc(kop.kota || "")}, ${P.akhirBulan(D.tahun, m)} ${App.BULAN[m - 1]} ${D.tahun}</div><div>Pengurus Barang Pengguna / Pembantu Pengurus Barang</div><div class="ttd-ruang"></div>
-          <div class="ttd-nama">${App.esc(pj.pengurus.nama || "(..................................)")}</div><div>${App.esc(P.nipCetak(pj.pengurus.nip))}</div></div>
+          <div class="ttd-nama">${App.esc(pj.pengurus.nama || "..................................")}</div><div>${App.esc(P.nipCetak(pj.pengurus.nip))}</div></div>
       </div>`;
     // baris hierarki ASET LANCAR / A Barang Pakai Habis / 1 Alat/Bahan untuk kegiatan Kantor
     const hier = (t, kol) => [["", "ASET LANCAR"], ["A", "Barang Pakai Habis"], ["1", "Alat/Bahan untuk kegiatan Kantor"]]

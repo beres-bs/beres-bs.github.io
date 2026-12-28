@@ -99,7 +99,7 @@ App.daftarModul({
         <tr><td>Kabupaten</td><td>: ${e(KAB)}</td></tr><tr><td>Nama Perangkat Daerah</td><td>: ${e(OPD)}</td></tr><tr><td>Keadaan per</td><td>: ${e(tglPanjang(hariIni))}</td></tr></tbody></table>`;
     const ttdDok = () => {
       const k = pejabatPada(["Pengguna Anggaran", "Kuasa Pengguna Anggaran"]), p = pejabatPada(["Pengurus Barang"]);
-      const t = (atas, jab, o) => `<div class="ttd-kol"><div>${atas}</div><div>${e(jab)}</div><div class="ttd-ruang"></div><div class="ttd-nama">${e(o.nama || "(..................................)")}</div><div>NIP. ${e(o.nip || "..................................")}</div></div>`;
+      const t = (atas, jab, o) => `<div class="ttd-kol"><div>${atas}</div><div>${e(jab)}</div><div class="ttd-ruang"></div><div class="ttd-nama">${e(o.nama || "..................................")}</div><div>NIP. ${e(o.nip || "..................................")}</div></div>`;
       return `<div class="ttd ctk-ttd">${t("Mengetahui,", k.jabatan || "Kepala OPD", k)}<div class="ttd-kol"></div>${t(e(kop.kota || "") + ", " + e(tglPanjang(hariIni)), p.jabatan || "Pengurus Barang Pengguna", p)}</div>`;
     };
     const TC = ' class="tak-cetak"';   // sel layar saja (kolom Pemegang): tidak ikut cetak / PDF / Excel / Word

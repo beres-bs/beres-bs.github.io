@@ -397,7 +397,7 @@ App.daftarModul({
     const ttdLokasi = (p) => `${e(KOTA)}, ${p.tglSurat ? e(tglPanjang(p.tglSurat)) : "........ " + BULAN[new Date((p.tanggal || hariIni) + "T00:00:00").getMonth()] + " " + String(p.tanggal || hariIni).slice(0, 4)}`;
     // tanda tangan: kolom { atas (html), nama, bawah } → nama semua kolom sejajar
     const ttd = (cols, kelas) => `<table class="ttd-surat tanpa-garis${kelas ? " " + kelas : ""}"><tr>${cols.map((c) => `<td style="width:${(100 / cols.length).toFixed(2)}%">${c ? c.atas || "" : ""}</td>`).join("")}</tr>
-      <tr>${cols.map((c) => `<td>${c && c.nama !== undefined ? `<div class="ruang-ttd"></div><b><u>${e(c.nama || "(" + TITIK + ")")}</u></b><br>${e(c.bawah || "")}` : ""}</td>`).join("")}</tr></table>`;
+      <tr>${cols.map((c) => `<td>${c && c.nama !== undefined ? `<div class="ruang-ttd"></div><b><u>${e(c.nama || TITIK)}</u></b><br>${e(c.bawah || "")}` : ""}</td>`).join("")}</tr></table>`;
     const colPj = (o, atas) => ({ atas, nama: o.nama || "", bawah: "NIP. " + (o.nip || TITIK) });
     const colPny = (x, atas) => ({ atas, nama: x.pny.direktur || "", bawah: x.pny.jabatan || "Pimpinan" });
     const pihak = (no, rows, sebut) => `<table class="data-pihak tanpa-garis">${rows.map(([a, b], i) => `<tr><td class="no-p">${i === 0 && no ? no + "." : ""}</td><td class="lbl-p">${a}</td><td class="tt-p">:</td><td>${b}</td></tr>`).join("")}

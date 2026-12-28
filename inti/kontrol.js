@@ -109,7 +109,7 @@
     if (DPA && !fung) peringatanUmum.push("SPJ Fungsional s.d. " + BLN[m - 1] + " belum diunggah — kolom SPJ kosong.");
     const kol = (a, b) => `<tr><td>${App.esc(a)}</td><td>: ${App.esc(b || "-")}</td></tr>`;
     const pj = o.pejabat || {}, pptk = o.pptk || {};
-    const ttd = (atas, jab, x) => `<div class="ttd-kol"><div>${atas}</div><div>${App.esc(jab)}</div><div class="ttd-ruang"></div><div class="ttd-nama">${App.esc(x.nama || "(..................................)")}</div><div>${App.esc(x.nip ? "NIP. " + x.nip : "NIP. ..................................")}</div></div>`;
+    const ttd = (atas, jab, x) => `<div class="ttd-kol"><div>${atas}</div><div>${App.esc(jab)}</div><div class="ttd-ruang"></div><div class="ttd-nama">${App.esc(x.nama || "..................................")}</div><div>${App.esc(x.nip ? "NIP. " + x.nip : "NIP. ..................................")}</div></div>`;
     const NAMA = DPA ? "Kontrol DPA" : "Kontrol Kontrak/SP", sd = App.esc(BLN[m - 1]);
     const html = `<section class="lembar-cetak" data-nama="${DPA ? "DPA" : "SP"} ${App.esc(String(k.kode || "").slice(-14))}" data-label="${App.esc(NAMA + " · " + ((k.kode ? k.kode + " " : "") + (k.nama || "")) + " · s.d. " + BLN[m - 1] + " " + T)}">
       <div class="ctk-judul">KONTROL PERSEDIAAN TERHADAP ${DPA ? "DPA" : "KONTRAK / SURAT PESANAN"}<br>S.D. BULAN ${App.esc(BLN[m - 1].toUpperCase())} ${T}</div>

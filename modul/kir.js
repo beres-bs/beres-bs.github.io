@@ -287,7 +287,7 @@ App.daftarModul({
       const barPindah = bisaUbah && isi.length ? barPindahHtml(pilih) : "";
 
       const ttd = (atas, jabatan, nama, nip) => `<div class="ttd-kol"><div>${atas}</div><div>${App.esc(jabatan)}</div><div class="ttd-ruang"></div>
-        <div class="ttd-nama">${App.esc(nama || "(..................................)")}</div><div>${nip ? "NIP. " + App.esc(nip) : "NIP. .................................."}</div></div>`;
+        <div class="ttd-nama">${App.esc(nama || "..................................")}</div><div>${nip ? "NIP. " + App.esc(nip) : "NIP. .................................."}</div></div>`;
 
       el.querySelector(".wadah").innerHTML = pitaLaptop(diRuang) + barPindah + `
         <div class="kartu dokumen-kir">
@@ -832,7 +832,7 @@ App.daftarModul({
       const opsiRuang = ruangan.filter((r) => ruangAda.has(r.id)).map((r) => [r.id, labelRuang(r)]).concat(ruangAda.has(BELUM) ? [[BELUM, "Belum masuk ruangan"]] : []);
       if (saringRusak.ruang && !ruangAda.has(saringRusak.ruang)) saringRusak.ruang = "";
       const opsi = (arr, v) => arr.map(([a, l]) => `<option value="${App.esc(a)}"${a === v ? " selected" : ""}>${App.esc(l)}</option>`).join("");
-      const ttd = (atas, jabatan, o) => `<div class="ttd-kol"><div>${atas}</div><div>${App.esc(jabatan)}</div><div class="ttd-ruang"></div><div class="ttd-nama">${App.esc(o.nama || "(..................................)")}</div><div>${o.nip ? "NIP. " + App.esc(o.nip) : "NIP. .................................."}</div></div>`;
+      const ttd = (atas, jabatan, o) => `<div class="ttd-kol"><div>${atas}</div><div>${App.esc(jabatan)}</div><div class="ttd-ruang"></div><div class="ttd-nama">${App.esc(o.nama || "..................................")}</div><div>${o.nip ? "NIP. " + App.esc(o.nip) : "NIP. .................................."}</div></div>`;
       const opd = kop.opd || K.instansi || "";
       el.querySelector(".wadah").innerHTML = `
         <div class="kartu tak-cetak">

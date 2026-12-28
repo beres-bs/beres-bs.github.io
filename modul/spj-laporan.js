@@ -86,12 +86,15 @@ App.daftarModul({
       .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")) || String(a.noBukti || "").localeCompare(String(b.noBukti || ""), "id", { numeric: true }));
     const blnDari = (x) => Number(String(x.tanggal || "").slice(5, 7)) || 0;
 
+    // nama rekening seperti di laporan kantor: "Belanja Alat/Bahan untuk Kegiatan Kantor-Alat Tulis Kantor" -> "Belanja Alat Tulis Kantor"
+    const pendek = (n) => String(n || "").replace(/Alat\/Bahan untuk Kegiatan Kantor\s*-\s*/i, "");
     // rekening: DPA yang berlaku pada akhir bulan + rekening lain yang muncul di transaksi
     function daftarRek(tr) {
       const RB = App.rincianBerlaku(cariKeg(sub).rincianDpa, akhirBulan(bulan));
       const peta = new Map();
       ((RB && RB.data.rekening) || []).filter((r) => r.kode).forEach((r) => peta.set(r.kode, { kode: r.kode, nama: r.nama || "", pagu: Number(r.jumlah) || 0, dpa: true }));
       tr.forEach((x) => { const k = x.rekKode || "(tanpa kode rekening)"; if (!peta.has(k)) peta.set(k, { kode: k, nama: x.rekNama || "", pagu: 0, dpa: false }); else if (!peta.get(k).nama && x.rekNama) peta.get(k).nama = x.rekNama; });
+      peta.forEach((r) => (r.nama = pendek(r.nama)));
       return { versi: RB ? (RB.versi === "perubahan" ? "DPA Perubahan" : "DPA Murni") : "", rek: [...peta.values()].sort((a, b) => a.kode.localeCompare(b.kode, "id", { numeric: true })) };
     }
     const jml = (tr, f) => tr.filter(f).reduce((s, x) => s + (Number(x.jumlah) || 0), 0);
@@ -106,11 +109,12 @@ App.daftarModul({
       const pptk = App.pptkDari(sub, { penandatangan: daftar, kegiatan: [cariKeg(sub)], kontrak }) || {};
       return { tgl, pa, bend, pptk };
     }
-    const kolTtd = (atas, o) => `<td>${atas}<div class="ruang-ttd"></div><b><u>${e(o.nama || "(..............................)")}</u></b><br>NIP. ${e(o.nip || "..................")}</td>`;
+    const kolTtd = (atas, o) => `<td>${atas}<div class="ruang-ttd"></div><b><u>${e(o.nama || "..............................")}</u></b><br>NIP. ${e(o.nip || "..................")}</td>`;
     const ttd = (cols) => `<table class="ttd-surat tanpa-garis"><tr>${cols.map((c) => (c ? kolTtd(c[0], c[1]) : "<td></td>").replace("<td>", `<td style="width:${(100 / cols.length).toFixed(2)}%">`)).join("")}</tr></table>`;
     const tempatTgl = (d) => `${e(KOTA)}, ${e(tglPanjang(d.tgl))}`;
-    const kepala = (judul, k, d, tambah) => `${judul ? `<div class="lap-judul">${judul}</div>` : ""}
-      <table class="tanpa-garis lap-info">${[["SKPD", OPD_SING + " Kabupaten " + KAB], ["Sub Kegiatan", ((k.kode || "") + " " + (k.nama || "")).trim()], ["Pengguna Anggaran", d.pa.nama || "-"], ["PPTK", d.pptk.nama || "-"], ["Bendahara Pengeluaran", d.bend.nama || "-"]].concat(tambah || [])
+    // kepala laporan (format kantor 2026): judul, nama sub kegiatan, lalu SKPD … Tahun Anggaran
+    const kepala = (judul, k, d) => `<div class="lap-judul">${judul}<br><span style="font-weight:normal">Sub Kegiatan ${e(k.nama || "")}</span></div>
+      <table class="tanpa-garis lap-info">${[["SKPD", OPD_SING], ["Pengguna Anggaran", d.pa.nama || "-"], ["PPTK", d.pptk.nama || "-"], ["Bendahara Pengeluaran", d.bend.nama || "-"], ["Tahun Anggaran", T], ["Bulan", BULAN[bulan - 1]]]
         .map(([a, b]) => `<tr><td class="lbl">${e(a)}</td><td>:</td><td>${e(b)}</td></tr>`).join("")}</table>`;
 
     // =====================================================================
@@ -137,10 +141,9 @@ App.daftarModul({
       const pj = PAJAK.map(([kd]) => baris3((f) => jmlPj(tr, f, kd)));
       const total = belanja.map((n, i) => n + pj.reduce((s, a) => s + a[i], 0));
       const blok = (judul) => `<tr><td></td><td><b>${judul}</b></td><td colspan="12"></td></tr>` + brs("SPJ (UP/GU/TU/LS)", belanja) + `<tr><td></td><td>Potongan Pajak</td><td colspan="12"></td></tr>` +
-        PAJAK.map(([, n], i) => brs(`&nbsp;&nbsp;${"abcde"[i]}. ${n}`, pj[i])).join("") + brs("JUMLAH " + judul.toUpperCase(), total, 1);
+        PAJAK.map(([, n], i) => brs(`&nbsp;&nbsp;${"abcde"[i]}. ${n}`, pj[i])).join("") + brs("&nbsp;&nbsp;f. Lain-lain", Array(9).fill(0)) + brs("JUMLAH " + judul.toUpperCase(), total, 1);
       return `<section class="lembar-cetak lap lanskap" data-nama="SPJ Fungsional">
-        ${App.kopSurat()}<div class="lap-judul">SURAT PERTANGGUNGJAWABAN (SPJ) FUNGSIONAL<br>TAHUN ANGGARAN ${T}</div>
-        ${kepala("", k, d, [["Bulan", BULAN[bulan - 1]]])}
+        ${App.kopSurat()}${kepala("LAPORAN PERTANGGUNGJAWABAN BENDAHARA PENGELUARAN<br>( SPJ FUNGSIONAL )", k, d)}
         <table class="tabel-surat lap-tabel"><thead>
           <tr><th rowspan="2" style="width:10%">Kode Rekening</th><th rowspan="2" style="width:16%">Uraian</th><th rowspan="2" style="width:6.5%">Pagu Anggaran</th><th colspan="3">SPJ LS (Gaji / Honor)</th><th colspan="3">SPJ LS (Barang dan Jasa)</th><th colspan="3">SPJ (UP/GU/TU)</th><th rowspan="2" style="width:6.5%">Jumlah s.d. Bulan Ini</th><th rowspan="2" style="width:6.5%">Sisa Pagu Anggaran</th></tr>
           <tr>${Array.from({ length: 3 }, () => "<th>s.d. Bulan Lalu</th><th>Bulan Ini</th><th>s.d. Bulan Ini</th>").join("")}</tr>
@@ -159,53 +162,80 @@ App.daftarModul({
         isi += `<tr><td class="tengah">${++no}</td><td>${e(r.kode)}</td><td>${e(r.nama)}</td><td class="angka">${rp(r.pagu)}</td><td class="angka">${rp(v)}</td><td class="angka">${rp(v)}</td><td class="angka">${rp(r.pagu - v)}</td></tr>`;
       });
       const lap = `<section class="lembar-cetak lap lanskap" data-nama="Laporan Pengeluaran Kas">
-        ${App.kopSurat()}<div class="lap-judul">LAPORAN PENGELUARAN KAS<br>BULAN ${BULAN[bulan - 1].toUpperCase()} ${T}</div>
-        ${kepala("", k, d)}
-        <table class="tabel-surat lap-tabel"><thead><tr><th style="width:5%">No Urut</th><th style="width:15%">Kode Rekening</th><th>Uraian</th><th style="width:13%">Pagu Anggaran</th><th style="width:13%">Penerimaan s.d. Bulan Ini</th><th style="width:13%">Pengeluaran s.d. Bulan Ini</th><th style="width:13%">Saldo Pagu</th></tr></thead>
+        ${App.kopSurat()}${kepala("LAPORAN PENGELUARAN KAS", k, d)}
+        <table class="tabel-surat lap-tabel"><thead><tr><th style="width:5%">No Urut</th><th style="width:15%">Kode Rekening</th><th>Uraian</th><th style="width:13%">Pagu Anggaran</th><th style="width:13%">Penerimaan</th><th style="width:13%">Pengeluaran</th><th style="width:13%">Saldo</th></tr></thead>
           <tbody>${isi || '<tr><td colspan="7" class="tengah">NIHIL</td></tr>'}<tr class="tebal"><td colspan="3" class="tengah">JUMLAH</td><td class="angka">${rp(tP)}</td><td class="angka">${rp(tK)}</td><td class="angka">${rp(tK)}</td><td class="angka">${rp(tP - tK)}</td></tr></tbody></table>
         ${ttd([["Mengetahui,<br>Pengguna Anggaran", d.pa], ["<br>PPTK", d.pptk], [tempatTgl(d) + "<br>Bendahara Pengeluaran", d.bend]])}</section>`;
-      const ini = tr.filter((x) => blnDari(x) === bulan);
-      const jIni = jml(ini, () => true), jLalu = jml(tr, (x) => blnDari(x) < bulan);
-      const bku = `<section class="lembar-cetak lap lanskap" data-nama="Buku Kas Bantu">
-        ${App.kopSurat()}<div class="lap-judul">BUKU KAS BANTU<br>BULAN ${BULAN[bulan - 1].toUpperCase()} ${T}</div>
-        ${kepala("", k, d)}
-        <table class="tabel-surat lap-tabel"><thead><tr><th style="width:15%">Tgl / No. Bukti</th><th style="width:15%">Kode Rekening</th><th>Uraian</th><th style="width:9%">Jenis</th><th style="width:13%">Penerimaan</th><th style="width:13%">Pengeluaran</th></tr></thead>
-          <tbody>${ini.map((x) => `<tr><td>${e(tglPanjang(x.tanggal))}${x.noBukti ? "<br>" + e(x.noBukti) : ""}</td><td>${e(x.rekKode || "")}</td><td>${e(x.uraian || "")}</td><td class="tengah">${e(JENIS[x.jenis] || "")}</td><td class="angka">${rp(x.jumlah)}</td><td class="angka">${rp(x.jumlah)}</td></tr>`).join("") || '<tr><td colspan="6" class="tengah">NIHIL</td></tr>'}
-          ${[["Jumlah Bulan Ini", jIni, jIni], ["Jumlah s.d. Bulan Lalu", jLalu, jLalu], ["Jumlah Semua", jIni + jLalu, jIni + jLalu], ["Sisa Kas", 0, null]].map(([a, b, c]) => `<tr class="tebal"><td colspan="4" class="kanan">${a}</td><td class="angka">${rp(b)}</td><td class="angka">${c == null ? "" : rp(c)}</td></tr>`).join("")}</tbody></table>
-        ${ttd([["Mengetahui,<br>Pengguna Anggaran", d.pa], ["<br>PPTK", d.pptk], [tempatTgl(d) + "<br>Bendahara Pengeluaran", d.bend]])}</section>`;
-      return lap + bku;
+      return lap + lapBku(tr, d, k);
+    }
+
+    // BUKU KAS BANTU (format kantor 2026): tiap SP2D → baris "Terima SP2D", belanjanya bernomor (perjalanan dinas: satu baris per orang), lalu terima & bayar pajak
+    function barisBku(tr) {
+      const ini = tr.filter((x) => blnDari(x) === bulan && (Number(x.jumlah) || PAJAK.some(([kd]) => Number(x[kd])))), grup = new Map();
+      ini.forEach((x) => { const kd = x.noBukti ? x.jenis + "|" + x.noBukti : x.jenis + "|" + x.tanggal + "|" + (x.jenis === "GU" ? "" : x.asal || x.id); if (!grup.has(kd)) grup.set(kd, []); grup.get(kd).push(x); });
+      const rows = []; let no = 0, saldo = 0;
+      const tulis = (r) => { saldo += (r.masuk || 0) - (r.keluar || 0); r.saldo = saldo; rows.push(r); };
+      const orang = (x) => { const p = x.sumber === "gu" && guData.find((g) => g.id === x.asal); if (!p || !/^perjadin/.test(p.jenis || "")) return null;
+        const s = p.spt || {}, ps = (p.peserta || []).filter((o) => o.nama).map((o) => ({ nama: o.nama, jml: (o.biaya || []).reduce((t, b) => t + Math.round((Number(b.vol) || 0) * (Number(b.tarif) || 0)), 0) })).filter((o) => o.jml);
+        if (!ps.length || ps.reduce((t, o) => t + o.jml, 0) !== x.jumlah) return null;   // tidak pas dengan nilai berkas → satu baris saja
+        const tj = String(s.tujuan || "").split("\n").map((y) => y.trim()).filter(Boolean).join(", ");
+        return ps.map((o) => ({ jml: o.jml, teks: `Belanja Perjadin ${p.jenis === "perjadin_dk" ? "Dalam Kota " : ""}${tj} a.n ${o.nama}, SPT No : ${String(s.no || "").trim() || "......................"}` })); };
+      grup.forEach((g) => {
+        const a = g[0], tgl = g.map((x) => x.tanggal).sort()[0], jenis = a.jenis === "GU" ? "UP/GU/TU" : "LS";
+        tulis({ uraian: a.noBukti ? `Terima SP2D No : ${a.noBukti}, tanggal ${tglPanjang(tgl)}` : `Terima SP2D ${jenis} No : ......................, tanggal ${tglPanjang(tgl)}`, masuk: g.reduce((t, x) => t + (Number(x.jumlah) || 0), 0) });
+        g.forEach((x) => (orang(x) || [{ jml: Number(x.jumlah) || 0, teks: x.otomatis ? pendek(x.rekNama) || x.uraian : x.uraian || x.rekNama || "" }]).forEach((o) => tulis({ no: ++no, kode: x.rekKode || "", jenis: x.jenis, uraian: o.teks, keluar: o.jml })));
+        const pj = PAJAK.map(([kd, n]) => [kd === "phr" ? "PHR" : "Pajak " + n, g.reduce((t, x) => t + (Number(x[kd]) || 0), 0)]).filter((y) => y[1]);
+        pj.forEach(([n, v]) => tulis({ uraian: "Terima " + n, masuk: v })); pj.forEach(([n, v]) => tulis({ uraian: "Bayar " + n, keluar: v }));
+      });
+      return rows;
+    }
+    function lapBku(tr, d, k) {
+      const rows = barisBku(tr), jm = (f) => rows.reduce((t, r) => t + (r[f] || 0), 0), lalu = (x) => blnDari(x) < bulan;
+      const jLalu = jml(tr, lalu) + PAJAK.reduce((t, [kd]) => t + jmlPj(tr, lalu, kd), 0), m = jm("masuk"), kl = jm("keluar");
+      const kode = (kd) => { const a = String(kd || "").split("."); return !kd ? '<td></td>'.repeat(6) : a.length === 6 ? a.map((y) => `<td class="tengah">${e(y)}</td>`).join("") : `<td colspan="6">${e(kd)}</td>`; };
+      const kaki = (l, a, b, c) => `<tr class="tebal"><td colspan="8">${l}</td><td class="angka">${a}</td><td class="angka">${b}</td><td class="angka">${c}</td></tr>`;
+      return `<section class="lembar-cetak lap bku" data-nama="Buku Kas Bantu">
+        ${App.kopSurat()}${kepala("BUKU KAS BANTU", k, d)}
+        <table class="tabel-surat lap-tabel kolom-tetap"><colgroup>${[4.5, 3, 3, 4, 4, 5, 7.5, 0, 15, 16, 13].map((w) => `<col${w ? ` style="width:${w}%"` : ""}>`).join("")}</colgroup>
+          <thead><tr><th>NO</th><th colspan="6">KODE REKENING</th><th>URAIAN</th><th>PENERIMAAN<br>Rp</th><th>PENGELUARAN<br>Rp</th><th>SALDO<br>Rp</th></tr>
+          <tr class="no-kol"><th>1</th><th colspan="6">2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead>
+          <tbody>${rows.map((r) => `<tr><td class="tengah">${r.no || ""}</td>${kode(r.kode)}<td>${e(r.uraian)}</td><td class="angka">${r.masuk ? rp(r.masuk) : ""}</td><td class="angka">${r.keluar ? rp(r.keluar) : ""}</td><td class="angka">${rp(r.saldo)}</td></tr>`).join("") || '<tr><td colspan="11" class="tengah">NIHIL</td></tr>'}
+          ${kaki("JUMLAH BULAN INI", rp(m), rp(kl), "")}${kaki("JUMLAH BULAN LALU", rp(jLalu), rp(jLalu), "")}${kaki("JUMLAH S/D BULAN INI", rp(m + jLalu), rp(kl + jLalu), "")}${kaki("SISA KAS", "", "", rp(m - kl))}</tbody></table>
+        ${ttd([["Mengetahui :<br>PENGGUNA ANGGARAN", d.pa], ["<br>PPTK", d.pptk], [tempatTgl(d) + "<br>BENDAHARA PENGELUARAN", d.bend]])}</section>`;
     }
 
     // BUKU PAJAK: pajak yang dipungut (penerimaan) lalu disetor (pengeluaran) pada bulan yang sama
     function lapPajak(tr, d, k) {
-      const ada = (x) => PAJAK.some(([kd]) => Number(x[kd])), ini = tr.filter((x) => blnDari(x) === bulan && ada(x));
+      // satu baris per jenis pajak: "Pajak PPN Belanja Alat Tulis Kantor, Kertas dan Cover, …"
+      const ini = PAJAK.map(([kd, n]) => { const a = tr.filter((x) => blnDari(x) === bulan && Number(x[kd])); if (!a.length) return null;
+        const nm = [...new Set(a.map((x) => pendek(x.rekNama || x.uraian).replace(/^belanja\s+/i, "").trim()).filter(Boolean))];
+        return { [kd]: a.reduce((t, x) => t + Number(x[kd]), 0), teks: `${kd === "phr" ? "PHR" : "Pajak " + n} Belanja ${nm.join(", ")}` }; }).filter(Boolean);
       const dua = (fn) => { const v = PAJAK.map(([kd]) => fn(kd)); return v.concat(v).map((n) => `<td class="angka">${rp(n)}</td>`).join(""); };
       const jumlah = (label, f) => `<tr class="tebal"><td></td><td>${label}</td>${dua((kd) => jmlPj(tr, f, kd))}</tr>`;
       return `<section class="lembar-cetak lap lanskap" data-nama="Buku Pajak">
-        ${App.kopSurat()}<div class="lap-judul">BUKU PAJAK<br>BULAN ${BULAN[bulan - 1].toUpperCase()} ${T}</div>
-        ${kepala("", k, d)}
+        ${App.kopSurat()}${kepala("BUKU PAJAK", k, d)}
         <table class="tabel-surat lap-tabel"><thead><tr><th rowspan="2" style="width:4%">No</th><th rowspan="2">Uraian</th><th colspan="5">Penerimaan</th><th colspan="5">Pengeluaran</th></tr>
           <tr>${[0, 1].map(() => PAJAK.map(([, n]) => `<th style="width:7%">${n}</th>`).join("")).join("")}</tr>
           <tr class="no-kol">${Array.from({ length: 12 }, (_, i) => `<th>${i + 1}</th>`).join("")}</tr></thead>
-          <tbody>${ini.map((x, i) => `<tr><td class="tengah">${i + 1}</td><td>${e(tglPanjang(x.tanggal))} — ${e(x.uraian || x.rekNama || "")}</td>${dua((kd) => x[kd])}</tr>`).join("") || '<tr><td colspan="12" class="tengah">NIHIL</td></tr>'}
-          ${jumlah("JUMLAH BULAN INI", (x) => blnDari(x) === bulan)}${jumlah("JUMLAH S/D BULAN LALU", (x) => blnDari(x) < bulan)}${jumlah("JUMLAH S/D BULAN INI", (x) => blnDari(x) <= bulan)}</tbody></table>
+          <tbody>${ini.map((x, i) => `<tr><td class="tengah">${i + 1}</td><td>${e(x.teks)}</td>${dua((kd) => x[kd])}</tr>`).join("") || '<tr><td colspan="12" class="tengah">NIHIL</td></tr>'}
+          ${jumlah("JUMLAH BULAN INI", (x) => blnDari(x) === bulan)}${jumlah("JUMLAH BULAN LALU", (x) => blnDari(x) < bulan)}${jumlah("JUMLAH S/D BULAN INI", (x) => blnDari(x) <= bulan)}</tbody></table>
         ${ttd([["Mengetahui,<br>Pengguna Anggaran", d.pa], ["<br>PPTK", d.pptk], [tempatTgl(d) + "<br>Bendahara Pengeluaran", d.bend]])}</section>`;
     }
 
     function lapObjek(tr, R, d, k) {
+      const bku = barisBku(tr).filter((r) => r.no);   // "No. BKU" = nomor baris di Buku Kas Bantu bulan ini
       const hal = R.rek.map((r) => {
         const f = (x) => kodeRek(x) === r.kode, ini = tr.filter((x) => f(x) && blnDari(x) === bulan), lalu = tr.filter((x) => f(x) && blnDari(x) < bulan);
         if (hanyaAda && !ini.length && !lalu.length) return "";
         const ls = (a) => jml(a, (x) => x.jenis !== "GU"), gu = (a) => jml(a, (x) => x.jenis === "GU");
-        const baris = (a, b, c, tebal) => `<tr${tebal ? ' class="tebal"' : ""}><td colspan="2"${tebal ? ' class="kanan"' : ""}>${a}</td><td class="angka">${rp(b)}</td><td class="angka">${rp(c)}</td><td class="angka">${rp(b + c)}</td></tr>`;
+        const baris = (a, b, c) => `<tr><td>${a}</td><td class="angka">${rp(b)}</td><td class="angka">${rp(c)}</td><td class="angka">${rp(b + c)}</td></tr>`;
         return `<section class="lembar-cetak lap" data-nama="Rincian Perobjek ${e(r.kode)}">
-          ${App.kopSurat()}<div class="lap-judul">BUKU REKAPITULASI PENGELUARAN<br>PERINCIAN PER OBJEK</div>
-          <table class="tanpa-garis lap-info">${[["OPD", OPD_SING + " Kabupaten " + KAB], ["Sub Kegiatan", ((k.kode || "") + " " + (k.nama || "")).trim()], ["Kode Rekening", r.kode], ["Nama Rekening", r.nama], ["Kredit APBD", "Rp " + App.rp(r.pagu || 0)], ["Tahun Anggaran", T], ["Bulan", BULAN[bulan - 1]]]
+          ${App.kopSurat()}<table class="tanpa-garis lap-info">${[["SKPD", OPD_SING + " Kabupaten " + KAB], ["Kegiatan", k.nama || ""], ["Kode Rekening", r.kode], ["Nama Rekening", r.nama], ["Kredit APBD", "Rp " + App.rp(r.pagu || 0)], ["Tahun Anggaran", T], ["Bulan", BULAN[bulan - 1]]]
             .map(([a, b]) => `<tr><td class="lbl">${e(a)}</td><td>:</td><td>${e(b)}</td></tr>`).join("")}</table>
-          <table class="tabel-surat lap-tabel"><thead><tr><th style="width:17%">No. BKU / Tanggal</th><th>Uraian</th><th style="width:15%">LS</th><th style="width:15%">UP/GU/TU</th><th style="width:15%">Jumlah</th></tr>
-            <tr class="no-kol"><th>1</th><th></th><th>2</th><th>3</th><th>4</th></tr></thead>
-            <tbody>${ini.map((x) => `<tr><td>${e(x.noBukti || "")}${x.noBukti ? "<br>" : ""}${e(tglPanjang(x.tanggal))}</td><td>${e(x.uraian || "")}</td><td class="angka">${x.jenis !== "GU" ? rp(x.jumlah) : "-"}</td><td class="angka">${x.jenis === "GU" ? rp(x.jumlah) : "-"}</td><td class="angka">${rp(x.jumlah)}</td></tr>`).join("") || '<tr><td colspan="5" class="tengah">NIHIL</td></tr>'}
-            ${baris("Jumlah Bulan Ini", ls(ini), gu(ini), 1)}${baris("Jumlah s.d. Bulan Lalu", ls(lalu), gu(lalu), 1)}${baris("Jumlah s.d. Bulan Ini", ls(ini) + ls(lalu), gu(ini) + gu(lalu), 1)}</tbody></table>
+          <table class="tabel-surat lap-tabel"><thead><tr><th rowspan="2" style="width:31%">No. BKU</th><th colspan="3">Pengeluaran</th></tr><tr><th style="width:23%">LS</th><th style="width:23%">UP/GU/TU</th><th style="width:23%">Jumlah</th></tr>
+            <tr class="no-kol"><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead>
+            <tbody>${bku.filter((x) => (x.kode || "(tanpa kode rekening)") === r.kode).map((x) => `<tr><td class="tengah">${x.no}</td><td class="angka">${x.jenis !== "GU" ? rp(x.keluar) : "-"}</td><td class="angka">${x.jenis === "GU" ? rp(x.keluar) : "-"}</td><td class="angka">${rp(x.keluar)}</td></tr>`).join("") || '<tr><td colspan="4" class="tengah">NIHIL</td></tr>'}
+            ${baris("Jumlah Bulan Ini", ls(ini), gu(ini))}${baris("Jumlah s/d Bulan Lalu", ls(lalu), gu(lalu))}${baris("Jumlah s/d Bulan Ini", ls(ini) + ls(lalu), gu(ini) + gu(lalu))}</tbody></table>
           ${ttd([["Mengetahui,<br>Pengguna Anggaran", d.pa], [tempatTgl(d) + "<br>Bendahara Pengeluaran", d.bend]])}</section>`;
       }).join("");
       return hal || '<p class="kosong">Belum ada rekening (DPA belum di-upload) atau transaksi untuk sub-kegiatan ini.</p>';

@@ -133,7 +133,7 @@ App.daftarModul({
       <div class="ctk-judul">${App.esc(judulUtama)}<br>${App.esc(p.judul)}<br><span class="ctk-dasar">(Periode ${App.esc(p.rentang)})</span></div>
       <table class="ctk-info"><tbody>${info.map(([a, b]) => `<tr><td>${App.esc(a)}</td><td>: ${App.esc(b || "-")}</td></tr>`).join("")}</tbody></table>`;
     const kolTtd = (atas, jabatan, o) => `<div class="ttd-kol"><div>${atas}</div><div>${App.esc(jabatan)}</div><div class="ttd-ruang"></div>
-      <div class="ttd-nama">${App.esc(o.nama || "(..................................)")}</div><div>${App.esc(P.nipCetak(o.nip))}</div></div>`;
+      <div class="ttd-nama">${App.esc(o.nama || "..................................")}</div><div>${App.esc(P.nipCetak(o.nip))}</div></div>`;
     // tanda tangan: per sub-kegiatan = Pengguna Barang | Pengurus Barang | PPTK; lainnya = Pengguna Barang | (kosong) | Pengurus Barang
     const kaki = (p, pptk) => {
       const tgl = App.esc(kop.kota || "") + ", " + App.esc(p.tglAkhir);

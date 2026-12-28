@@ -227,7 +227,7 @@
           children: keRun(ctx.skala ? runs.map((x) => (x.size ? Object.assign({}, x, { size: Math.max(12, Math.floor(x.size * ctx.skala)) }) : x)) : runs),
         };
         if (ctx.tahan) o.keepNext = true;
-        if (!ctx.sel && cs.borderTopStyle !== "none" && parseFloat(cs.borderTopWidth) > 0) {
+        if ((!ctx.sel || el.classList.contains("kw-kotak")) && cs.borderTopStyle !== "none" && parseFloat(cs.borderTopWidth) > 0) {
           const g = { style: cs.borderTopStyle === "dashed" ? D.BorderStyle.DASHED : D.BorderStyle.SINGLE, size: 4, color: "777777", space: 3 };
           o.border = { top: g, bottom: g, left: g, right: g };
         }
@@ -373,7 +373,8 @@
         const kolomTitikDua = nKol >= 3 && baris.every((r) => { const c = [...r.cells].filter((x) => !lewati(x)); return c.length < 2 || c[1].colSpan > 1 || /^\s*:?\s*$/.test(c[1].textContent); });
         // tabel tanda tangan (kolom sama lebar) bukan tabel label — lebar kolom mengikuti layar
         let skalaHuruf = ctx.skala || 0;
-        const modeLabel = !adaGaris && nKol >= 3 && !t.classList.contains("ttd-surat") && (lebarKol[0] < jml * 0.35 || kolomTitikDua);
+        const kolomTetap = t.classList.contains("kolom-tetap");   // lebar kolom persis seperti di layar
+        const modeLabel = !kolomTetap && !adaGaris && nKol >= 3 && !t.classList.contains("ttd-surat") && (lebarKol[0] < jml * 0.35 || kolomTitikDua);
         if (modeLabel) {
           // lebar kolom = maks(lebar di layar, lebar teks terpanjang yang diukur dengan huruf Arial ukuran Word)
           // agar label tidak terpotong ("Ditetapka-n di") dan titik dua tetap lurus
@@ -395,13 +396,15 @@
           lebarKol = awal.concat([Math.max(900, penuh ? sisaPenuh : Math.min(sisaPenuh, sisaPas))]);
         } else {
           lebarKol = lebarKol.map((x) => Math.max(120, Math.round(tot * x / jml)));
-          if (adaGaris && nKol >= 12) {
+          if (adaGaris && (nKol >= 12 || kolomTetap)) {
             // tabel lebar: tiap kolom minimal selebar kata terpanjangnya (agar "000000|5" / "BARAN|G" tidak terpotong),
             // kelebihan diambil dari kolom yang masih longgar
             const butuh = lebarKol.map((_, i) => Math.max(200, ...baris.map((r) => {
               const sel = [...r.cells].find((x) => POS.get(x) === i);
               return sel && (sel.colSpan || 1) === 1 ? ukurKata(sel) + 150 : 0;
             })));
+            // kolom uraian (terlebar) boleh memenggal nomor SP2D yang panjang, supaya kolom angka & kode tetap utuh
+            if (kolomTetap) { const iU = lebarKol.indexOf(Math.max(...lebarKol)); butuh[iU] = Math.min(butuh[iU], Math.round(lebarKol[iU] * 0.75)); }
             // kata-kata terpanjang pun tidak muat → perkecil huruf tabel ini (maks. 25%)
             const totButuh = butuh.reduce((s, x) => s + x, 0), pad = 150 * nKol;
             if (totButuh > tot) {
@@ -436,7 +439,7 @@
               rowSpan: c.rowSpan > 1 ? c.rowSpan : undefined,
               verticalAlign: csC.verticalAlign === "bottom" ? D.VerticalAlign.BOTTOM : vMid ? D.VerticalAlign.CENTER : D.VerticalAlign.TOP,
               borders: tegak ? { top: parseFloat(csC.borderTopWidth) > 0 ? GARIS : TANPA, bottom: parseFloat(csC.borderBottomWidth) > 0 ? GARIS : TANPA, left: GARIS, right: GARIS }
-                : c.classList.contains("sel-gb") ? { top: TANPA, bottom: GARIS, left: TANPA, right: TANPA } : garis ? { top: GARIS, bottom: GARIS, left: GARIS, right: GARIS } : { top: TANPA, bottom: TANPA, left: TANPA, right: TANPA },
+                : c.classList.contains("sel-gab") ? { top: GARIS, bottom: GARIS, left: TANPA, right: TANPA } : c.classList.contains("sel-gb") ? { top: TANPA, bottom: GARIS, left: TANPA, right: TANPA } : garis ? { top: GARIS, bottom: GARIS, left: GARIS, right: GARIS } : { top: TANPA, bottom: TANPA, left: TANPA, right: TANPA },
               shading: th && garis && !tegak ? { fill: "EDEDED", type: D.ShadingType.CLEAR, color: "auto" } : undefined,
               margins: garis ? { top: 25, bottom: 25, left: 70, right: 70 } : { top: 0, bottom: 0, left: 0, right: 90 },
               // tabel tanda tangan: semua barisnya "keep with next" agar jabatan & nama tidak terpisah halaman
@@ -451,7 +454,7 @@
           width: { size: totTabel, type: D.WidthType.DXA }, columnWidths: lebarKol, indent: ctx.inden ? { size: ctx.inden, type: D.WidthType.DXA } : undefined,
           // tabel bergaris: Word boleh menyesuaikan lebar kolom agar kata tidak terpotong ("Tah-un"); tabel tata letak: tetap
           // tabel sangat lebar (≥ 12 kolom, mis. lampiran kendaraan): lebar tetap agar tidak keluar kertas
-          layout: adaGaris && nKol < 12 ? D.TableLayoutType.AUTOFIT : D.TableLayoutType.FIXED,
+          layout: adaGaris && nKol < 12 && !kolomTetap ? D.TableLayoutType.AUTOFIT : D.TableLayoutType.FIXED,
           alignment: kanan ? D.AlignmentType.RIGHT : tengah ? D.AlignmentType.CENTER : undefined,
           borders: { top: TANPA, bottom: TANPA, left: TANPA, right: TANPA, insideHorizontal: TANPA, insideVertical: TANPA },
           rows,

@@ -21,10 +21,10 @@ App.daftarModul({
 
     const ttd = () => `<div class="ttd ctk-ttd">
         <div class="ttd-kol"><div>MENGETAHUI :</div><div>Pengguna Barang / Kuasa Pengguna Barang</div><div class="ttd-ruang"></div>
-          <div class="ttd-nama">${App.esc(pj.pengguna.nama || "(..................................)")}</div><div>${App.esc(P.nipCetak(pj.pengguna.nip))}</div></div>
+          <div class="ttd-nama">${App.esc(pj.pengguna.nama || "..................................")}</div><div>${App.esc(P.nipCetak(pj.pengguna.nip))}</div></div>
         <div class="ttd-kol"></div>
         <div class="ttd-kol"><div>${App.esc(kop.kota || "")}, ${P.akhirBulan(D.tahun, st.bulan)} ${App.BULAN[st.bulan - 1]} ${D.tahun}</div><div>Pengurus Barang Pengguna</div><div class="ttd-ruang"></div>
-          <div class="ttd-nama">${App.esc(pj.pengurus.nama || "(..................................)")}</div><div>${App.esc(P.nipCetak(pj.pengurus.nip))}</div></div></div>`;
+          <div class="ttd-nama">${App.esc(pj.pengurus.nama || "..................................")}</div><div>${App.esc(P.nipCetak(pj.pengurus.nip))}</div></div></div>`;
     const kepala = (judul) => `<div class="ctk-judul">${App.esc(judul)}<br>${App.esc(periodeTeks())}</div>
       <table class="ctk-info"><tbody><tr><td>Nama Perangkat Daerah</td><td>: ${App.esc(kop.opd || K.instansi || "")}</td></tr></tbody></table>`;
 
