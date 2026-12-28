@@ -322,7 +322,7 @@ App.daftarModul({
             ${tab === "pengantar" ? `<label class="kecil">Nomor urut surat pengantar <input class="pg-no" value="${e(dataPengantar().no || "")}" style="width:90px"${bisaTulis ? "" : " disabled"}></label>` : ""}${!["sipd", "pengantar", "pajak"].includes(tab) ? `<label class="kecil"><input type="checkbox" data-hanya-ada${hanyaAda ? " checked" : ""}> Hanya rekening yang ada transaksinya</label>` : ""}</div>` : ""}` : ""}</div>` + isi;
     }
     el.innerHTML = `<style>
-        @page { size: 215mm 330mm; margin: 12mm 12mm 12mm 18mm; }
+        @page { size: 215mm 330mm; margin: 12mm 12mm 12mm 18mm; @bottom-right { content: none; } }
         @page lanskap { size: 330mm 215mm; margin: 10mm 10mm 10mm 12mm; } .lembar-cetak.lanskap { page: lanskap; }
         .spjlap .lap { font-family: Arial, sans-serif; font-size: 12px; color: #000; margin: 0 auto 18px; max-width: 900px; } .spjlap .lap.lanskap { max-width: 1250px; }
         .spjlap .lap-judul { text-align: center; font-weight: bold; margin: 4px 0 8px; line-height: 1.35; }

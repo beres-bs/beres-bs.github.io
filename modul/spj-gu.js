@@ -943,7 +943,7 @@ App.daftarModul({
     }
 
     el.innerHTML = `<style>
-        @page { size: 215mm 330mm; margin: 12mm 15mm 12mm 20mm; }
+        @page { size: 215mm 330mm; margin: 12mm 15mm 12mm 20mm; @bottom-right { content: none; } }
         @page lanskap { size: 330mm 215mm; margin: 12mm 12mm 12mm 15mm; } .lembar-cetak.lanskap { page: lanskap; }
         .spj-akar .surat { font-family: Arial, sans-serif; font-size: 13px; line-height: 1.45; max-width: 860px; margin-left: auto; margin-right: auto; color: #000; }
         .spj-akar .surat.lanskap { max-width: 1250px; }

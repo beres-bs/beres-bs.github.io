@@ -307,7 +307,7 @@
       <div class="pratinjau-absen"></div>`;
 
     const gambar = () => {
-      panel.querySelector(".gaya-absen").textContent = o.lanskap ? "@page { size: 330mm 215mm; margin: 10mm 12mm; }" : "@page { size: 215mm 330mm; margin: 12mm 12mm 12mm 18mm; }";
+      panel.querySelector(".gaya-absen").textContent = o.lanskap ? "@page { size: 330mm 215mm; margin: 10mm 12mm; @bottom-right { content: none; } }" : "@page { size: 215mm 330mm; margin: 12mm 12mm 12mm 18mm; @bottom-right { content: none; } }";
       panel.querySelector(".pratinjau-absen").innerHTML = lembar();
       const n = panel.querySelectorAll(".pratinjau-absen .lembar-cetak").length;
       panel.querySelector(".hitung-absen").textContent = n ? n + " lembar" : "";

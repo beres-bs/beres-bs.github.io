@@ -210,7 +210,7 @@
           if (br === br.parentElement.firstElementChild) paksa.push(kpl[0]);
           else { const u = kpl.map((k) => { const s = k.cloneNode(true); s.setAttribute("data-ulang", ""); br.before(s); return s; }); paksa.push(u[0]); }
           potong = bagi(); }
-        const awal = hal.length; potong.forEach(() => { if (doc) doc.addPage([U.w, U.h], datar ? "landscape" : "portrait"); else doc = new jsPDF({ orientation: datar ? "landscape" : "portrait", unit: "mm", format: [U.w, U.h], compress: true }); hal.push({ U, polos: l.classList.contains("spd-lembar") }); });
+        const awal = hal.length; potong.forEach(() => { if (doc) doc.addPage([U.w, U.h], datar ? "landscape" : "portrait"); else doc = new jsPDF({ orientation: datar ? "landscape" : "portrait", unit: "mm", format: [U.w, U.h], compress: true }); hal.push(U); });
         const ke = (y) => { let i = potong.length - 1; while (i > 0 && y - R.top < potong[i] - 0.5) i--; doc.setPage(awal + i + 1); return U.t + (y - R.top - potong[i]) * MM; }, X = (x) => U.l + (x - R.left) * MM;
         const semua = [l, ...l.querySelectorAll("*")].map((x) => [x, w.getComputedStyle(x)]).filter(([x, c]) => c.visibility !== "hidden" && c.display !== "none" && x.getClientRects().length);
         for (const [x, c] of semua) { const k = warna(c.backgroundColor), b = x.getBoundingClientRect(); if (k && x !== l && k.join() !== "255,255,255") { const y = ke(b.top); doc.setFillColor(...k); doc.rect(X(b.left), y, b.width * MM, b.height * MM, "F"); } }
@@ -235,8 +235,7 @@
               for (const [t, k] of bagian) { const y = tulis(c.textTransform === "uppercase" ? t.toUpperCase() : t, k.left, k.top, c, fs, k.right - k.left), z = brs[brs.length - 1]; if (z && Math.abs(z.y - y) < 0.3 && z.hal === doc.getCurrentPageInfo().pageNumber) z.x2 = k.right; else brs.push({ x1: k.left, x2: k.right, y, hal: doc.getCurrentPageInfo().pageNumber }); } }
             if (u) brs.forEach((z) => { doc.setPage(z.hal); doc.setDrawColor(...hitam(c.color)); doc.setLineWidth(fs * 0.06 * MM); doc.line(X(z.x1), z.y + fs * 0.12 * MM, X(z.x2), z.y + fs * 0.12 * MM); }); } }
       }
-      hal.forEach((h, i) => { if (h.polos) return;   // SPD tanpa nomor halaman
-        doc.setPage(i + 1); doc.setFont("helvetica", "italic"); doc.setFontSize(6.5); doc.setTextColor(136, 136, 136); doc.text(`Halaman ${i + 1} dari ${hal.length}`, h.U.w - h.U.r, h.U.h - 5.5, { align: "right" }); });
+      // berkas SPJ tanpa nomor halaman & catatan kaki
       unduhBlob(doc.output("blob"), (namaFile || "Surat").replace(/[\\/:*?"<>|\n]/g, " ").slice(0, 140) + ".pdf");
       App.toast("✅ PDF diunduh (F4).", 3000);
     } finally { f.remove(); }
