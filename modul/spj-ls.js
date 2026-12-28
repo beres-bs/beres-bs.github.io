@@ -723,7 +723,7 @@ App.daftarModul({
             ${inp("noBerkas", "Nomor berkas (nomor urut per bidang — otomatis, bisa diubah)", { ph: berkasBerikut(p) ? "otomatis: " + berkasBerikut(p) : "isi nomor pertama, mis. 30" })}
             ${inp("tglSurat", "Tanggal surat pernyataan, surat pengantar & kwitansi (kosong = tanggal & bulan ditulis tangan)", { tipe: "date" })}
             <label>Status <select data-isi="status"${mati}>${["Draf", "Diajukan", "Sudah cair"].map((s) => `<option${s === (p.status || "Draf") ? " selected" : ""}>${s}</option>`).join("")}</select></label>
-            ${p.status === "Sudah cair" ? inp("noSp2d", "Nomor SP2D (ketik angkanya saja, misalnya 278)") + inp("tglCair", "Tanggal SP2D (masuk Laporan SPJ Bulanan pada bulan ini)", { tipe: "date" }) : ""}
+            ${p.status === "Sudah cair" ? inp("tglCair", "Tanggal cair / SP2D (masuk Laporan SPJ Bulanan pada bulan ini)", { tipe: "date" }) + `<div class="kecil" style="align-self:end">Nomor SP2D: <b>${e(p.noSp2d || "belum diisi")}</b><br>Diisi di <a href="#/spj-laporan">Laporan SPJ Bulanan</a>, tab BKU.</div>` : ""}
             ${inp("kodeBidang", "Kode bidang di nomor surat", { ph: (kodeBidOto(p) || "B.1 … B.5") + " (otomatis dari bidang sub-kegiatan)" })}
             ${inp("tglSpTermin", "Tanggal Surat Pesanan (termin)", { tipe: "date" })}${inp("noKwitansi", "Nomor Kwitansi (otomatis +1 dari nomor terakhir, bisa diubah; kosong = tulis tangan)", { ph: kwBerikut(p) ? "berikutnya: " + kwBerikut(p) : "isi nomor pertama, berikutnya otomatis +1" })}
           </div>
@@ -961,10 +961,10 @@ App.daftarModul({
         if (d.isi === "bapbTtd") try { localStorage.setItem("beres_spjls_bapb2", v); } catch (x) {}
         if (d.isi === "status" && v === "Sudah cair" && p.status !== v) {   // langsung tanya tanggal SP2D: menentukan bulan laporannya
           t.value = p.status || "Draf";
-          return App.sp2d.dialogCair({ nama: `${p.uraian || "Pembayaran LS"} Termin ke-${p.termin}`, nilai: rp(bruto(p)) || "0", tgl: p.tglCair || hariIni, no: p.noSp2d, jenis: "LS", ada: cairSemua.map((x) => x.noSp2d) }).then((h) => {
-            if (!h) return; p.status = v; p.tglCair = h.tgl; p.noSp2d = h.no; nantiSimpan(p); gambar(); App.toast("Masuk BKU dan Laporan SPJ Bulanan " + App.sp2d.bulanTeks(h.tgl) + ".", 5000); });
+          return App.sp2d.dialogCair({ status: v, label: "Tanggal cair (tanggal SP2D)", nama: `${p.uraian || "Pembayaran LS"} Termin ke-${p.termin}`, nilai: rp(bruto(p)), tgl: p.tglCair || hariIni }).then((tgl) => {
+            if (!tgl) return; p.status = v; p.tglCair = tgl; if (p.noSp2d) p.noSp2d = App.sp2d.gantiBulan(p.noSp2d, tgl); nantiSimpan(p); gambar(); });
         }
-        if (d.isi === "noSp2d") { v = App.sp2d.lengkap(v, { jenis: "LS", tgl: p.tglCair, ada: cairSemua.map((x) => x.noSp2d) }); t.value = v; }
+        if (d.isi === "tglCair" && p.noSp2d) p.noSp2d = App.sp2d.gantiBulan(p.noSp2d, v);
         p[d.isi] = v;
         nantiSimpan(p);
         return ["status", "termin", "kodeBidang", "noBerkas", "tanggal", "tglSpTermin", "tglSurat"].includes(d.isi) ? gambar() : segarkan();

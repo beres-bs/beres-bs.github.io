@@ -942,7 +942,7 @@ App.daftarModul({
           ${PJ ? `<div class="baris-alat tab-pd" style="margin:0 0 8px;border-bottom:2px solid var(--garis);padding-bottom:8px">${TAB_PD.map(([kd, l]) => `<button type="button" class="tombol${kd === tabPd ? " utama" : ""}" data-tab-pd="${kd}">${l}</button>`).join("")}</div>` : ""}
           ${PJ ? bag("bayar") : ""}<details open><summary><b>${PJ ? "" : "1. "}Pembayaran</b></summary><div class="form-spj">
             <label>Status <select data-isi="status"${mati}>${["Draf", "Diajukan", "Sudah dibayar"].map((s) => `<option${s === (p.status || "Draf") ? " selected" : ""}>${s}</option>`).join("")}</select></label>
-            ${inp("tanggal", "Tanggal dibayar (masuk Laporan SPJ Bulanan pada bulan ini)", { tipe: "date" })}${inp("noBukti", "Nomor bukti / BKU", { ph: "boleh kosong" })}
+            ${inp("tanggal", "Tanggal dibayar (menentukan bulan laporan, selama tanggal SP2D di BKU belum diisi)", { tipe: "date" })}${inp("noBukti", "Nomor bukti / BKU", { ph: "boleh kosong" })}
             ${inp("tglSurat", "Tanggal kwitansi & surat (kosong = tanggal & bulan ditulis tangan)", { tipe: "date" })}
             ${tokoLike(p) ? inp("noKwitansi", "Nomor Kwitansi (otomatis +1, bisa diubah; kosong = tulis tangan)", { ph: kwBerikut(p) ? "berikutnya: " + kwBerikut(p) : "isi nomor pertama" }) : ""}
           </div></details>
@@ -1168,6 +1168,10 @@ App.daftarModul({
       if (d.isi) {
         let val = v;
         if (d.isi === "tanggal" && !val) { t.value = p.tanggal || hariIni; return; }
+        if (d.isi === "status" && val === "Sudah dibayar" && p.status !== val) {   // langsung tanya tanggalnya: menentukan bulan laporan
+          t.value = p.status || "Draf";
+          return App.sp2d.dialogCair({ status: "Sudah dibayar", label: "Tanggal dibayar / cair", nama: judulBerkas(p), nilai: rp(hitung(p).b), tgl: hariIni }).then((tgl) => { if (!tgl) return; p.status = val; p.tanggal = tgl; nantiSimpan(p); gambar(); });
+        }
         if (d.isi === "rekKode") { const r = rekDpa(cariKeg(p.kegiatan)).find((y) => y.kode === val); if (r) { p.rekNama = r.nama; if (tokoLike(p) && !p.uraian) p.uraian = r.nama; } }
         p[d.isi] = val; nantiSimpan(p);
         return ["status", "rekKode"].concat(PJ ? "tanggal" : []).includes(d.isi) ? gambar() : segarkan();
