@@ -496,7 +496,7 @@ App.daftarModul({
         .spjlap .lap-judul { text-align: center; font-weight: bold; margin: 4px 0 8px; line-height: 1.35; }
         .spjlap .lap-info { margin: 0 0 6px; border-collapse: collapse; } .spjlap .lap-info td { border: 0 !important; padding: 0 6px 0 0; font-size: 12px; vertical-align: top; } .spjlap .lap-info td.lbl { white-space: nowrap; width: 150px; }
         .spjlap .tabel-sp2d div.merah { color: var(--bahaya); font-size: 12px; margin-top: 3px; }
-        .spjlap .lap-anak { font-weight: bold; margin: 10px 0 2px; } .spjlap a.taut { color: inherit; text-decoration: none; cursor: pointer; } .spjlap a.taut:hover { text-decoration: underline; }
+        .spjlap .lap-anak { font-weight: bold; margin: 10px 0 2px; } .spjlap a.taut { color: inherit; text-decoration: none; cursor: pointer; } .spjlap a.taut:hover { text-decoration: underline; } .spjlap .bku tr:has(a.taut):hover td { background: var(--utama-lembut); }
         .spjlap .tabel-sp2d a.taut { color: var(--utama, #1d4ed8); text-decoration: underline; }
         .spjlap .tabel-surat { width: 100%; border-collapse: collapse; margin: 4px 0 6px; }
         .spjlap .tabel-surat th, .spjlap .tabel-surat td { border: 1px solid #000; padding: 2px 4px; font-size: 11px; color: #000; vertical-align: top; text-transform: none; letter-spacing: 0; }
@@ -521,17 +521,28 @@ App.daftarModul({
       try { tanda("Menyimpan…"); const r = await App.db.simpan(KOL, x), i = kas.findIndex((y) => y.id === r.id); if (i < 0) kas.push(r); else kas[i] = r; tanda("✓ Tersimpan"); return r; }
       catch (er) { console.error(er); App.toast("Gagal menyimpan: " + (er.message || er), 7000); tanda("⚠ Belum tersimpan"); return null; }
     }
+    // berkas yang dibuka dari BKU diberi tombol melayang "Kembali ke BKU"; hilang bila pindah ke menu lain
+    const BERKAS = ["#/spj-ls", "#/spj-gu", "#/spj-perjadin", "#/spj-telaah-gu"];
+    function tombolKembali() {
+      document.getElementById("kembali-bku")?.remove();
+      const b = document.createElement("button"); b.id = "kembali-bku"; b.type = "button"; b.className = "tombol utama tak-cetak"; b.textContent = "← Kembali ke BKU";
+      b.style.cssText = "position:fixed;right:22px;bottom:22px;z-index:50;box-shadow:0 4px 14px rgba(0,0,0,.25)";
+      const lepas = () => { b.remove(); removeEventListener("hashchange", cek); }, cek = () => { if (!BERKAS.includes(location.hash)) lepas(); };
+      b.onclick = () => { b.disabled = true; b.textContent = "Menyimpan…"; setTimeout(() => { try { sessionStorage.setItem("spjlap_tab", "bku"); } catch (x) {} location.hash = "#/spj-laporan"; }, 1500); };   // beri waktu simpan otomatis selesai
+      document.body.appendChild(b); setTimeout(() => addEventListener("hashchange", cek), 300);
+    }
     akar.onclick = async (ev) => {
       // nomor SP2D masih titik-titik: klik kotaknya langsung menandai titik-titik itu, tinggal ketik nomornya
       if (ev.target.dataset.s === "no") { const i = ev.target, p = i.value.indexOf(App.sp2d.TITIK); if (p >= 0 && i.value.slice(0, p).split("/").length === 3 && i.selectionStart === i.selectionEnd) i.setSelectionRange(p, p + App.sp2d.TITIK.length); return; }
       const t = ev.target.closest("button, a[data-buka-ls], a.taut"); if (!t || t.disabled) return;
       const d = t.dataset; if (t.classList.contains("taut")) ev.preventDefault();
+      if (tab === "bku" && (d.bukaGu || d.bukaLs || d.bukaAju)) tombolKembali();
       if (d.keSub) { sub = d.keSub; tab = "kontrol"; simpanSesi(); gambar(); return window.scrollTo(0, 0); }
       if ("keSemua" in d) { sub = ""; simpanSesi(); gambar(); return window.scrollTo(0, 0); }
       if (d.tabKe) { tab = d.tabKe; simpanSesi(); return gambar(); }
       if ("keLs" in d) { try { sessionStorage.setItem("spjls_sub", sub); sessionStorage.setItem("spjls_buka", ""); } catch (x) {} location.hash = "#/spj-ls"; return; }
       if (d.bukaGu) { ev.preventDefault(); const pd = /^perjadin/.test((guData.find((g) => g.id === d.bukaGu) || {}).jenis || ""); try { sessionStorage.setItem("spjgu_sub", sub); sessionStorage.setItem(pd ? "spjpd_buka" : "spjgu_buka", d.bukaGu); } catch (x) {} location.hash = pd ? "#/spj-perjadin" : "#/spj-gu"; return; }
-      if (d.bukaAju) { try { sessionStorage.setItem("spjgu_sub", sub); sessionStorage.setItem("spjgu_buka", ""); sessionStorage.setItem("spjgu_aju", d.bukaAju); } catch (x) {} location.hash = "#/spj-gu"; return; }
+      if (d.bukaAju) { try { sessionStorage.setItem("spjgu_sub", sub); sessionStorage.setItem("spjgu_aju", d.bukaAju); } catch (x) {} location.hash = "#/spj-telaah-gu"; return; }
       if (d.bukaLs) { ev.preventDefault(); try { sessionStorage.setItem("spjls_sub", sub); sessionStorage.setItem("spjls_buka", d.bukaLs); } catch (x) {} location.hash = "#/spj-ls"; return; }
       if (d.tab) { tab = d.tab; simpanSesi(); return gambar(); }
       if ("cetak" in d) return window.print();

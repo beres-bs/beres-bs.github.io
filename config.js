@@ -61,6 +61,8 @@ window.KONFIG = {
         "spj-penyedia",
         "spj-gu",              // SPJ GU (UP/GU): belanja toko, meterai, honorarium — masuk Laporan SPJ Bulanan
         "spj-perjadin",        // Perjalanan Dinas biasa & dalam kota: SPT, SPD, rincian, riil, kwitansi, laporan — data sama dengan SPJ GU
+        "spj-panjar",          // Telaah Panjar & NPD per rekening (berkas dari SPJ GU & Perjalanan Dinas)
+        "spj-telaah-gu",       // Telaah GU per rekening
         "spj-ls",              // SPJ LS per sub-kegiatan: pilih kontrak → pencairan per termin → 12 berkas (Kwitansi, SP, BA, SPTJ/SPTJM, Ringkasan Kontrak, Pengantar)
         "spj-laporan",         // Laporan SPJ Bulanan: SPJ Fungsional, Lap. Pengeluaran Kas & Buku Kas Bantu, Rincian per Objek, cocokkan SIPD
     ]},
