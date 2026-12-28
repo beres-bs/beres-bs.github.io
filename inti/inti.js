@@ -590,6 +590,7 @@
       const kata = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
       // x.cari = kata kunci tambahan yang tidak tampil (mis. kode & nama rekening belanja sub-kegiatan)
       cocok = pilihan.filter((x) => { const l = (String(x.label) + " " + (x.cari || "")).toLowerCase(); return kata.every((w) => l.includes(w)); });
+      if (kata.length) { const diNama = (x) => (kata.every((w) => String(x.label).toLowerCase().includes(w)) ? 0 : 1); cocok = cocok.slice().sort((a, b) => diNama(a) - diNama(b)); }   // cocok di namanya sendiri: paling atas
       aktif = cocok.length ? 0 : -1;
       const maks = 80;
       kotak.innerHTML = (cocok.length
@@ -615,6 +616,35 @@
       if (d) { e.preventDefault(); pilih(Number(d.dataset.i)); }
     });
     inp.addEventListener("blur", () => setTimeout(() => (kotak.hidden = true), 150));
+  };
+
+  // <select> sub-kegiatan → kotak yang bisa dicari (kode, nama, kegiatan, program, atau rekening belanja di DPA).
+  // Select aslinya tetap ada (disembunyikan) dan tetap mengirim "change", jadi kode menu tidak perlu berubah.
+  App.cariSub = (sel, kegiatan) => {
+    if (!sel) return;
+    const peta = new Map((kegiatan || []).map((k) => [k.id, k])), kini = sel.value;
+    const pil = [...sel.options].filter((x) => x.value || kini).map((x) => ({ nilai: x.value, label: x.value ? x.text.trim() : "— kosongkan pilihan —", cari: x.value ? App.teksCariSub(peta.get(x.value) || {}) : "" }));
+    const label = (pil.find((x) => x.nilai === kini && kini) || {}).label || "", w = document.createElement("span");
+    w.className = "pilih-cari"; w.style.display = "block";
+    w.innerHTML = '<input class="c-sub" placeholder="🔍 Ketik kode, nama sub-kegiatan, atau rekening belanja…" autocomplete="off" spellcheck="false"><div class="pilih-cari-daftar" hidden></div>';
+    const inp = w.querySelector("input"); inp.value = label; inp.title = label;
+    sel.style.display = "none"; sel.before(w);
+    App.pasangCari(w, pil);
+    inp.addEventListener("input", (ev) => ev.stopPropagation());
+    inp.addEventListener("change", (ev) => {
+      ev.stopPropagation();
+      const x = pil.find((y) => y.label === inp.value);
+      if (!x) { inp.value = label; return; }   // diketik tetapi tidak dipilih: kembali ke pilihan semula
+      if (x.nilai !== sel.value) { sel.value = x.nilai; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+    });
+  };
+
+  /* Nilai SPJ LS per rekening belanja. Satu SP bisa memakai beberapa rekening (rekKode "A, B"); barang termin ini mungkin
+     hanya dari salah satunya. Hasil selalu berisi kode tunggal, tidak pernah kode gabungan. belumBagi: nilainya belum terbagi per rekening */
+  App.rekLs = (p) => {
+    const kd = String(p.rekKode || "").split(/\s*,\s*/).filter(Boolean), rr = (p.rincianRek || []).filter((r) => r.kode && Number(r.jumlah));
+    if (rr.length > 1 || (rr.length && kd.length > 1)) return rr;
+    return [{ kode: kd[0] || "", nama: kd.length > 1 ? String(p.rekNama || "").split(/\s*,\s*(?=Belanja)/i)[0] : p.rekNama || "", jumlah: 0, belumBagi: kd.length > 1 }];
   };
 
   // Dialog form sederhana. isian = [{ id, label, tipe, nilai, pilihan, petunjuk }]

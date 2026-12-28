@@ -107,8 +107,8 @@ App.spjDana = (c) => {
     grup.forEach((g) => { const h = hitung(g), r = ambil(g.rekKode, g.rekNama); r.ini += h.b; h.pj.forEach((t) => { const j = jenisPajak(t.nama || ""); if (j) r[j] += t.jml; }); });
     c.guSemua().filter((x) => x.kegiatan === p.kegiatan && !ids.has(x.id) && (isAju(p) ? sebelumAju(x, p) : ["Diajukan", "Sudah dibayar"].includes(x.status) && waktu(x) < waktu(p))).forEach((x) => (ambil(x.rekKode, x.rekNama).oto += nilaiLalu(x, p)));
     c.lsSemua().filter((x) => x.kegiatan === p.kegiatan && x.status === "Sudah cair" && x.tglCair && x.tglCair <= tgl).forEach((x) => {
-      const b = x.bruto != null ? Number(x.bruto) || 0 : (x.items || []).reduce((s, y) => s + jmlBaris(y.vol, y.harga), 0), rr = (x.rincianRek || []).filter((r) => r.kode && Number(r.jumlah));
-      if (rr.length < 2) { ambil(x.rekKode, x.rekNama).oto += b; return; }
+      const b = x.bruto != null ? Number(x.bruto) || 0 : (x.items || []).reduce((s, y) => s + jmlBaris(y.vol, y.harga), 0), rr = App.rekLs(x);
+      if (rr.length < 2) { ambil(rr[0].kode, rr[0].nama).oto += b; return; }
       const tot = rr.reduce((s, r) => s + Number(r.jumlah), 0) || 1; let sisa = b;
       rr.forEach((r, i) => { const v = i === rr.length - 1 ? sisa : Math.round(b * Number(r.jumlah) / tot); sisa -= v; ambil(r.kode, r.nama).oto += v; });
     });

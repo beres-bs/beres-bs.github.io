@@ -62,8 +62,8 @@ App.daftarModul({
     }
     // rekening gabungan (p.rincianRek dari menu SPJ LS): satu baris per rekening, pajak dibagi sebanding nilai
     function dariLsPecah(p) {
-      const t = dariLs(p), rr = (p.rincianRek || []).filter((r) => r.kode && Number(r.jumlah));
-      if (rr.length < 2) return [t];
+      const t = dariLs(p), rr = App.rekLs(p);
+      if (rr.length < 2) return [Object.assign(t, { rekKode: rr[0].kode, rekNama: rr[0].nama, belumBagi: !!rr[0].belumBagi })];
       const tot = rr.reduce((s, r) => s + Number(r.jumlah), 0) || 1, kunci = ["jumlah", "ppn", "pph21", "pph22", "pph23", "phr"], sisa = {};
       kunci.forEach((k) => (sisa[k] = t[k] || 0));
       return rr.map((r, i) => {
@@ -99,6 +99,12 @@ App.daftarModul({
       tr.forEach((x) => { const k = x.rekKode || "(tanpa kode rekening)"; if (!peta.has(k)) peta.set(k, { kode: k, nama: x.rekNama || "", pagu: 0, dpa: false }); else if (!peta.get(k).nama && x.rekNama) peta.get(k).nama = x.rekNama; });
       peta.forEach((r) => (r.nama = pendek(r.nama)));
       return { versi: RB ? (RB.versi === "perubahan" ? "DPA Perubahan" : "DPA Murni") : "", rek: [...peta.values()].sort((a, b) => a.kode.localeCompare(b.kode, "id", { numeric: true })) };
+    }
+    // peringatan di layar: transaksi yang rekeningnya tidak ada di DPA, atau SPJ LS beberapa rekening yang belum terbagi nilainya
+    function periksaRek(tr, R) {
+      const sd = tr.filter((x) => blnDari(x) <= bulan), luar = R.versi ? R.rek.filter((r) => !r.dpa && sd.some((x) => kodeRek(x) === r.kode)) : [], belum = sd.filter((x) => x.belumBagi);
+      if (!luar.length && !belum.length) return "";
+      return `<div class="pita tak-cetak" style="margin:6px 0">⚠ <b>Rekening perlu diperiksa.</b><ul style="margin:4px 0 0 18px;padding:0">${luar.map((r) => `<li>${e(r.kode)} ${e(r.nama)}: tidak ada di DPA sub-kegiatan ini, dipakai ${e(sd.filter((x) => kodeRek(x) === r.kode).map((x) => x.uraian || "(tanpa uraian)").slice(0, 3).join("; "))}</li>`).join("")}${belum.map((x) => `<li>${e(x.uraian)}: memakai beberapa rekening tetapi nilainya belum terbagi. Buka SPJ LS-nya, periksa kode dan nama rekening belanja.</li>`).join("")}</ul></div>`;
     }
     const jml = (tr, f) => tr.filter(f).reduce((s, x) => s + (Number(x.jumlah) || 0), 0);
     const jmlPj = (tr, f, pj) => tr.filter(f).reduce((s, x) => s + (Number(x[pj]) || 0), 0);
@@ -474,7 +480,7 @@ App.daftarModul({
         const k = cariKeg(sub), tr = transaksi(), R = daftarRek(tr), d = ttdData();
         const kurang = [[d.pa, "Pengguna Anggaran"], [d.pptk, "PPTK sub-kegiatan ini"], [d.bend, "Bendahara Pengeluaran"]].filter(([o]) => !o.nama).map((x) => x[1]);
         const info = `<div class="kecil tak-cetak" style="margin:6px 0">${R.versi ? "Pagu per rekening dari <b>" + R.versi + "</b> yang berlaku " + e(tglPanjang(akhirBulan(bulan))) + "." : '⚠ Rincian DPA sub-kegiatan ini belum di-upload, jadi pagu rekening kosong (upload di Pusat Upload → DPA Rincian).'}
-          ${kurang.length ? ` ⚠ Penandatangan belum ada: ${kurang.join(", ")} (menu <a href="#/spj-penandatangan">Penandatangan</a>).` : ""}</div>`;
+          ${kurang.length ? ` ⚠ Penandatangan belum ada: ${kurang.join(", ")} (menu <a href="#/spj-penandatangan">Penandatangan</a>).` : ""}</div>` + periksaRek(tr, R);
         isi = info + (tab === "transaksi" ? tabTransaksi(tr, R)
           : `${tab === "bku" ? isianSp2d(tr) : ""}<div class="pratinjau">${tab === "semua" ? DOK.filter(([kd]) => !dokMati.includes(kd)).map(([kd]) => LAP[kd](tr, R, d, k)).join("") || '<p class="kosong tak-cetak">Tidak ada berkas yang dipilih.</p>' : (LAP[tab] || LAP.sipd)(tr, R, d, k)}</div>`);
       }
@@ -488,6 +494,7 @@ App.daftarModul({
           ${tab !== "transaksi" ? `<div class="baris-alat" style="margin:6px 0 0"><button type="button" class="tombol" data-word>⤓ Word</button><button type="button" class="tombol utama" data-pdf title="Unduh PDF F4 dari laporan yang tampil">⤓ PDF (F4)</button><button type="button" class="tombol" data-cetak>🖨 Cetak (F4)</button>
             ${tab === "pengantar" ? `<label class="kecil">Nomor urut surat pengantar <input class="pg-no" value="${e(dataPengantar().no || "")}" style="width:90px"${bisaTulis ? "" : " disabled"}></label>` : ""}${!["sipd", "pengantar", "pajak", "bku", "kontrol"].includes(tab) ? `<label class="kecil"><input type="checkbox" data-hanya-ada${hanyaAda ? " checked" : ""}> Hanya rekening yang ada transaksinya</label>` : ""}</div>
           ${tab === "semua" ? `<div class="baris-alat" style="margin:6px 0 0"><span class="kecil"><b>Yang ikut:</b></span>${DOK.map(([kd, l]) => `<label class="kecil"><input type="checkbox" data-dok-lap="${kd}"${dokMati.includes(kd) ? "" : " checked"}> ${l}</label>`).join("")}</div>` : ""}` : ""}` : ""}</div>` + isi;
+      App.cariSub(w.querySelector("select.pilih-sub"), kegiatan);
     }
     el.innerHTML = `<style>
         @page { size: 215mm 330mm; margin: 12mm 12mm 12mm 18mm; @bottom-right { content: none; } }

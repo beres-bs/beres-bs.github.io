@@ -1025,6 +1025,7 @@ App.daftarModul({
         if (n) { nantiSimpan(p); App.toast("Rincian biaya " + n + " peserta diisi sesuai tarif DPA. Periksa lagi, nilainya bisa diubah.", 6000); } }
       const w = el.querySelector(".wadah");
       w.innerHTML = (gagalMuat.length ? `<div class="pita">⚠ Sebagian data gagal dimuat (${e(gagalMuat.join(", "))}). Periksa internet, lalu muat ulang halaman.</div>` : "") + (p ? gambarDetail(p) : gambarDaftar(q));
+      if (!p) App.cariSub(w.querySelector("select.pilih-sub"), kegiatan);
       if (p) segarkan(); else if (q) segarAju(q);
     }
 

@@ -844,6 +844,7 @@ App.daftarModul({
       pakaiIdentitas(p);
       const w = el.querySelector(".wadah");
       w.innerHTML = (gagalMuat.length ? `<div class="pita">⚠ Sebagian data gagal dimuat (${e(gagalMuat.join(", "))}). Periksa internet, lalu muat ulang halaman.</div>` : "") + (p ? gambarDetail(p) : rekap ? gambarRekap() : gambarDaftar());
+      if (!p) App.cariSub(w.querySelector("select.pilih-sub"), kegiatan);
       if (p) segarkan();
     }
     el.innerHTML = `<style>
