@@ -306,6 +306,7 @@ App.daftarModul({
     const lencana = (s) => `<span class="lencana spj-${s === "Sudah dibayar" ? "cair" : s === "Diajukan" ? "aju" : "draf"}">${e(s || "Draf")}</span>`;
     const penerimaTeks = (p) => (tokoLike(p) ? (p.toko || {}).nama || "" : p.jenis === "honor" ? (p.orang || []).map((o) => o.nama).filter(Boolean).join(", ") : (p.peserta || []).map((o) => o.nama).filter(Boolean).join(", "));
     const judulBerkas = (p) => (isPj(p) ? (p.jenis === "perjadin_dk" ? "Perjalanan dinas dalam kota" : "Perjalanan dinas") + ((p.spt || {}).tujuan ? " ke " + p.spt.tujuan : "") : p.jenis === "honor" ? "Honorarium " + (p.acara || "") : p.uraian || "Belanja");
+    let rekPilih = "", ajuDaftar = false, hitungBuka = false;   // tab pengajuan: rekening yang dipilih, daftar semua pengajuan sedang tampil, rincian hitungan terbuka
     let lay = "berkas", bukaAju = "", ajuDraf = null, dokAju = {};   // lay = tab: "berkas", "panjar" (Telaah Panjar & NPD), "gu" (Telaah GU); ajuDraf = pengajuan baru yang belum ada centangannya (belum disimpan)
     const cariAju = (id) => (id === "_baru" ? ajuDraf : ajuSemua.find((q) => q.id === id && kegiatan.some((k) => k.id === q.kegiatan))) || null;
     let kartuMt = false, spdMode = "lengkap", tabPd = "spt", sudahIsi = "";
@@ -340,29 +341,57 @@ App.daftarModul({
       const baris = list.map((q, i) => { const g = (q.isi || []).map((id) => guSemua.find((x) => x.id === id)).filter(Boolean);
         return `${!i || rek(list[i - 1]) !== rek(q) ? `<tr class="ctk-tebal"><td colspan="5">${e(Dana.rekAju(q).join(" ").trim() || "Rekening belum dipilih")}</td><td class="angka">${rp(jmlRek(rek(q)))}</td><td class="aksi"></td></tr>` : ""}<tr class="baris-klik" data-aju-buka="${e(q.id)}" title="Klik untuk membuka pengajuan"><td class="tengah">${i + 1}</td><td>${e(tglPanjang((q.npd || {}).tgl)) || "-"}</td>${GU ? `<td>${e(q.noGu || "-")}</td><td>${(q.sp2d || {}).no ? `Sudah SP2D<div class="kecil">${e(q.sp2d.no)}${q.sp2d.tgl ? ", " + e(tglPanjang(q.sp2d.tgl)) : ""}</div>` : "Menunggu SP2D"}</td>` : `<td>${e(q.noPanjar || "-")}</td><td>${e((q.npd || {}).no || "-")}</td>`}
           <td>${g.map((x, n) => (g.length > 1 ? n + 1 + ". " : "") + e(judulBerkas(x))).join("<br>") || "-"}</td><td class="angka">${rp(Dana.ajuNilai(q))}</td><td class="aksi"><button type="button" class="tombol kecil-btn" data-aju-buka="${e(q.id)}">Buka</button>${bisaTulis ? ` <button type="button" class="tombol kecil-btn bahaya" data-aju-hapus="${e(q.id)}">Hapus</button>` : ""}</td></tr>`; }).join("");
-      return `<div class="kartu tak-cetak"><div class="baris-alat" style="margin:0">${bisaTulis ? `<button type="button" class="tombol utama" data-aju-baru="${lay}:" title="${e(Dana.MODE[lay][1])}">＋ Buat ${e(NAMA_AJU[lay])}</button>` : ""}<span style="flex:1"></span><button type="button" class="tombol" data-cetak>🖨 Cetak daftar</button></div>
-          <p class="kecil" style="margin:8px 0 0">${GU ? "Dipakai bila uangnya <b>sudah dibelanjakan</b> dan minta diganti. Cukup Telaah GU, tanpa NPD baru." : "Dipakai bila uangnya diminta <b>sebelum kegiatan</b>. Telaah Panjar dan NPD dibuat sekaligus."} Boleh berisi satu berkas atau gabungan beberapa berkas di sub-kegiatan ini, asalkan <b>rekening belanjanya sama</b>. Nomor berlanjut otomatis per bidang.</p></div>
+      return `<div class="baris-alat tak-cetak" style="margin:0 0 10px"><button type="button" class="tombol" data-aju-kembali>← Kembali ke isian</button><span style="flex:1"></span><button type="button" class="tombol" data-cetak>🖨 Cetak daftar</button></div>
         <section class="lembar-cetak" data-nama="Daftar ${e(NAMA_AJU[lay])}"><div class="ctk-judul">DAFTAR ${GU ? "TELAAH GU" : "TELAAH PANJAR DAN NPD"}<br>TAHUN ANGGARAN ${T}</div>
           <table class="ctk-info"><tbody><tr><td>Sub Kegiatan</td><td>: ${e(((k.kode ? k.kode + " " : "") + (k.nama || "")).trim())}</td></tr></tbody></table>
           <div class="tabel-bungkus"><table class="ctk-tabel"><thead><tr><th style="width:4%">No</th><th style="width:13%">Tanggal</th>${GU ? '<th style="width:22%">Nomor Telaah GU</th><th style="width:19%">Status SP2D</th>' : '<th style="width:20%">Nomor Telaah Panjar</th><th style="width:20%">Nomor NPD</th>'}<th>Berkas</th><th style="width:13%">Jumlah (Rp)</th><th class="aksi"></th></tr></thead><tbody>${baris || `<tr><td colspan="6" class="kosong">Belum ada ${e(NAMA_AJU[lay])} di sub-kegiatan ini.</td><td class="aksi"></td></tr>`}</tbody></table></div></section>`;
     }
     const DOK_AJU = { panjar: [["panjar", "Telaah Panjar"], ["npd", "NPD"]], gu: [["telaah", "Telaah GU"]] };
-    function detailAju(q) {
-      const k = cariKeg(q.kegiatan), pilih = DOK_AJU[q.mode];
-      return `<div class="kartu tak-cetak"><div class="baris-alat" style="margin:0 0 8px"><button type="button" class="tombol" data-aju-kembali>← Daftar ${e(NAMA_AJU[q.mode])}</button><b>💰 ${e(NAMA_AJU[q.mode])}</b> <span class="kecil tanda-simpan">${q === ajuDraf ? "Belum disimpan — centang berkasnya dulu" : ""}</span><span style="flex:1"></span>
-          <button type="button" class="tombol utama" data-word>⤓ Word</button><button type="button" class="tombol utama" data-pdf-surat title="Unduh PDF F4 dari lembar yang tampil">⤓ PDF (F4)</button><button type="button" class="tombol" data-cetak>🖨 Cetak (F4)</button>${bisaTulis && q !== ajuDraf ? `<button type="button" class="tombol bahaya" data-aju-hapus="${e(q.id)}">Hapus</button>` : ""}</div>
-        <div class="kecil" style="margin-bottom:8px">Sub-kegiatan ${e(((k.kode || "") + " " + (k.nama || "")).trim())}</div>${Dana.formAju(q)}
-        ${pilih.length > 1 ? `<div class="pilih-dok">${pilih.map(([kd, l]) => `<label><input type="checkbox" data-dok-aju="${kd}"${dokAju[kd] === false ? "" : " checked"}> Cetak ${l}</label>`).join("")}</div>` : ""}
-        <div class="pita" style="margin:10px 0 0"><b>Periksa dulu:</b><ul class="periksa" style="margin:4px 0 0 18px;padding:0"></ul></div></div><div class="pratinjau"></div>`;
+    // rekening belanja yang punya berkas atau pengajuan di sub-kegiatan ini: n = jumlah berkas, belum = belum diajukan, sendiri = ada berkas dari menu ini
+    function daftarRekAju() {
+      const m = new Map(), ambil = (kode, nama) => { if (!m.has(kode)) m.set(kode, { kode, nama, n: 0, belum: 0, sendiri: false }); return m.get(kode); };
+      guSemua.filter((x) => x.kegiatan === sub && x.rekKode).forEach((x) => { const r = ambil(x.rekKode, x.rekNama || ""); r.n++; if (isPj(x) === PJ) r.sendiri = true; if (!Dana.ajuDari(x, lay)) r.belum++; });
+      ajuSemua.filter((q) => q.kegiatan === sub && q.mode === lay).forEach((q) => ambil(...Dana.rekAju(q)));
+      return [...m.values()].sort((a, b) => a.kode.localeCompare(b.kode, "id", { numeric: true }));
+    }
+    const ajuRekIni = () => ajuSemua.filter((q) => q.kegiatan === sub && q.mode === lay && Dana.rekAju(q)[0] === rekPilih).sort((a, b) => Dana.ajuUrut(a).localeCompare(Dana.ajuUrut(b)));
+    // pengajuan yang tampil di tab: yang sedang dibuka, kalau tidak ada yang terakhir di rekening terpilih, kalau belum ada → isian baru (tersimpan setelah ada yang dicentang)
+    function siapkanAju() {
+      if (buka || lay === "berkas" || !sub) return null;
+      let q = bukaAju ? cariAju(bukaAju) : null; if (q && (q.mode !== lay || q.kegiatan !== sub)) q = null;
+      if (q) { rekPilih = Dana.rekAju(q)[0]; return q; }
+      const R = daftarRekAju(); if (!R.some((r) => r.kode === rekPilih)) rekPilih = (R.find((r) => r.sendiri && r.belum) || R.find((r) => r.sendiri) || R[0] || { kode: "" }).kode;
+      q = ajuRekIni().pop() || null; ajuDraf = null;
+      if (!q && bisaTulis && R.length) q = ajuDraf = drafAju();
+      bukaAju = q ? q.id || "_baru" : ""; return q;
+    }
+    const drafAju = () => { const r = daftarRekAju().find((x) => x.kode === rekPilih); return Object.assign(Dana.ajuBaru(lay, sub, []), r && r.kode ? { rek: [r.kode, r.nama] } : {}); };
+    // tab Telaah Panjar & NPD / Telaah GU: pilih rekening → centang berkas → suratnya langsung tampil di bawah
+    function layarAju(q) {
+      const R = daftarRekAju(), GU = lay === "gu", pilih = DOK_AJU[lay], tanpaRek = guSemua.filter((x) => x.kegiatan === sub && !x.rekKode), nama = GU ? "Telaah GU" : "NPD";
+      const ingat = tanpaRek.length ? `<div class="pita" style="margin:8px 0 0">⚠ ${tanpaRek.length} berkas belum bisa diajukan karena rekening belanjanya belum dipilih: ${tanpaRek.map((x) => `<a href="#" data-buka-berkas="${e(x.id)}">${e(judulBerkas(x))}</a>`).join(", ")}.</div>` : "";
+      if (!R.length) return `<p class="kosong">Belum ada berkas SPJ GU atau Perjalanan Dinas di sub-kegiatan ini. Buat dulu di tab 📄 Berkas ${NAMA}.</p>${ingat}</div>`;
+      const nomor = (y) => { const n = Dana.noAju(y); return n ? n.split("/")[1] ? "No. " + n.split("/")[1].trim() : n : "tanpa nomor"; };
+      return `<p class="kecil" style="margin:0 0 8px">${GU ? "Untuk uang yang <b>sudah dibelanjakan</b> dan minta diganti. Cukup Telaah GU, tanpa NPD baru." : "Untuk uang yang diminta <b>sebelum kegiatan</b>. Telaah Panjar dan NPD jadi sekaligus."} Pilih rekeningnya, centang berkasnya, suratnya langsung tampil di bawah.</p>
+          <label style="display:block">Rekening belanja <select class="pilih-rek-aju" style="width:100%">${R.map((r) => `<option value="${e(r.kode)}"${r.kode === rekPilih ? " selected" : ""}>${e((r.kode + " " + r.nama).trim() || "Rekening belum dipilih")} — ${r.belum ? r.belum + " dari " + r.n + " berkas belum diajukan" : r.n ? r.n + " berkas, semua sudah diajukan" : "tidak ada berkas"}</option>`).join("")}</select></label>${ingat}
+          <div class="baris-alat" style="margin:10px 0 0"><span class="kecil"><b>${nama} rekening ini:</b></span>${ajuRekIni().map((y) => `<button type="button" class="tombol kecil-btn${y === q ? " utama" : ""}" data-aju-buka="${e(y.id)}" title="${e(Dana.noAju(y))}">${e(nomor(y))} · Rp ${rp(Dana.ajuNilai(y))}${(y.sp2d || {}).no ? " · SP2D ✓" : ""}</button>`).join("")}${bisaTulis ? (q && q === ajuDraf ? '<span class="tombol kecil-btn utama" style="cursor:default">＋ Baru</span>' : `<button type="button" class="tombol kecil-btn" data-aju-baru="${lay}:">＋ Buat baru</button>`) : ajuRekIni().length ? "" : '<span class="kecil">belum ada</span>'}
+            <span class="kecil tanda-simpan">${q && q === ajuDraf ? "Belum disimpan, centang berkasnya dulu" : ""}</span><span style="flex:1"></span><button type="button" class="tombol kecil-btn" data-aju-daftar>📋 Daftar semua ${nama}</button></div>
+          ${q ? `${Dana.formAju(q)}
+          <div style="margin:12px 0 4px"><b>3. Unduh atau cetak</b></div>
+          <div class="baris-alat" style="margin:0"><button type="button" class="tombol utama" data-word>⤓ Word</button><button type="button" class="tombol utama" data-pdf-surat title="Unduh PDF F4 dari lembar yang tampil">⤓ PDF (F4)</button><button type="button" class="tombol" data-cetak>🖨 Cetak (F4)</button>${pilih.length > 1 ? pilih.map(([kd, l]) => `<label class="kecil"><input type="checkbox" data-dok-aju="${kd}"${dokAju[kd] === false ? "" : " checked"}> ${l}</label>`).join("") : ""}
+            <label class="kecil" title="Bawaan: semua rekening DPA sub-kegiatan ini tampil di tabel suratnya"><input type="checkbox" data-aju-hanya${q.hanyaRek ? " checked" : ""}${bisaTulis ? "" : " disabled"}> Tabel ${nama} hanya rekening ini</label><span style="flex:1"></span>${bisaTulis && q !== ajuDraf ? `<button type="button" class="tombol kecil-btn bahaya" data-aju-hapus="${e(q.id)}">Hapus pengajuan ini</button>` : ""}</div>
+          <div class="pita" style="margin:10px 0 0"><b>Periksa dulu:</b><ul class="periksa" style="margin:4px 0 0 18px;padding:0"></ul></div>` : ""}</div>${q ? '<div class="pratinjau"></div>' : ""}`;
     }
     function segarAju(q) {
-      const x = konteks(q), w = el.querySelector(".pratinjau"), a = Dana.periksa(q);
+      const x = konteks(q), w = el.querySelector(".pratinjau"), a = Dana.periksa(q); if (!w) return;
+      const h = el.querySelector("[data-hitung-aju]"); if (h) { h.open = hitungBuka; h.ontoggle = () => (hitungBuka = h.open); }
       el.querySelector(".periksa").innerHTML = (a.length ? a : ["Semua isian sudah lengkap."]).map((t) => `<li>${t}</li>`).join("");
       w.innerHTML = `<div class="surat-wadah">${((q.isi || []).length ? DOK_AJU[q.mode].filter(([kd]) => dokAju[kd] !== false).map(([kd]) => Dana.dokAju[kd](q, x)).join("") : "") || `<p class="kosong tak-cetak">${(q.isi || []).length ? "Tidak ada surat yang dipilih, atau berkasnya belum ada isinya." : "Suratnya muncul di sini setelah berkas dicentang."}</p>`}</div>`;
     }
-    async function bukaPengajuan(id) { await simpanTunda(); buka = ""; if (id !== "_baru") ajuDraf = null; bukaAju = id; lay = (cariAju(id) || {}).mode || (lay === "gu" ? "gu" : "panjar"); try { sessionStorage.setItem(KUNCI, ""); } catch (x) {} gambar(); window.scrollTo(0, 0); }
+    async function bukaPengajuan(id, diam) { await simpanTunda(); buka = ""; ajuDaftar = false; if (id !== "_baru") ajuDraf = null; bukaAju = id; lay = (cariAju(id) || {}).mode || (lay === "gu" ? "gu" : "panjar"); try { sessionStorage.setItem(KUNCI, ""); } catch (x) {} gambar(); if (!diam) window.scrollTo(0, 0); }
     async function pengajuanBaru(mode, idBerkas) {
-      await simpanTunda(); const q = Dana.ajuBaru(mode, sub, idBerkas ? [idBerkas] : []);
+      await simpanTunda(); if (!idBerkas) { ajuDraf = drafAju(); return bukaPengajuan("_baru", true); }
+      const q = Dana.ajuBaru(mode, sub, [idBerkas]);
       if (!q.isi.length) { ajuDraf = q; return bukaPengajuan("_baru"); }
       const r = await simpanP(q); if (r) { App.toast("Pengajuan " + Dana.MODE[mode][0] + " dibuat."); return bukaPengajuan(r.id); }
     }
@@ -371,7 +400,7 @@ App.daftarModul({
       if (!ok) return; clearTimeout(jam); if (tunda && tunda.id !== q.id) await simpanTunda(); tunda = null;
       try { await App.db.hapus(KOL, q.id); ajuSemua = ajuSemua.filter((x) => x.id !== q.id); App.toast("Pengajuan dihapus."); return bukaPengajuan(""); } catch (x) { gagal(x); }
     }
-    function gambarDaftar() {
+    function gambarDaftar(q) {
       const jml = (kid) => gu.filter((x) => x.kegiatan === kid).length;
       const opsi = kegiatan.map((k) => `<option value="${e(k.id)}"${k.id === sub ? " selected" : ""}>${e(((k.kode ? k.kode + " " : "") + k.nama).trim())} (${jml(k.id)} berkas)</option>`).join("");
       let isi = "";
@@ -394,7 +423,7 @@ App.daftarModul({
       return `<div class="kartu tak-cetak"><div class="baris-alat" style="margin:0">
           <label style="flex:1;min-width:280px">Sub-kegiatan <select class="pilih-sub" style="width:100%"><option value="">— pilih sub-kegiatan —</option>${opsi}</select></label>
           ${sub && lay === "berkas" ? `${PJ ? "" : `<button type="button" class="tombol" data-kartu-mt>${kartuMt ? "← Daftar berkas" : "📮 Kartu stok meterai"}</button>`}<button type="button" class="tombol" data-cetak>🖨 Cetak ${kartuMt ? "kartu stok" : "daftar"}</button>` : ""}</div>
-          ${lay !== "berkas" && sub ? `</div>${tabLay()}${daftarAju()}` : `${tabLay().replace("margin:0 0 10px", "margin:10px 0 0")}
+          ${lay !== "berkas" && sub ? `${tabLay().replace("margin:0 0 10px", "margin:10px 0")}${ajuDaftar ? `</div>${daftarAju()}` : layarAju(q)}` : `${tabLay().replace("margin:0 0 10px", "margin:10px 0 0")}
           ${sub && bisaTulis ? `<div class="baris-alat" style="margin:10px 0 0"><span class="kecil"><b>Buat berkas baru:</b></span>${Object.entries(JENIS).filter(([kd]) => isPj({ jenis: kd }) === PJ).map(([kd, j]) => `<button type="button" class="tombol utama" data-baru="${kd}" title="${e(j.ket)}">＋ ${j.ikon} ${e(j.label)}</button>`).join("")}</div>` : ""}
           ${PJ && sub ? `<div class="tabel-bungkus" style="margin:10px 0 0"><table><thead><tr><th>Rekening menurut DPA</th><th class="angka">Pagu DPA (Rp)</th><th class="angka">Berkas di aplikasi (Rp)</th><th class="angka">Sisa (Rp)</th></tr></thead><tbody>${Object.keys(REK_PD).map((jn) => { const r = rekPd(jn, cariKeg(sub), hariIni), pk = pakaiPd(sub, r.kode);
             return `<tr><td>${e(r.kode)} ${e(r.nama)}</td>${r.ada ? `<td class="angka">${rp(r.pagu)}</td><td class="angka">${rp(pk)}</td><td class="angka"${r.pagu < pk ? ' style="color:var(--bahaya);font-weight:700"' : ""}>${rp(r.pagu - pk)}</td>` : `<td colspan="3" class="kecil">${r.adaDpa ? "tidak dianggarkan di sub-kegiatan ini" : "DPA sub-kegiatan ini belum diunggah"}</td>`}</tr>`; }).join("")}</tbody></table></div>` : ""}
@@ -978,7 +1007,7 @@ App.daftarModul({
     }
     function gambar() {
       document.getElementById("kop-cetak").innerHTML = "";
-      const p = buka && cariGu(buka), q = !p && bukaAju ? cariAju(bukaAju) : null;
+      const p = buka && cariGu(buka), q = p ? null : siapkanAju();
       pakaiIdentitas(p || q);
       // berkas meterai lama yang belum bernomor: no urut diberikan saat dibuka
       if (p && bisaTulis && p.jenis === "materai" && p.status !== "Sudah dibayar" && !(p.pes || {}).urut && !(p.pes || {}).no) { p.pes = Object.assign({}, p.pes, { urut: Dana.mtBerikut(p) }); nantiSimpan(p); }
@@ -986,7 +1015,7 @@ App.daftarModul({
         (p.peserta || []).filter((o) => (o.biaya || []).length && masihAwal(o)).forEach((o) => { const b = biayaDpa(p, o); if (b.some((y) => Number(y.tarif))) { o.biaya = b; n++; } });
         if (n) { nantiSimpan(p); App.toast("Rincian biaya " + n + " peserta diisi sesuai tarif DPA. Periksa lagi, nilainya bisa diubah.", 6000); } }
       const w = el.querySelector(".wadah");
-      w.innerHTML = (gagalMuat.length ? `<div class="pita">⚠ Sebagian data gagal dimuat (${e(gagalMuat.join(", "))}). Periksa internet, lalu muat ulang halaman.</div>` : "") + (p ? gambarDetail(p) : q ? detailAju(q) : gambarDaftar());
+      w.innerHTML = (gagalMuat.length ? `<div class="pita">⚠ Sebagian data gagal dimuat (${e(gagalMuat.join(", "))}). Periksa internet, lalu muat ulang halaman.</div>` : "") + (p ? gambarDetail(p) : gambarDaftar(q));
       if (p) segarkan(); else if (q) segarAju(q);
     }
 
@@ -1080,10 +1109,11 @@ App.daftarModul({
     akar.onclick = async (ev) => {
       const t = ev.target.closest("button, a[data-buka-berkas], tr[data-buka], tr[data-aju-buka]"); if (!t || t.disabled) return;
       const d = t.dataset, p = cariGu(buka), q = !p && bukaAju ? cariAju(bukaAju) : null;
-      if (d.lay) { lay = d.lay; kartuMt = false; return gambar(); }
+      if (d.lay) { await simpanTunda(); lay = d.lay; kartuMt = false; ajuDaftar = false; bukaAju = ""; ajuDraf = null; return gambar(); }
+      if ("ajuDaftar" in d) { await simpanTunda(); ajuDaftar = true; return gambar(); }
       if ("ajuHapus" in d) { const y = cariAju(d.ajuHapus); if (y && bisaTulis) await hapusAju(y); return; }
-      if ("ajuBuka" in d) return bukaPengajuan(d.ajuBuka);
-      if ("ajuKembali" in d) return bukaPengajuan("");
+      if ("ajuBuka" in d) return bukaPengajuan(d.ajuBuka, !ajuDaftar && !p);
+      if ("ajuKembali" in d) { ajuDaftar = false; return gambar(); }
       if ("ajuBaru" in d) { if (bisaTulis) { const [m, id] = d.ajuBaru.split(":"); await pengajuanBaru(m, id); } return; }
       if (d.bukaBerkas) { ev.preventDefault(); const y = guSemua.find((z) => z.id === d.bukaBerkas); if (!y) return; if (isPj(y) === PJ) return pindah(sub, y.id);
         await simpanTunda(); try { sessionStorage.setItem("spjgu_sub", y.kegiatan); sessionStorage.setItem(isPj(y) ? "spjpd_buka" : "spjgu_buka", y.id); } catch (x) {} location.hash = isPj(y) ? "#/spj-perjadin" : "#/spj-gu"; return; }
@@ -1136,10 +1166,11 @@ App.daftarModul({
       if (ev.key === "Escape") w.querySelector(".hasil-pg").hidden = true;
       if (ev.key === "Enter") { ev.preventDefault(); const b = ev.target.value.trim() && w.querySelector("[data-pg]:not([disabled])"); if (b) ambilPg(w, b.dataset.pg); } });
     akar.addEventListener("click", (ev) => { const b = ev.target.closest(".hasil-pg [data-pg]"); if (b) ambilPg(b.closest(".pilih-pg"), b.dataset.pg); });
-    akar.onchange = (ev) => {
+    akar.onchange = async (ev) => {
       if (ev.target.classList.contains("cari-pg")) return;
       const t = ev.target, d = t.dataset, p = cariGu(buka), q = !p && bukaAju ? cariAju(bukaAju) : null;
       if (t.classList.contains("pilih-sub")) return pindah(t.value, "");
+      if (t.classList.contains("pilih-rek-aju")) { await simpanTunda(); rekPilih = t.value; bukaAju = ""; ajuDraf = null; return gambar(); }
       if (d.dokAju && q) { dokAju[d.dokAju] = t.checked; return segarAju(q); }
       if (q) { if (!bisaTulis) return; const u = Dana.ubah(t, q); if (!u) return;
         if (q === ajuDraf) { if (!q.isi.length) return u === "gambar" ? gambar() : segarAju(q); return simpanP(q).then((r) => { if (r) { ajuDraf = null; bukaAju = r.id; } gambar(); tandaSimpan(r ? "✓ Tersimpan" : "⚠ Belum tersimpan"); }); }
@@ -1219,6 +1250,8 @@ App.daftarModul({
       if (d.ps) { const [i, f] = d.ps.split(":"); p.peserta[Number(i)][f] = v; nantiSimpan(p); return segarkan(); }
       if (d.by) { const [i, j, f] = d.by.split(":"), b = p.peserta[Number(i)].biaya[Number(j)]; b[f] = f === "riil" ? v : angkaF.includes(f) ? isiAngka(f) : v; nantiSimpan(p); if (f === "tarif" && b.penuh) { delete b.penuh; return gambar(); } return segarkan(); }
     };
+    // dibuka dari tab BKU: langsung ke Telaah GU-nya
+    if (!PJ) { let id = ""; try { id = sessionStorage.getItem("spjgu_aju") || ""; sessionStorage.removeItem("spjgu_aju"); } catch (x) {} const q = id && cariAju(id); if (q) { sub = q.kegiatan; buka = ""; lay = q.mode; bukaAju = q.id; } }
     gambar();
   },
 });
