@@ -318,7 +318,7 @@ App.daftarModul({
           <label>Bulan <select class="pilih-bulan">${BULAN.map((b, i) => `<option value="${i + 1}"${i + 1 === bulan ? " selected" : ""}>${b}</option>`).join("")}</select></label>
           <label>Tanggal tanda tangan <input type="date" class="pilih-tgl" value="${e(tglTtd || akhirBulan(bulan))}"></label></div>
           ${sub ? `<div class="tab-spj">${TAB.map(([kd, l]) => `<button type="button" class="tombol${kd === tab ? " utama" : ""}" data-tab="${kd}">${l}</button>`).join("")}</div>
-          ${tab !== "transaksi" ? `<div class="baris-alat" style="margin:6px 0 0"><button type="button" class="tombol" data-word>⤓ Word</button><button type="button" class="tombol" data-cetak>🖨 Cetak (F4)</button>
+          ${tab !== "transaksi" ? `<div class="baris-alat" style="margin:6px 0 0"><button type="button" class="tombol" data-word>⤓ Word</button><button type="button" class="tombol utama" data-pdf title="Unduh PDF F4 dari laporan yang tampil">⤓ PDF (F4)</button><button type="button" class="tombol" data-cetak>🖨 Cetak (F4)</button>
             ${tab === "pengantar" ? `<label class="kecil">Nomor urut surat pengantar <input class="pg-no" value="${e(dataPengantar().no || "")}" style="width:90px"${bisaTulis ? "" : " disabled"}></label>` : ""}${!["sipd", "pengantar", "pajak"].includes(tab) ? `<label class="kecil"><input type="checkbox" data-hanya-ada${hanyaAda ? " checked" : ""}> Hanya rekening yang ada transaksinya</label>` : ""}</div>` : ""}` : ""}</div>` + isi;
     }
     el.innerHTML = `<style>
@@ -357,7 +357,9 @@ App.daftarModul({
       if (d.bukaLs) { ev.preventDefault(); try { sessionStorage.setItem("spjls_sub", sub); sessionStorage.setItem("spjls_buka", d.bukaLs); } catch (x) {} location.hash = "#/spj-ls"; return; }
       if (d.tab) { tab = d.tab; simpanSesi(); return gambar(); }
       if ("cetak" in d) return window.print();
-      if ("word" in d) { const k = cariKeg(sub); return App.keWord(`${(TAB.find((x) => x[0] === tab) || [])[1] || "Laporan SPJ"} ${k.kode || ""} ${BULAN[bulan - 1]} ${T}`, el.querySelector(".pratinjau"), { ukuran: 10 }); }
+      const namaFile = () => `${((TAB.find((x) => x[0] === tab) || [])[1] || "Laporan SPJ").replace(/^[^A-Za-z]+/, "")} ${cariKeg(sub).kode || ""} ${BULAN[bulan - 1]} ${T}`;
+      if ("word" in d) return App.keWord(namaFile(), el.querySelector(".pratinjau"), { ukuran: 10 });
+      if ("pdf" in d) { t.disabled = true; try { await App.muatSkrip("inti/unduh.js"); await App.unduhPdfSurat(el.querySelector(".pratinjau"), namaFile()); } catch (x) { console.error(x); App.toast("Gagal mengunduh PDF: " + x.message, 7000); } finally { t.disabled = false; } return; }
       if (!bisaTulis) return;
       if ("tambah" in d) {
         const kini = App.isoLokal(), tgl = kini.slice(0, 7) === akhirBulan(bulan).slice(0, 7) ? kini : akhirBulan(bulan).slice(0, 8) + "01";

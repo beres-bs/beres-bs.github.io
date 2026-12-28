@@ -186,7 +186,7 @@
       d.body.style.cssText = "margin:0;padding:0;background:#fff";
       const g = d.createElement("style"); g.textContent = gayaCetak(); d.head.appendChild(g);
       const akar = d.createElement("div"); akar.id = "isi"; akar.style.cssText = "margin:0;padding:0;border:0;width:180mm;max-width:none"; akar.innerHTML = '<div class="spj-akar"><div class="pratinjau"><div class="surat-wadah"></div></div></div>'; d.body.appendChild(akar);
-      const kelas = [...(ls[0].closest(".spj-akar") ? [] : ["-"])]; if (kelas.length) akar.firstChild.className = "";
+      if (!ls[0].closest(".spj-akar")) akar.firstChild.className = ls[0].closest(".spjlap") ? "spjlap" : "";
       const salin = ls.map((l) => akar.querySelector(".surat-wadah").appendChild(d.importNode(l, true)));
       await Promise.all([...d.images].map((im) => (im.complete ? 0 : new Promise((ok) => { im.onload = im.onerror = ok; setTimeout(ok, 5000); }))));
       // jarak atas isi pertama ikut dihitung (saat mencetak, browser juga memakainya di awal halaman)
@@ -197,10 +197,19 @@
         const datar = l.classList.contains("lanskap"), U = datar ? { w: 330, h: 215, l: 15, t: 12, b: 12, r: 12 } : { w: 215, h: 330, l: 20, t: 12, b: 12, r: 15 }, lebar = l.getBoundingClientRect().width;
         // isi lebih lebar dari kertas (mis. empat tanda tangan di kwitansi): lembar itu dikecilkan sampai muat, seperti Chrome saat mencetak
         if (!l.classList.contains("spd-lembar") && l.scrollWidth > lebar + 1) l.style.width = l.scrollWidth + 1 + "px";
-        const R = l.getBoundingClientRect(), MM = (25.4 / 96) * Math.min(1, lebar / R.width), H = (U.h - U.t - U.b) / MM;
+        let R = l.getBoundingClientRect(); const MM = (25.4 / 96) * Math.min(1, lebar / R.width), H = (U.h - U.t - U.b) / MM;
         // pembagian halaman: baris tabel, paragraf, dan blok tanda tangan tidak terpotong
-        const utuh = [...l.querySelectorAll("tr, p, li, .ttd-surat")].map((x) => x.getBoundingClientRect()).filter((b) => b.height && b.height < H * 0.6).map((b) => [b.top - R.top, b.bottom - R.top]);
-        const potong = [0]; for (let a = 0, i = 0; R.height - a > H + 2 && i < 60; i++) { let c = a + H, lagi = true; while (lagi) { lagi = false; for (const [x, y] of utuh) if (x < c - 0.5 && y > c + 0.5 && x > a + 40) { c = x; lagi = true; } } potong.push(c); a = c; }
+        const paksa = [], bagi = () => { R = l.getBoundingClientRect();
+          const utuh = [...l.querySelectorAll("tr, p, li, .ttd-surat")].map((x) => x.getBoundingClientRect()).filter((b) => b.height && b.height < H * 0.6).map((b) => [b.top - R.top, b.bottom - R.top]), awalHal = paksa.map((x) => x.getBoundingClientRect().top - R.top);
+          const pt = [0]; for (let a = 0, i = 0; R.height - a > H + 2 && i < 60; i++) { let c = a + H, lagi = true; const z = awalHal.find((y) => y > a + 1 && y < c + 1); if (z) { c = z; lagi = false; } while (lagi) { lagi = false; for (const [x, y] of utuh) if (x < c - 0.5 && y > c + 0.5 && x > a + 40) { c = x; lagi = true; } } pt.push(c); a = c; }
+          return pt; };
+        let potong = bagi();
+        // tabel laporan yang bersambung: kepala tabel diulang di halaman berikutnya, seperti hasil Cetak
+        for (let n = 0; n < 60; n++) { const br = [...l.querySelectorAll(".lap-tabel > tbody > tr:not([data-ulang])")].find((x) => { const y = x.getBoundingClientRect().top - R.top; return !paksa.includes(x) && potong.slice(1).some((c) => Math.abs(c - y) < 1); });
+          if (!br) break; const kpl = [...br.closest("table").tHead.rows];
+          if (br === br.parentElement.firstElementChild) paksa.push(kpl[0]);
+          else { const u = kpl.map((k) => { const s = k.cloneNode(true); s.setAttribute("data-ulang", ""); br.before(s); return s; }); paksa.push(u[0]); }
+          potong = bagi(); }
         const awal = hal.length; potong.forEach(() => { if (doc) doc.addPage([U.w, U.h], datar ? "landscape" : "portrait"); else doc = new jsPDF({ orientation: datar ? "landscape" : "portrait", unit: "mm", format: [U.w, U.h], compress: true }); hal.push({ U, polos: l.classList.contains("spd-lembar") }); });
         const ke = (y) => { let i = potong.length - 1; while (i > 0 && y - R.top < potong[i] - 0.5) i--; doc.setPage(awal + i + 1); return U.t + (y - R.top - potong[i]) * MM; }, X = (x) => U.l + (x - R.left) * MM;
         const semua = [l, ...l.querySelectorAll("*")].map((x) => [x, w.getComputedStyle(x)]).filter(([x, c]) => c.visibility !== "hidden" && c.display !== "none" && x.getClientRects().length);
@@ -208,13 +217,13 @@
         for (const [x, c] of semua) { const b = x.getBoundingClientRect(), rapat = c.borderCollapse === "collapse" && /^T[DH]$/.test(x.tagName); if (x === l) continue;
           for (const [s, x1, y1, x2, y2, dx, dy] of [["Top", b.left, b.top, b.right, b.top, 0, 1], ["Bottom", b.left, b.bottom, b.right, b.bottom, 0, -1], ["Left", b.left, b.top, b.left, b.bottom, 1, 0], ["Right", b.right, b.top, b.right, b.bottom, -1, 0]]) {
             const t = parseFloat(c["border" + s + "Width"]) || 0, j = c["border" + s + "Style"], k = warna(c["border" + s + "Color"]); if (!t || !k || /none|hidden/.test(j)) continue;
-            doc.setDrawColor(...k); const garis = (tebal, geser) => { doc.setLineWidth(tebal * MM); const yy = ke(b.top) - b.top * MM; doc.line(X(x1 + dx * geser), y1 * MM + yy + dy * geser * MM, X(x2 + dx * geser), y2 * MM + yy + dy * geser * MM); };
+            const garis = (tebal, geser) => { const yy = ke(b.top) - b.top * MM; doc.setDrawColor(...k); doc.setLineWidth(tebal * MM); doc.line(X(x1 + dx * geser), y1 * MM + yy + dy * geser * MM, X(x2 + dx * geser), y2 * MM + yy + dy * geser * MM); };
             if (j === "double" && t >= 3) { garis(t / 3, t / 6); garis(t / 3, t * 5 / 6); } else garis(t, rapat ? 0 : t / 2); }
           // garis tipis kedua di bawah kop (::after)
           const s = w.getComputedStyle(x, "::after"), g2 = parseFloat(s.borderBottomWidth) || 0; if (s.content !== "none" && s.position === "absolute" && g2 && s.borderBottomStyle === "solid") { const y = ke(b.bottom - (parseFloat(c.borderBottomWidth) || 0) - (parseFloat(s.bottom) || 0) - g2 / 2); doc.setDrawColor(0); doc.setLineWidth(g2 * MM); doc.line(X(b.left), y, X(b.right), y); } }
         for (const [x] of semua) if (x.tagName === "IMG" && x.naturalWidth) { const b = x.getBoundingClientRect(); try { const cv = document.createElement("canvas"); cv.width = Math.min(x.naturalWidth, 600); cv.height = Math.round(cv.width * x.naturalHeight / x.naturalWidth); cv.getContext("2d").drawImage(x, 0, 0, cv.width, cv.height); const y = ke(b.top); doc.addImage(cv.toDataURL("image/png"), "PNG", X(b.left), y, b.width * MM, b.height * MM, undefined, "FAST"); } catch (e) { console.warn("Gambar tidak ikut di PDF:", e); } }
         const garisBawah = (x) => { for (let y = x; y && y !== l; y = y.parentElement) { const c = w.getComputedStyle(y); if (/underline/.test(c.textDecorationLine)) return true; if (/inline-block|flex/.test(c.display)) return false; } return false; };
-        const tulis = (t, x, atas, c, fs, lbr) => { t = t.replace(/\u2212/g, "-").replace(/\u2192/g, "->"); const kc = MM / (25.4 / 96); doc.setTextColor(...hitam(c.color)); doc.setFont("helvetica", (Number(c.fontWeight) >= 600 ? "bold" : "") + (c.fontStyle === "italic" ? "italic" : "") || "normal"); doc.setFontSize(fs * 0.75 * kc);
+        const tulis = (t, x, atas, c, fs, lbr) => { t = t.replace(/\u2212/g, "-").replace(/\u2192/g, "->").replace(/\u2705/g, "OK"); const kc = MM / (25.4 / 96); doc.setTextColor(...hitam(c.color)); doc.setFont("helvetica", (Number(c.fontWeight) >= 600 ? "bold" : "") + (c.fontStyle === "italic" ? "italic" : "") || "normal"); doc.setFontSize(fs * 0.75 * kc);
           // jarak huruf disesuaikan sedikit supaya lebar kata persis seperti di browser
           const sp = lbr ? (lbr * MM - [...t].reduce((s, h) => s + doc.getTextWidth(h), 0)) / t.length : 0, y = ke(atas) + fs * 0.905 * MM; doc.text(t, X(x), y, Math.abs(sp) > 0.001 ? { charSpace: sp } : undefined); return y; };
         for (const [x, c] of semua) { const fs = parseFloat(c.fontSize);
