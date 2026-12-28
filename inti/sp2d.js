@@ -20,5 +20,21 @@ App.sp2d = (() => {
     if (tgl && Number(b[6]) !== Number(tgl.slice(5, 7))) a.push(`bulan di nomor SP2D (${b[6]}) berbeda dengan tanggalnya`);
     return a;
   }
-  return { lengkap, periksa, PETUNJUK: "ketik angkanya saja, misalnya 278" };
+  /* Pencairan ditandai "Sudah cair": tanya tanggal SP2D (wajib, menentukan bulan laporan) dan nomornya (boleh menyusul).
+     o = { nama, nilai (teks), tgl, no, jenis, ada } → { tgl, no } atau null bila dibatalkan. */
+  async function dialogCair(o) {
+    let tgl = o.tgl || "", no = o.no || "", pesan = "";
+    for (;;) {
+      const h = await App.formDialog("Sudah cair: isi tanggal SP2D", [
+        { id: "info", label: "", tipe: "info", nilai: `<b>${App.esc(o.nama || "")}</b><br>Nilai Rp ${App.esc(o.nilai || "0")}.${o.nilai === "0" ? " ⚠ Nilainya masih 0, isi dulu volume barangnya." : ""}${pesan ? `<br><b>⚠ ${pesan}</b>` : ""}` },
+        { id: "tgl", label: "Tanggal SP2D", tipe: "date", nilai: tgl, petunjuk: "Belanja ini masuk BKU dan Laporan SPJ Bulanan pada bulan tanggal ini." },
+        { id: "no", label: "Nomor SP2D (boleh menyusul)", nilai: no, petunjuk: "Ketik angkanya saja, misalnya 278, atau nomor lengkapnya." }], "Simpan");
+      if (!h) return null;
+      tgl = h.tgl; no = h.no;
+      if (tgl.slice(0, 4) === String(App.K.tahun)) return { tgl, no: lengkap(no, { jenis: o.jenis || "LS", tgl, ada: o.ada }) };
+      pesan = tgl ? `Tanggalnya harus di tahun ${App.K.tahun}.` : "Tanggal SP2D belum dipilih.";
+    }
+  }
+  const bulanTeks = (tgl) => App.BULAN[Number(tgl.slice(5, 7)) - 1] + " " + tgl.slice(0, 4);
+  return { lengkap, periksa, dialogCair, bulanTeks, PETUNJUK: "ketik angkanya saja, misalnya 278" };
 })();

@@ -959,6 +959,11 @@ App.daftarModul({
         if (d.isi === "laluManual") { const a = v.replace(/,\d*$/, "").replace(/\D/g, ""); v = a === "" ? "" : Number(a); t.value = a === "" ? "" : rp(v); }
         if (d.isi === "rekKode") { const r = rekDpa(cariKeg(p.kegiatan)).find((y) => y.kode === v); if (r && !p.rekNama) { p.rekNama = r.nama; const n = el.querySelector('[data-isi="rekNama"]'); if (n) n.value = r.nama; } }
         if (d.isi === "bapbTtd") try { localStorage.setItem("beres_spjls_bapb2", v); } catch (x) {}
+        if (d.isi === "status" && v === "Sudah cair" && p.status !== v) {   // langsung tanya tanggal SP2D: menentukan bulan laporannya
+          t.value = p.status || "Draf";
+          return App.sp2d.dialogCair({ nama: `${p.uraian || "Pembayaran LS"} Termin ke-${p.termin}`, nilai: rp(bruto(p)) || "0", tgl: p.tglCair || hariIni, no: p.noSp2d, jenis: "LS", ada: cairSemua.map((x) => x.noSp2d) }).then((h) => {
+            if (!h) return; p.status = v; p.tglCair = h.tgl; p.noSp2d = h.no; nantiSimpan(p); gambar(); App.toast("Masuk BKU dan Laporan SPJ Bulanan " + App.sp2d.bulanTeks(h.tgl) + ".", 5000); });
+        }
         if (d.isi === "noSp2d") { v = App.sp2d.lengkap(v, { jenis: "LS", tgl: p.tglCair, ada: cairSemua.map((x) => x.noSp2d) }); t.value = v; }
         p[d.isi] = v;
         nantiSimpan(p);
