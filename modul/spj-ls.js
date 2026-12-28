@@ -962,9 +962,9 @@ App.daftarModul({
         if (d.isi === "status" && v === "Sudah cair" && p.status !== v) {   // langsung tanya tanggal SP2D: menentukan bulan laporannya
           t.value = p.status || "Draf";
           return App.sp2d.dialogCair({ status: v, label: "Tanggal cair (tanggal SP2D)", nama: `${p.uraian || "Pembayaran LS"} Termin ke-${p.termin}`, nilai: rp(bruto(p)), tgl: p.tglCair || hariIni }).then((tgl) => {
-            if (!tgl) return; p.status = v; p.tglCair = tgl; if (p.noSp2d) p.noSp2d = App.sp2d.gantiBulan(p.noSp2d, tgl); nantiSimpan(p); gambar(); });
+            if (!tgl) return; p.status = v; p.tglCair = tgl; p.tglSp2d = ""; if (p.noSp2d) p.noSp2d = App.sp2d.gantiBulan(p.noSp2d, tgl); nantiSimpan(p); gambar(); });
         }
-        if (d.isi === "tglCair" && p.noSp2d) p.noSp2d = App.sp2d.gantiBulan(p.noSp2d, v);
+        if (d.isi === "tglCair") { p.tglSp2d = ""; if (p.noSp2d) p.noSp2d = App.sp2d.gantiBulan(p.noSp2d, v); }   // tglSp2d hanya terisi bila tanggal di BKU beda bulan
         p[d.isi] = v;
         nantiSimpan(p);
         return ["status", "termin", "kodeBidang", "noBerkas", "tanggal", "tglSpTermin", "tglSurat"].includes(d.isi) ? gambar() : segarkan();

@@ -942,7 +942,7 @@ App.daftarModul({
           ${PJ ? `<div class="baris-alat tab-pd" style="margin:0 0 8px;border-bottom:2px solid var(--garis);padding-bottom:8px">${TAB_PD.map(([kd, l]) => `<button type="button" class="tombol${kd === tabPd ? " utama" : ""}" data-tab-pd="${kd}">${l}</button>`).join("")}</div>` : ""}
           ${PJ ? bag("bayar") : ""}<details open><summary><b>${PJ ? "" : "1. "}Pembayaran</b></summary><div class="form-spj">
             <label>Status <select data-isi="status"${mati}>${["Draf", "Diajukan", "Sudah dibayar"].map((s) => `<option${s === (p.status || "Draf") ? " selected" : ""}>${s}</option>`).join("")}</select></label>
-            ${inp("tanggal", "Tanggal dibayar (menentukan bulan laporan, selama tanggal SP2D di BKU belum diisi)", { tipe: "date" })}${inp("noBukti", "Nomor bukti / BKU", { ph: "boleh kosong" })}
+            ${inp("tanggal", "Tanggal dibayar (masuk Laporan SPJ Bulanan pada bulan ini)", { tipe: "date" })}${inp("noBukti", "Nomor bukti / BKU", { ph: "boleh kosong" })}
             ${inp("tglSurat", "Tanggal kwitansi & surat (kosong = tanggal & bulan ditulis tangan)", { tipe: "date" })}
             ${tokoLike(p) ? inp("noKwitansi", "Nomor Kwitansi (otomatis +1, bisa diubah; kosong = tulis tangan)", { ph: kwBerikut(p) ? "berikutnya: " + kwBerikut(p) : "isi nomor pertama" }) : ""}
           </div></details>

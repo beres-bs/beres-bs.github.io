@@ -57,7 +57,7 @@ App.daftarModul({
       const b = bruto(p), c = kontrak.find((x) => x.id === p.kontrak) || {}, t = { ppn: 0, pph21: 0, pph22: 0, pph23: 0, phr: 0 };
       if (Array.isArray(p.pajakJml)) p.pajakJml.forEach((x) => { const j = jenisPajak(x.nama || ""); if (j) t[j] += Number(x.jml) || 0; });   // dihitung menu SPJ LS (PPN per barang)
       else (p.pajak || []).forEach((x) => { const j = jenisPajak(x.nama || ""); if (j) t[j] += Math.round((x.dasar === "dpp" ? b * 100 / 111 : b) * (Number(x.tarif) || 0) / 100); });
-      return Object.assign({ id: "ls_" + p.id, asal: p.id, otomatis: true, kegiatan: p.kegiatan, tanggal: p.tglCair, noBukti: p.noSp2d || "", jenis: "LS", rekKode: p.rekKode || "", rekNama: p.rekNama || "",
+      return Object.assign({ id: "ls_" + p.id, asal: p.id, otomatis: true, kegiatan: p.kegiatan, tanggal: p.tglCair, tglSp2d: p.tglSp2d || "", noBukti: p.noSp2d || "", jenis: "LS", rekKode: p.rekKode || "", rekNama: p.rekNama || "",
         uraian: `${p.uraian || c.paket || "Pembayaran LS"} Termin ke-${p.termin}`, jumlah: b }, t);
     }
     // rekening gabungan (p.rincianRek dari menu SPJ LS): satu baris per rekening, pajak dibagi sebanding nilai
@@ -79,7 +79,7 @@ App.daftarModul({
       const t = { ppn: 0, pph21: 0, pph22: 0, pph23: 0, phr: 0 };
       (p.pajakJml || []).forEach((x) => { const j = jenisPajak(x.nama || ""); if (j) t[j] += Number(x.jml) || 0; });
       const s = p.spt || {}, ur = /^perjadin/.test(p.jenis || "") ? "Perjalanan Dinas " + (p.jenis === "perjadin_dk" ? "Dalam Kota " : "") + (s.tujuan ? "ke " + s.tujuan : s.maksud || "") : p.jenis === "honor" ? "Honorarium " + (p.acara || "") : p.uraian || "Belanja";
-      return Object.assign({ id: "gu_" + p.id, asal: p.id, otomatis: true, sumber: "gu", kegiatan: p.kegiatan, tanggal: ((ajuGu(p.id) || {}).sp2d || {}).tgl || p.tglSp2d || p.tanggal, noBukti: p.noBukti || "", jenis: "GU",   // SP2D sudah terbit → bulannya ikut tanggal SP2D
+      return Object.assign({ id: "gu_" + p.id, asal: p.id, otomatis: true, sumber: "gu", kegiatan: p.kegiatan, tanggal: p.tanggal, noBukti: p.noBukti || "", jenis: "GU",
         rekKode: p.rekKode || "", rekNama: p.rekNama || "",
         uraian: ur.trim(), jumlah: Number(p.bruto) || 0 }, t);
     }
@@ -177,9 +177,11 @@ App.daftarModul({
     function sp2dDari(x) {
       if (x.sumber === "gu") { const q = ajuGu(x.asal), p = guData.find((g) => g.id === x.asal) || {}, s = (q && q.sp2d) || {};
         return { sumber: q ? "aju:" + q.id : "gu:" + p.id, no: s.no || p.noSp2d || (/\//.test(x.noBukti || "") ? x.noBukti : ""), tgl: s.tgl || p.tglSp2d || "", aju: q }; }
-      if (x.otomatis) return { sumber: "ls:" + x.asal, no: x.noBukti, tgl: x.tanggal };
-      return { sumber: "kas:" + x.id, no: x.noBukti || "", tgl: x.tanggal };
+      if (x.otomatis) return { sumber: "ls:" + x.asal, no: x.noBukti, tgl: x.tglSp2d || x.tanggal };
+      return { sumber: "kas:" + x.id, no: x.noBukti || "", tgl: x.tglSp2d || x.tanggal };
     }
+    /* Bulan laporan = tanggal cair / dibayar. Tanggal SP2D di BKU yang bulannya lain TIDAK memindahkan belanja (supaya tidak hilang dari tempatnya), hanya diperingatkan. */
+    const bedaBulan = (tgl, bln) => (tgl && Number(tgl.slice(5, 7)) !== bln ? `tanggal SP2D bulan ${BULAN[Number(tgl.slice(5, 7)) - 1]}, padahal belanja ini di laporan bulan ${BULAN[bln - 1]}` : "");
     // transaksi bulan ini dikelompokkan per SP2D: nomor sama → satu; belum bernomor → per Telaah GU, per pencairan LS, atau (GU lain) per tanggal
     function grupSp2d(tr) {
       const grup = new Map();
@@ -195,14 +197,14 @@ App.daftarModul({
       const baris = grupSp2d(tr).map((g) => { const nilai = g.isi.reduce((t, x) => t + (Number(x.jumlah) || 0), 0);
         const aju = [...g.aju], tot = aju.reduce((t, q) => t + (q.isi || []).reduce((s, id) => s + (Number((guData.find((p) => p.id === id) || {}).bruto) || 0), 0), 0);
         const ket = aju.length ? "Telaah GU " + aju.map((q) => q.noGu || "(tanpa nomor)").join(", ") : g.jenis === "GU" && [...g.sumber].some((s) => s.startsWith("gu:")) ? "belum dibuatkan Telaah GU" : "";
-        return { sumber: [...g.sumber], jenis: g.jenis, no: g.no, tgl: g.tgl, nilai, uraian: g.isi.map((x) => x.uraian || x.rekNama || "").filter(Boolean).join("; "), ket, catat: [aju.length && g.sumber.size === aju.length && tot > nilai ? `nilai Telaah GU seluruhnya Rp ${App.rp(tot)}: sebagian berkasnya belum dibayar atau dibayar di bulan lain` : "", g.no && !g.tgl ? "tanggal SP2D belum diisi" : "", ...App.sp2d.periksa(g.no, g.jenis === "GU" ? "GU" : "LS", g.tgl)].filter(Boolean) }; });
+        return { beda: bedaBulan(g.tgl, bulan), sumber: [...g.sumber], jenis: g.jenis, no: g.no, tgl: g.tgl, nilai, uraian: g.isi.map((x) => x.uraian || x.rekNama || "").filter(Boolean).join("; "), ket, catat: [aju.length && g.sumber.size === aju.length && tot > nilai ? `nilai Telaah GU seluruhnya Rp ${App.rp(tot)}: sebagian berkasnya belum dibayar atau dibayar di bulan lain` : "", g.no && !g.tgl ? "tanggal SP2D belum diisi" : "", ...App.sp2d.periksa(g.no, g.jenis === "GU" ? "GU" : "LS", g.tgl)].filter(Boolean) }; });
       const belum = kontrolSub(sub).belum.filter((b) => b.nilai);
       return `<div class="kartu tak-cetak"><b>Nomor & tanggal SP2D</b> <span class="kecil tanda-simpan"></span>
-        <p class="kecil" style="margin:4px 0 8px">Isi setelah SP2D terbit. Pilih tanggalnya: bulan di nomor SP2D ikut terisi, dan belanjanya masuk ke BKU bulan itu. Lalu ganti titik-titik <b>. . .</b> dengan nomornya, misalnya 278. Bagian lain juga bisa diubah. Bila satu SP2D untuk beberapa baris, ketik nomor yang sama: barisnya bergabung menjadi satu “Terima SP2D” di BKU.</p>
+        <p class="kecil" style="margin:4px 0 8px">Isi setelah SP2D terbit. Pilih tanggalnya, bulan di nomor SP2D ikut terisi. Bila bulannya berbeda dengan bulan laporan, muncul peringatan dan belanjanya tetap di sini. Lalu ganti titik-titik <b>. . .</b> dengan nomornya, misalnya 278. Bagian lain juga bisa diubah. Bila satu SP2D untuk beberapa baris, ketik nomor yang sama: barisnya bergabung menjadi satu “Terima SP2D” di BKU.</p>
         ${belum.length ? `<div class="pita">⚠ ${belum.length} berkas belum masuk BKU karena belum ditandai cair / dibayar. <a href="#" class="taut" data-tab-ke="transaksi" style="text-decoration:underline">Buka tab Transaksi</a></div>` : ""}
         ${bisaTulis ? `<div class="baris-alat" style="margin:0 0 8px"><button type="button" class="tombol utama" data-kas-baru>＋ Tambah belanja / SP2D lain</button><span class="kecil">Untuk belanja yang tidak punya berkas di SPJ LS, SPJ GU, atau Perjalanan Dinas (misalnya gaji), supaya tidak tercatat dua kali.</span></div>` : ""}
         <div class="tabel-bungkus"><table class="tabel-trans tabel-sp2d"><thead><tr><th>No</th><th>Belanja</th><th>Jenis</th><th class="angka">Jumlah (Rp)</th><th>Nomor SP2D</th><th>Tanggal SP2D</th></tr></thead><tbody>${baris.map((g, i) => { const mati = g.sumber.every(bolehSp2d) ? "" : " disabled";
-          return `<tr data-sp2d="${e(g.sumber.join(","))}" data-jenis="${e(g.jenis)}"><td class="tengah">${i + 1}</td><td>${e(g.uraian)}${g.ket ? `<div class="kecil">${e(g.ket)}</div>` : ""}${g.catat.map((c) => `<div class="kecil">⚠ ${e(c)}</div>`).join("")}</td><td>${e(JENIS[g.jenis] || g.jenis)}</td><td class="angka">${rp(g.nilai)}${bisaTulis && g.sumber.length === 1 && g.sumber[0].startsWith("kas:") ? `<br><button type="button" class="tombol kecil-btn" data-kas-ubah="${e(g.sumber[0].slice(4))}">Ubah</button>` : ""}</td><td><input data-s="no" value="${e(g.no || polaSp2d(g.jenis, g.tgl))}" style="width:100%;min-width:370px"${mati}></td><td><input type="date" data-s="tgl" value="${e(g.tgl)}"${mati}></td></tr>`; }).join("") || `<tr><td colspan="6" class="kosong">Belum ada belanja yang sudah dibayar di bulan ${BULAN[bulan - 1]}.</td></tr>`}</tbody></table></div></div>`;
+          return `<tr data-sp2d="${e(g.sumber.join(","))}" data-jenis="${e(g.jenis)}"><td class="tengah">${i + 1}</td><td>${e(g.uraian)}${g.ket ? `<div class="kecil">${e(g.ket)}</div>` : ""}${g.beda ? `<div class="merah" data-beda-bulan><b>⚠ Periksa: ${e(g.beda)}.</b> Bila salah ketik, perbaiki tanggalnya. Bila memang cair bulan itu, ubah tanggal cair / dibayar ${g.sumber.some((s) => s.startsWith("kas:")) ? "lewat tombol Ubah" : "di berkasnya"}.</div>` : ""}${g.catat.map((c) => `<div class="kecil">⚠ ${e(c)}</div>`).join("")}</td><td>${e(JENIS[g.jenis] || g.jenis)}</td><td class="angka">${rp(g.nilai)}${bisaTulis && g.sumber.length === 1 && g.sumber[0].startsWith("kas:") ? `<br><button type="button" class="tombol kecil-btn" data-kas-ubah="${e(g.sumber[0].slice(4))}">Ubah</button>` : ""}</td><td><input data-s="no" value="${e(g.no || polaSp2d(g.jenis, g.tgl))}" style="width:100%;min-width:370px"${mati}></td><td><input type="date" data-s="tgl" value="${e(g.tgl)}"${mati}></td></tr>`; }).join("") || `<tr><td colspan="6" class="kosong">Belum ada belanja yang sudah dibayar di bulan ${BULAN[bulan - 1]}.</td></tr>`}</tbody></table></div></div>`;
     }
     const polaSp2d = (jenis, tgl) => App.sp2d.pola({ jenis: jenis === "GU" ? "GU" : "LS", tgl, ada: semuaSp2d() });
     const semuaSp2d = () => [].concat(guData.flatMap((x) => [(x.sp2d || {}).no, x.noSp2d, x.noBukti]), cair.map((x) => x.noSp2d), kas.map((x) => x.noBukti));
@@ -221,7 +223,7 @@ App.daftarModul({
       const sp = kontrak.filter((c) => c.kegiatan === kid && (c.tahun == null || c.tahun == T) && !(c.tglSp > batas)).map((c) => { const p = cair.filter((y) => y.kontrak === c.id), jl = p.reduce((s, y) => s + bruto(y), 0), n = nilaiSp(c); return { c, n, jl, ada: p.length, sisa: n - jl }; }).filter((y) => !y.ada || y.sisa >= 1);
       // yang sudah masuk tetapi isiannya belum lengkap; barang satu berkas dengan beberapa rekening dihitung sekali
       const lihat = new Map(); masuk.forEach((x) => { const kd = x.otomatis ? x.sumber + x.asal : x.id; if (!lihat.has(kd)) lihat.set(kd, { x, nilai: 0, rek: [] }); const y = lihat.get(kd); y.nilai += Number(x.jumlah) || 0; if (!y.rek.includes(x.rekKode || "")) y.rek.push(x.rekKode || ""); });
-      const baris = [...lihat.values()].map((y) => { const s = sp2dDari(y.x); return Object.assign(y, { s, jn: jenisBelanja(y.x), sebab: [y.rek.includes("") ? "kode rekening kosong" : "", !y.nilai ? "nilainya 0" : "", !s.no ? "nomor SP2D kosong" : "", !s.tgl ? "tanggal SP2D kosong" : "", ...(s.no ? App.sp2d.periksa(s.no, y.x.jenis === "GU" ? "GU" : "LS", s.tgl) : [])].filter(Boolean) }); });
+      const baris = [...lihat.values()].map((y) => { const s = sp2dDari(y.x); return Object.assign(y, { s, jn: jenisBelanja(y.x), sebab: [y.rek.includes("") ? "kode rekening kosong" : "", !y.nilai ? "nilainya 0" : "", !s.no ? "nomor SP2D kosong" : "", !s.tgl ? "tanggal SP2D kosong" : "", bedaBulan(s.tgl, bulan), ...(s.no ? App.sp2d.periksa(s.no, y.x.jenis === "GU" ? "GU" : "LS", s.tgl) : [])].filter(Boolean) }); });
       return { semua, baris, belum: belum.sort((a, b) => String(a.tgl || "").localeCompare(String(b.tgl || ""))), sp };
     }
     const jmlNilai = (a) => a.reduce((t, x) => t + (x.nilai || 0), 0);
@@ -257,7 +259,7 @@ App.daftarModul({
       const tgl = await App.sp2d.dialogCair({ status: ls ? "Sudah cair" : "Sudah dibayar", label: ls ? "Tanggal cair (tanggal SP2D)" : "Tanggal dibayar / cair", nama: ls ? `${p.uraian || "Pembayaran LS"} Termin ke-${p.termin}` : dariGu(p).uraian, nilai: App.rp(ls ? bruto(p) : p.bruto || 0), tgl: (ls && p.tglCair) || tglAwal() }); if (!tgl) return;
       try {
         const x = await App.db.ambil(kol, id); if (!x) throw new Error("berkasnya sudah dihapus; muat ulang halaman");
-        if (ls) { x.status = "Sudah cair"; x.tglCair = tgl; if (x.noSp2d) x.noSp2d = App.sp2d.gantiBulan(x.noSp2d, tgl); } else { x.status = "Sudah dibayar"; x.tanggal = tgl; }
+        if (ls) { x.status = "Sudah cair"; x.tglCair = tgl; x.tglSp2d = ""; if (x.noSp2d) x.noSp2d = App.sp2d.gantiBulan(x.noSp2d, tgl); } else { x.status = "Sudah dibayar"; x.tanggal = tgl; }
         const r = await App.db.simpan(kol, x); daftar[daftar.findIndex((y) => y.id === id)] = r; gambar();
       } catch (er) { console.error(er); App.toast("Gagal menyimpan: " + (er.message || er), 7000); }
     }
@@ -278,7 +280,7 @@ App.daftarModul({
         if (!pesan) break;
       }
       if (!v.uraian) v.uraian = v.rekNama;
-      v.noBukti = App.sp2d.gantiBulan(v.noBukti, v.tanggal);
+      if (!lama || v.tanggal !== lama.tanggal) { v.tglSp2d = ""; v.noBukti = App.sp2d.gantiBulan(v.noBukti, v.tanggal); }
       const s = await simpan(Object.assign({ tahun: T, kegiatan: sub, ppn: 0, pph21: 0, pph22: 0, pph23: 0, phr: 0 }, v)); if (!s) return;
       gambar(); App.toast("Tersimpan, masuk BKU " + App.sp2d.bulanTeks(v.tanggal) + ". Bila ada pajaknya, isi di tab Transaksi.", 6000);
     }
@@ -289,12 +291,12 @@ App.daftarModul({
           const x = await App.db.ambil(kol, id); if (!x) throw new Error("berkasnya sudah dihapus; muat ulang halaman");   // baca yang terbaru dulu supaya perubahan orang lain tidak tertimpa
           if (jn === "aju") x.sp2d = { no, tgl };
           else if (jn === "gu") { x.noSp2d = no; x.tglSp2d = tgl; }
-          else if (jn === "ls") { x.noSp2d = no; x.tglCair = tgl; }
-          else { x.noBukti = no; x.tanggal = tgl; }
+          else { const sama = tgl.slice(0, 7) === String(x[jn === "ls" ? "tglCair" : "tanggal"] || "").slice(0, 7); x.tglSp2d = sama ? "" : tgl;   // beda bulan: tanggal laporannya tidak disentuh
+            if (jn === "ls") { x.noSp2d = no; if (sama) x.tglCair = tgl; } else { x.noBukti = no; if (sama) x.tanggal = tgl; } }
           const r = await App.db.simpan(kol, x), i = daftar.findIndex((y) => y.id === id); if (i >= 0) daftar[i] = r; }
         const a = document.activeElement, br = a && a.dataset && a.dataset.s && a.closest("tr[data-sp2d]"), kunci = br && `tr[data-sp2d="${br.dataset.sp2d}"] [data-s="${a.dataset.s}"]`;
         gambar(); tanda("✓ Tersimpan"); const n = kunci && el.querySelector(kunci); if (n) n.focus();   // kursor tetap di isian yang sedang dipakai
-        if (tgl && Number(tgl.slice(5, 7)) !== bulan) App.toast("Belanjanya pindah ke BKU " + App.sp2d.bulanTeks(tgl) + ", mengikuti tanggal SP2D.", 6000);
+        if (bedaBulan(tgl, bulan)) App.toast("⚠ Periksa lagi: " + bedaBulan(tgl, bulan) + ". Belanjanya tidak dipindahkan.", 8000);
       } catch (er) { console.error(er); gambar(); tanda("⚠ Belum tersimpan"); App.toast("Gagal menyimpan SP2D: " + (er.message || er), 7000); }
     }
 
@@ -491,6 +493,7 @@ App.daftarModul({
         .spjlap .lap { font-family: Arial, sans-serif; font-size: 12px; color: #000; margin: 0 auto 18px; max-width: 900px; } .spjlap .lap.lanskap { max-width: 1250px; }
         .spjlap .lap-judul { text-align: center; font-weight: bold; margin: 4px 0 8px; line-height: 1.35; }
         .spjlap .lap-info { margin: 0 0 6px; border-collapse: collapse; } .spjlap .lap-info td { border: 0 !important; padding: 0 6px 0 0; font-size: 12px; vertical-align: top; } .spjlap .lap-info td.lbl { white-space: nowrap; width: 150px; }
+        .spjlap .tabel-sp2d div.merah { color: var(--bahaya); font-size: 12px; margin-top: 3px; }
         .spjlap .lap-anak { font-weight: bold; margin: 10px 0 2px; } .spjlap a.taut { color: inherit; text-decoration: none; cursor: pointer; } .spjlap a.taut:hover { text-decoration: underline; }
         .spjlap .tabel-surat { width: 100%; border-collapse: collapse; margin: 4px 0 6px; }
         .spjlap .tabel-surat th, .spjlap .tabel-surat td { border: 1px solid #000; padding: 2px 4px; font-size: 11px; color: #000; vertical-align: top; text-transform: none; letter-spacing: 0; }
