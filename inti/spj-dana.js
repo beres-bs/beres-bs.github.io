@@ -124,6 +124,10 @@ App.spjDana = (c) => {
   const kepalaOpd = `Kepala ${SING}`;
   const info = (a, b) => `<tr><td class="lbl-r">${a}</td><td class="tt-p">:</td><td>${b}</td></tr>`;
   const orang = (o, atas) => colPj(o, atas);
+  // data SPT perjalanan dinas yang diajukan, dicetak di Telaah Panjar & Telaah GU (belanja lain: tidak ada)
+  const tabelSpt = (p) => { const g = grupOf(p).filter((x) => /^perjadin/.test(x.jenis || "")); if (!g.length) return "";
+    return `<p style="margin-bottom:2px">Data Surat Perintah Tugas (SPT) :</p><table class="tabel-surat tabel-spt"><thead><tr><th style="width:5%">No</th><th>No. SPT</th><th style="width:17%">Tanggal SPT</th><th style="width:22%">Tanggal Berangkat (PP)</th><th style="width:18%">Ke Tujuan</th><th style="width:13%">Jumlah (Rp)</th></tr></thead><tbody>${g.map((x, i) => { const s = x.spt || {};
+      return `<tr><td class="tengah">${i + 1}</td><td>${e(c.noSpt(x))}</td><td>${s.tgl ? e(tglPanjang(s.tgl)) : ""}</td><td>${s.tglBerangkat ? c.rentangTgl(s) : ""}</td><td>${e(String(s.tujuan || "").split("\n").map((y) => y.trim()).filter(Boolean).join(", "))}</td><td class="angka">${angka(hitung(x).b)}</td></tr>`; }).join("")}</tbody></table>`; };
   const dok = {
     npd: (p, x) => { const d = dana(p);
       return `<section class="lembar-cetak surat npd-lembar">
@@ -149,7 +153,7 @@ App.spjDana = (c) => {
           <tr>${PAJAK.map(([, n]) => `<th style="width:5%">${n}</th>`).join("")}</tr></thead><tbody>
           ${d.rek.map((r, i) => `<tr><td class="tengah">${i + 1}</td><td>${e(r.kode)}</td><td>${e(r.nama)}</td>${[r.pagu, r.lalu, r.sisa, r.ini].concat(PAJAK.map(([j]) => r[j]), r.ini - r.pajak).map((n) => `<td class="angka">${angka(n)}</td>`).join("")}</tr>`).join("")}
           <tr><td colspan="3" class="tengah"><b>Jumlah</b></td>${[d.tot.pagu, d.tot.lalu, d.tot.sisa, d.tot.ini].concat(PAJAK.map(([j]) => d.tot[j]), d.net).map((n) => `<td class="angka"><b>${angka(n)}</b></td>`).join("")}</tr></tbody></table>
-        <p>Terbilang : <b><i>${e(rupiahHuruf(d.tot.ini))}</i></b></p>
+        <p>Terbilang : <b><i>${e(rupiahHuruf(d.tot.ini))}</i></b></p>${tabelSpt(p)}
         <p>Demikian disampaikan, atas perhatian dan persetujuannya diucapkan terima kasih.</p>
         ${ttd([orang(x.pa, `Mengetahui,<br>${e(kepalaOpd)},`), null, orang(x.pptk, "<br>PPTK,")])}</section>`; },
     /* satu berkas → rincian langsung; beberapa berkas → bagian A, B, … dengan jumlah masing-masing. Ada perjalanan dinas → tabel 7 kolom */
@@ -175,7 +179,7 @@ App.spjDana = (c) => {
         <p>Dengan ini kami mengajukan Uang Panjar yang dibebankan pada Sub Kegiatan ${e(((k.kode || "") + " " + (k.nama || "")).trim())} di ${e(bidang(p) || TITIK)}, untuk ${untuk}, dengan rincian sebagai berikut :</p>
         <table class="tabel-surat"><thead>${kepala}</thead><tbody>${isi}
           <tr><td colspan="${PJ ? 6 : 5}" class="tengah"><b>JUMLAH</b></td><td class="angka"><b>${angka(tot)}</b></td></tr></tbody></table>
-        <p>Terbilang : <i>${e(rupiahHuruf(tot))}</i></p><p>Demikian disampaikan, atas persetujuannya kami ucapkan terima kasih.</p>
+        <p>Terbilang : <i>${e(rupiahHuruf(tot))}</i></p>${tabelSpt(p)}<p>Demikian disampaikan, atas persetujuannya kami ucapkan terima kasih.</p>
         ${ttd([orang(x.pa, `Mengetahui,<br>${e(kepalaOpd)},`), orang(x.pptk, `${e(KOTA)}, ${e(tglDana(p))}<br>PPTK,`)])}</section>`; },
 
     pesanan: (p, x) => { const t = p.toko || {}, s = p.pes || {}, k = c.cariKeg(p.kegiatan), it = (p.items || []).filter((y) => y.nama);

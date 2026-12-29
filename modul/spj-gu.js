@@ -524,7 +524,7 @@ App.daftarModul({
 
     const buatDana = () => App.spjDana({ e, eb, rp, tglPanjang, rupiahHuruf, kopS, judul, ttd, colPj, tabelRincian, jmlBaris, hitung, angkaV, angkaDari, TITIK, KOSONG, SING, KAB, KOTA, OPD, T, kap, tb, hariIni, cariKeg,
       ROM: ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"], mati: bisaTulis ? "" : " disabled", guSemua: () => guSemua, lsSemua: () => lsSemua, kas: () => kasSemua, realisasi: () => realisasi,
-      semuaKeg: (id) => kegSemua.find((k) => k.id === id), judulBerkas: (p) => judulBerkas(p), rentangTgl: (s) => rentangTgl(s), ajuSemua: () => ajuSemua, konteks: (p) => konteks(p) });
+      semuaKeg: (id) => kegSemua.find((k) => k.id === id), judulBerkas: (p) => judulBerkas(p), rentangTgl: (s) => rentangTgl(s), ajuSemua: () => ajuSemua, konteks: (p) => konteks(p), noSpt: (p) => String((p.spt || {}).no || "").trim() || NO_SPT(p) });
     let Dana = buatDana();
     // nama, singkatan, dan kop dinas yang berlaku pada tanggal berkas (SPT / kwitansi); daftar berkas = tanggal acuan TA
     function pakaiIdentitas(p) {
@@ -680,7 +680,7 @@ App.daftarModul({
       sppd: (p, x) => { const s = p.spt || {}, n = lamaHari(s), tt = ttdOleh(p, x, "spd"); if (susulTtd()) return "";
         return orangSpd(p).map((o) => `<section class="${kelasSpd()}">${kopT(tt)}
           <table class="tanpa-garis" style="margin-left:auto"><tr><td>Lembar ke</td><td>:</td><td>1 ( Satu )</td></tr><tr><td>Kode No.</td><td>:</td><td>${KOSONG}</td></tr><tr><td>Nomor</td><td>:</td><td style="width:330px">${v("no", noSpd(p, o), "", 52)}</td></tr></table>
-          ${judul("SURAT PERJALANAN DINAS (SPD)", null)}
+          ${judul("SURAT PERINTAH PERJALANAN DINAS (SPPD)", null)}
           <table class="tabel-surat spd"><colgroup><col style="width:5%"><col style="width:42%"><col style="width:22%"><col style="width:31%"></colgroup><tbody>
             <tr><td class="tengah" style="width:5%">1.</td><td style="width:42%">Pengguna Anggaran/Kuasa Pengguna Anggaran</td><td colspan="2">${tt.j === "bupati" ? "Bupati " + e(KAB) : tt.j === "sekda" ? (tt.st ? tt.st + " " : "") + "Sekretaris Daerah Kabupaten " + e(KAB) : tt.j === "lain" ? e(tt.jabatan.trim().split("\n").pop().replace(/,$/, "") || TITIK) : (tt.plt ? "Plt. " : "") + `Kepala ${e(SING)} Kabupaten ${e(KAB)}`}</td></tr>
             <tr><td class="tengah">2.</td><td>Nama/NIP Pegawai yang melaksanakan perjalanan dinas</td><td colspan="2"><b>${v("org", o.nama, "", 46)}</b><br>NIP. ${v("org", o.nip || "-")}</td></tr>
@@ -712,7 +712,7 @@ App.daftarModul({
             <tr><td class="tengah" rowspan="3">VI</td><td>${lb("Tiba di")}${asalSpd(s)}</td><td rowspan="3" style="text-align:justify">Telah diperiksa, dengan keterangan bahwa perjalanan tersebut di atas dilakukan atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya</td></tr>
             <tr><td>${lb("Pada Tanggal")}${v("tgl", tglPanjang(s.tglKembali), tglAtauTitik(""))}</td></tr><tr><td><div style="text-align:center">${namaTt(tt, "ruang-ttd-kecil")}</div></td></tr>
             <tr><td class="tengah">VII</td><td colspan="2">Catatan Lain-lain</td></tr>
-            <tr><td class="tengah">VIII</td><td colspan="2" style="text-align:justify">PERHATIAN:<br>Pengguna Anggaran/Kuasa Pengguna Anggaran yang menerbitkan SPD, pejabat/pegawai/pihak lain yang melakukan perjalanan dinas, para pejabat yang mengesahkan tanggal berangkat/tiba, serta bendahara pengeluaran bertanggung jawab berdasarkan peraturan-peraturan Keuangan Daerah apabila negara menderita rugi akibat kesalahan, kelalaian, dan kealpaannya.</td></tr>
+            <tr><td class="tengah">VIII</td><td colspan="2" style="text-align:justify">PERHATIAN:<br>Pengguna Anggaran/Kuasa Pengguna Anggaran yang menerbitkan SPPD, pejabat/pegawai/pihak lain yang melakukan perjalanan dinas, para pejabat yang mengesahkan tanggal berangkat/tiba, serta bendahara pengeluaran bertanggung jawab berdasarkan peraturan-peraturan Keuangan Daerah apabila negara menderita rugi akibat kesalahan, kelalaian, dan kealpaannya.</td></tr>
           </tbody></table></section>`).join(""); },
       // satu lembar gabungan semua peserta (kwitansi tetap masing-masing)
       rincian: (p, x) => { const s = p.spt || {}, ps = (p.peserta || []).filter((o) => o.nama), tot = ps.reduce((t, o) => t + totPeserta(o), 0), n = lamaHari(s);
