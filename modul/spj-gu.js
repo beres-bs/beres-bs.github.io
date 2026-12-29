@@ -450,10 +450,10 @@ App.daftarModul({
     // =====================================================================
     const kopS = () => App.kopSurat();
     /* PENANDATANGAN SPT & SPPD, dipilih per berkas (p.tt). Sesuai contoh kantor: SPT & SPPD lembar depan = Kepala Badan / Pengguna Anggaran,
-       SPPD lembar belakang angka I = Kabid / Kasubbag selaku PPTK. Kop mengikuti penandatangannya (Bappeda / Setda / Bupati). */
+       SPPD lembar belakang angka I & VI = Kabid / Kasubbag selaku PPTK. Kop mengikuti penandatangannya (Bappeda / Setda / Bupati). */
     const TT_PILIH = { kepala: "Kepala Badan (Pengguna Anggaran)", plt: "Plt. Kepala Badan", sekban: "Sekretaris Badan", kabid: "Kabid / Kasubbag (selaku PPTK)", sekda: "Sekretaris Daerah", bupati: "Bupati", lain: "Pilihan lainnya (jabatan diketik sendiri)" };
     const TT_KOP = { bappeda: SING, setda: "Sekretariat Daerah", bupati: "Bupati (Garuda)" };
-    const TT_BAG = { spt: ["kepala", "Penandatangan SPT"], spd: ["kepala", "Penandatangan SPPD lembar depan (dan pemeriksaan di lembar belakang)"], spd1: ["kabid", "Penandatangan SPPD lembar belakang angka I (berangkat)"] };
+    const TT_BAG = { spt: ["kepala", "Penandatangan SPT"], spd: ["kepala", "Penandatangan SPPD lembar depan"], spd1: ["kabid", "Penandatangan SPPD lembar belakang angka I (berangkat) dan VI (tiba kembali)"] };
     const TT_PERAN = { plt: "Plt. Kepala Badan", sekban: "Sekretaris Badan", sekda: "Sekretaris Daerah", bupati: "Bupati" };
     const ttPakai = (j, f) => { const a = guSemua.flatMap((g) => Object.values(g.tt || {}).filter((z) => z && z.jns === j && z[f]).map((z) => [g._waktu || "", z])).sort((m, n) => m[0].localeCompare(n[0])); return a.length ? a[a.length - 1][1] : {}; };   // terakhir dipakai di berkas lain
     function ttOto(p, x, j) {
@@ -696,7 +696,7 @@ App.daftarModul({
           <p style="margin:2px 0 0">*coret yang tidak perlu</p>
           <table class="ttd-surat tanpa-garis"><tr><td style="width:50%"></td><td style="text-align:left">Dikeluarkan di ${e(KOTA)}<br>Tanggal ${v("tgl", tglPanjang(s.tgl), tglAtauTitik(""))}
             <div style="text-align:center">${namaTt(tt, "ruang-ttd")}</div></td></tr></table></section>`).join(""); },
-      sppd2: (p, x) => { const s = p.spt || {}, tt = ttdOleh(p, x, "spd"), tt1 = ttdOleh(p, x, "spd1");
+      sppd2: (p, x) => { const s = p.spt || {}, tt1 = ttdOleh(p, x, "spd1");
         // satu tempat tujuan = tiga baris bergaris: tiba / berangkat, tanggal, pejabat
         const blok = (r, b1, b2, b3) => `<tr><td class="tengah" rowspan="3" style="width:5%">${r}</td><td style="width:47%">${b1[0]}</td><td>${b1[1]}</td></tr><tr><td>${b2[0]}</td><td>${b2[1]}</td></tr><tr><td>${b3[0]}</td><td>${b3[1]}</td></tr>`;
         const L = singgah(p);   // yang belum diketahui dikosongkan (tanpa titik-titik) supaya cetak susulan tidak menimpa titik
@@ -710,7 +710,7 @@ App.daftarModul({
             <tr><td></td><td></td><td>I. Berangkat dari<br>${lb("(Tempat kedudukan)")}${asalSpd(s)}<br>${lb("Ke")}${v("isi", tujuanSpd(s), TITIK, 34)}<br>${lb("Pada Tanggal")}${v("tgl", tglPanjang(s.tglBerangkat), tglAtauTitik(""))}<div style="text-align:center">${namaTt(tt1, "ruang-ttd-kecil")}</div></td></tr>
             ${L.map((y, i) => tujuan(y, ["II", "III", "IV", "V"][i])).join("")}
             <tr><td class="tengah" rowspan="3">VI</td><td>${lb("Tiba di")}${asalSpd(s)}</td><td rowspan="3" style="text-align:justify">Telah diperiksa, dengan keterangan bahwa perjalanan tersebut di atas dilakukan atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya</td></tr>
-            <tr><td>${lb("Pada Tanggal")}${v("tgl", tglPanjang(s.tglKembali), tglAtauTitik(""))}</td></tr><tr><td><div style="text-align:center">${namaTt(tt, "ruang-ttd-kecil")}</div></td></tr>
+            <tr><td>${lb("Pada Tanggal")}${v("tgl", tglPanjang(s.tglKembali), tglAtauTitik(""))}</td></tr><tr><td><div style="text-align:center">${namaTt(tt1, "ruang-ttd-kecil")}</div></td></tr>
             <tr><td class="tengah">VII</td><td colspan="2">Catatan Lain-lain</td></tr>
             <tr><td class="tengah">VIII</td><td colspan="2" style="text-align:justify">PERHATIAN:<br>Pengguna Anggaran/Kuasa Pengguna Anggaran yang menerbitkan SPPD, pejabat/pegawai/pihak lain yang melakukan perjalanan dinas, para pejabat yang mengesahkan tanggal berangkat/tiba, serta bendahara pengeluaran bertanggung jawab berdasarkan peraturan-peraturan Keuangan Daerah apabila negara menderita rugi akibat kesalahan, kelalaian, dan kealpaannya.</td></tr>
           </tbody></table></section>`).join(""); },
@@ -854,7 +854,7 @@ App.daftarModul({
         (p.peserta || []).forEach((o) => { if (!totPeserta(o)) a.push(`Rincian biaya <b>${e(o.nama || "peserta")}</b> masih 0.`); }); }
       if (isPj(p)) { const tt = ttdOleh(p, x, "spt"), sama = (o) => (o.nip && x.pa.nip ? o.nip === x.pa.nip : o.nama && o.nama === x.pa.nama);
         if (tt.j === "kepala" && (p.peserta || []).some(sama)) a.push("<b>Kepala Badan ikut berangkat</b>, jadi SPT-nya biasanya ditandatangani <b>Sekretaris Daerah</b> atau <b>Bupati</b>. Pilih di tab <b>1. Surat Tugas</b> → Penandatangan SPT.");
-        [["spt", "SPT"], ["spd", "SPPD"], ["spd1", "SPPD angka I"]].forEach(([bg, l]) => { const t = ttdOleh(p, x, bg); if (!t.nama && !["kepala", "kabid"].includes(t.j)) a.push(`Nama penandatangan ${l} (${TT_PILIH[t.j]}) belum diisi.`); if (t.j === "lain" && !t.jabatan.trim()) a.push(`Jabatan penandatangan ${l} belum diisi.`); if (t.kopJ === "setda" && !t.alamat) a.push(`Alamat di kop Sekretariat Daerah (${l}) belum diisi.`); }); }
+        [["spt", "SPT"], ["spd", "SPPD"], ["spd1", "SPPD angka I & VI"]].forEach(([bg, l]) => { const t = ttdOleh(p, x, bg); if (!t.nama && !["kepala", "kabid"].includes(t.j)) a.push(`Nama penandatangan ${l} (${TT_PILIH[t.j]}) belum diisi.`); if (t.j === "lain" && !t.jabatan.trim()) a.push(`Jabatan penandatangan ${l} belum diisi.`); if (t.kopJ === "setda" && !t.alamat) a.push(`Alamat di kop Sekretariat Daerah (${l}) belum diisi.`); }); }
 
       if (p.status === "Sudah dibayar" && !p.tanggal) a.push("Status <b>Sudah dibayar</b> tetapi tanggal dibayar kosong — belum masuk Laporan SPJ Bulanan.");
       return a.length ? a : ["Semua isian sudah lengkap."];
@@ -1073,7 +1073,7 @@ App.daftarModul({
         /* rata tengah: nama selebar kolom; NIP memakai tempat tetap 18 angka, jadi "NIP." di blanko tidak bergeser saat susulan */
         .spj-akar .spd-nm .spd-v { display: block; width: 100%; } .spj-akar .spd-np .spd-v { width: 18ch; text-align: left; }
         /* lembar II angka I–IV: baris rapat; "selaku PPTK" lebih rapat lagi karena hurufnya kecil */
-        .spj-akar .tabel-surat.spd.rapat td { line-height: 1.12; padding: 2px 6px; } .spj-akar .spd-lembar .rapat .ruang-ttd-kecil { height: 60px; }   /* angka I–VIII muat satu halaman F4 */ .spj-akar .spd-selaku { display: block; line-height: 1.08; margin-top: 3px; } .spj-akar .spd-lembar .ttd-surat td { line-height: 1.2; }
+        .spj-akar .tabel-surat.spd.rapat td { line-height: 1.12; padding: 2px 6px; } .spj-akar .spd-lembar .rapat .ruang-ttd-kecil { height: 52px; }   /* angka I–VIII muat satu halaman F4 */ .spj-akar .spd-selaku { display: block; line-height: 1.08; margin-top: 3px; } .spj-akar .spd-lembar .ttd-surat td { line-height: 1.2; }
         @media screen { .spj-akar .susulan, .spj-akar .susulan * { color: #c3c9cf !important; border-color: #e3e6e9 !important; } .spj-akar .susulan img { opacity: .25; } .spj-akar .susulan .spd-isi { color: #000 !important; } }
         /* tulisan yang lewat tepi tidak boleh mengecilkan halaman (Chrome menyusutkan semua lembar): posisi blanko & susulan harus sama */
         /* SPPD tanpa nomor halaman & catatan kaki */
