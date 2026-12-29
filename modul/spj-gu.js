@@ -453,7 +453,7 @@ App.daftarModul({
        SPPD lembar belakang angka I & VI = Kabid / Kasubbag selaku PPTK. Kop mengikuti penandatangannya (Bappeda / Setda / Bupati). */
     const TT_PILIH = { kepala: "Kepala Badan (Pengguna Anggaran)", plt: "Plt. Kepala Badan", sekban: "Sekretaris Badan", kabid: "Kabid / Kasubbag (selaku PPTK)", sekda: "Sekretaris Daerah", bupati: "Bupati", lain: "Pilihan lainnya (jabatan diketik sendiri)" };
     const TT_KOP = { bappeda: SING, setda: "Sekretariat Daerah", bupati: "Bupati (Garuda)" };
-    const TT_BAG = { spt: ["kepala", "Penandatangan SPT"], spd: ["kepala", "Penandatangan SPPD lembar depan"], spd1: ["kabid", "Penandatangan SPPD lembar belakang angka I (berangkat) dan VI (tiba kembali)"] };
+    const TT_BAG = { spt: ["kepala", "Penandatangan SPT"], spd: ["kepala", "Penandatangan SPPD lembar depan"], spd1: ["kabid", "Penandatangan SPPD lembar belakang angka I (berangkat)"] };
     const TT_PERAN = { plt: "Plt. Kepala Badan", sekban: "Sekretaris Badan", sekda: "Sekretaris Daerah", bupati: "Bupati" };
     const ttPakai = (j, f) => { const a = guSemua.flatMap((g) => Object.values(g.tt || {}).filter((z) => z && z.jns === j && z[f]).map((z) => [g._waktu || "", z])).sort((m, n) => m[0].localeCompare(n[0])); return a.length ? a[a.length - 1][1] : {}; };   // terakhir dipakai di berkas lain
     function ttOto(p, x, j) {
@@ -482,6 +482,8 @@ App.daftarModul({
     }
     const kopT = (t) => (t.kopJ === "setda" ? App.kopSurat("setda", t.alamat) : t.kopJ === "bupati" ? App.kopSurat("bupati") : kopS());
     const namaTt = (t, ruang) => `${t.atas}<div class="${ruang}"></div><b><u>${e(t.nama || TITIK)}</u></b><br>${t.pangkat && ruang === "ruang-ttd" ? e(t.pangkat) + "<br>" : ""}${t.nipHtml}`;
+    // SPPD lembar II angka VI (tiba kembali): bawaan titik-titik kosong, atau sama dengan penandatangan angka I
+    const viIsi = (p) => ((p.tt || {}).spd1 || {}).vi === "isi", ttVI = (p, t) => (viIsi(p) ? namaTt(t, "ruang-ttd-kecil") : `&nbsp;<br>&nbsp;<div class="ruang-ttd-kecil"></div>${".".repeat(50)}<br>NIP. ${".".repeat(42)}`);
     function ttForm(p, x, bg, mati) {
       const t = ttdOleh(p, x, bg);
       return `<div class="form-spj tt-form"><label>${TT_BAG[bg][1]} <select data-tt="${bg}:jns"${mati}>${Object.entries(TT_PILIH).map(([kd, l]) => `<option value="${kd}"${kd === t.j ? " selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -492,6 +494,7 @@ App.daftarModul({
           ${bg !== "spd1" ? `<label>Kop surat <select data-tt="${bg}:kop"${mati}>${Object.entries(TT_KOP).map(([kd, l]) => `<option value="${kd}"${kd === t.kopJ ? " selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}` : ""}
         ${bg === "spt" && (t.j === "sekda" || t.j === "lain") ? `<label>Pangkat / golongan (boleh kosong) <input data-tt="${bg}:pangkat" data-oto="${e(t.oto.pangkat || "")}" value="${e(t.pangkat)}" placeholder="Pembina Utama Madya / IV.d"${mati}></label>` : ""}
         ${bg === "spt" && formatSpt(p) === "tugas" && !["sekda", "lain", "bupati"].includes(t.j) ? `<label>Pangkat / gol. ruang (otomatis dari Data Pegawai) <input data-tt="spt:pangkat" data-oto="${e(t.pangkatOto)}" value="${e(t.pangkatDi)}" placeholder="Pembina Utama Muda / IV.c"${mati}></label>` : ""}
+        ${bg === "spd1" ? `<label>Tanda tangan angka VI (tiba kembali) <select data-tt="spd1:vi"${mati}><option value=""${viIsi(p) ? "" : " selected"}>Dikosongkan (titik-titik)</option><option value="isi"${viIsi(p) ? " selected" : ""}>Sama dengan angka I${t.j === "kabid" ? " (PPTK)" : ""}</option></select></label>` : ""}
         ${t.kopJ === "setda" && bg !== "spd1" ? `<label class="lebar">Alamat di kop Sekretariat Daerah <input data-tt="${bg}:alamat" value="${e(t.alamat)}" placeholder="Jalan … Telp. … Manna"${mati}></label>` : ""}</div>`;
     }
     const subTeks = (x) => x.k.nama || "";
@@ -710,7 +713,7 @@ App.daftarModul({
             <tr><td></td><td></td><td>I. Berangkat dari<br>${lb("(Tempat kedudukan)")}${asalSpd(s)}<br>${lb("Ke")}${v("isi", tujuanSpd(s), TITIK, 34)}<br>${lb("Pada Tanggal")}${v("tgl", tglPanjang(s.tglBerangkat), tglAtauTitik(""))}<div style="text-align:center">${namaTt(tt1, "ruang-ttd-kecil")}</div></td></tr>
             ${L.map((y, i) => tujuan(y, ["II", "III", "IV", "V"][i])).join("")}
             <tr><td class="tengah" rowspan="3">VI</td><td>${lb("Tiba di")}${asalSpd(s)}</td><td rowspan="3" style="text-align:justify">Telah diperiksa, dengan keterangan bahwa perjalanan tersebut di atas dilakukan atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya</td></tr>
-            <tr><td>${lb("Pada Tanggal")}${v("tgl", tglPanjang(s.tglKembali), tglAtauTitik(""))}</td></tr><tr><td><div style="text-align:center">${namaTt(tt1, "ruang-ttd-kecil")}</div></td></tr>
+            <tr><td>${lb("Pada Tanggal")}${v("tgl", tglPanjang(s.tglKembali), tglAtauTitik(""))}</td></tr><tr><td><div style="text-align:center">${ttVI(p, tt1)}</div></td></tr>
             <tr><td class="tengah">VII</td><td colspan="2">Catatan Lain-lain</td></tr>
             <tr><td class="tengah">VIII</td><td colspan="2" style="text-align:justify">PERHATIAN:<br>Pengguna Anggaran/Kuasa Pengguna Anggaran yang menerbitkan SPPD, pejabat/pegawai/pihak lain yang melakukan perjalanan dinas, para pejabat yang mengesahkan tanggal berangkat/tiba, serta bendahara pengeluaran bertanggung jawab berdasarkan peraturan-peraturan Keuangan Daerah apabila negara menderita rugi akibat kesalahan, kelalaian, dan kealpaannya.</td></tr>
           </tbody></table></section>`).join(""); },
@@ -854,7 +857,7 @@ App.daftarModul({
         (p.peserta || []).forEach((o) => { if (!totPeserta(o)) a.push(`Rincian biaya <b>${e(o.nama || "peserta")}</b> masih 0.`); }); }
       if (isPj(p)) { const tt = ttdOleh(p, x, "spt"), sama = (o) => (o.nip && x.pa.nip ? o.nip === x.pa.nip : o.nama && o.nama === x.pa.nama);
         if (tt.j === "kepala" && (p.peserta || []).some(sama)) a.push("<b>Kepala Badan ikut berangkat</b>, jadi SPT-nya biasanya ditandatangani <b>Sekretaris Daerah</b> atau <b>Bupati</b>. Pilih di tab <b>1. Surat Tugas</b> → Penandatangan SPT.");
-        [["spt", "SPT"], ["spd", "SPPD"], ["spd1", "SPPD angka I & VI"]].forEach(([bg, l]) => { const t = ttdOleh(p, x, bg); if (!t.nama && !["kepala", "kabid"].includes(t.j)) a.push(`Nama penandatangan ${l} (${TT_PILIH[t.j]}) belum diisi.`); if (t.j === "lain" && !t.jabatan.trim()) a.push(`Jabatan penandatangan ${l} belum diisi.`); if (t.kopJ === "setda" && !t.alamat) a.push(`Alamat di kop Sekretariat Daerah (${l}) belum diisi.`); }); }
+        [["spt", "SPT"], ["spd", "SPPD"], ["spd1", "SPPD angka I"]].forEach(([bg, l]) => { const t = ttdOleh(p, x, bg); if (!t.nama && !["kepala", "kabid"].includes(t.j)) a.push(`Nama penandatangan ${l} (${TT_PILIH[t.j]}) belum diisi.`); if (t.j === "lain" && !t.jabatan.trim()) a.push(`Jabatan penandatangan ${l} belum diisi.`); if (t.kopJ === "setda" && !t.alamat) a.push(`Alamat di kop Sekretariat Daerah (${l}) belum diisi.`); }); }
 
       if (p.status === "Sudah dibayar" && !p.tanggal) a.push("Status <b>Sudah dibayar</b> tetapi tanggal dibayar kosong — belum masuk Laporan SPJ Bulanan.");
       return a.length ? a : ["Semua isian sudah lengkap."];
@@ -1201,7 +1204,7 @@ App.daftarModul({
       }
       if (d.tt) {   // penandatangan SPT / SPPD: ganti pejabat → nama & NIP kembali ke bawaannya; nama pegawai → NIP ikut terisi
         const [bg, f] = d.tt.split(":"), s = ((p.tt = p.tt || {})[bg] = p.tt[bg] || {});
-        if (f === "jns") p.tt[bg] = { jns: v };
+        if (f === "jns") p.tt[bg] = Object.assign({ jns: v }, s.vi ? { vi: s.vi } : {});
         else { s.jns = s.jns || TT_BAG[bg][0]; if (d.oto != null && v === d.oto) delete s[f]; else s[f] = v;
           if (f === "nama") { const g = v !== d.oto && pegawai.find((y) => y.nama === v); if (g && g.nip) s.nip = g.nip; else delete s.nip; if (!["sekda", "lain"].includes(s.jns)) delete s.pangkat;
             if (s.jns === "lain" && g) { if (!s.jabatan) s.jabatan = g.jabatan || ""; s.pangkat = pangkatSpt(g); } } }
