@@ -257,10 +257,10 @@
     bahan: ["bahan"], tahun: ["tahun"], noPabrik: ["pabrik"], noRangka: ["rangka"], noMesin: ["mesin"], noPolisi: ["polisi"], noBpkb: ["bpkb"],
     asal: ["asal usul", "asal-usul", "perolehan", "pembiayaan"], ruang: ["ruang"], kondisi: ["kondisi", "keadaan"],
     harga: ["harga", "nilai kontrak"], ket: ["keterangan", "ketearangan"], luas: ["luas"], letak: ["letak", "lokasi"], hak: ["hak"],
-    tglSertifikat: ["tanggal sertifikat", "sertifikat tanggal", "sertifikat tgl", "sertipikat tanggal", "tanggal sertipikat"], noSertifikat: ["nomor sertifikat", "sertifikat nomor", "sertifikat no", "sertipikat nomor", "nomor sertipikat"],
-    penggunaan: ["penggunaan"], bertingkat: ["bertingkat"], beton: ["beton"], luasLantai: ["luas lantai"],
-    tglDokumen: ["dokumen tanggal", "tanggal dokumen", "dokumen tgl"], noDokumen: ["dokumen nomor", "nomor dokumen", "dokumen no"],
-    luasTanah: ["luas tanah", "luas (m"], statusTanah: ["status tanah"], kodeTanah: ["kode tanah"], konstruksi: ["konstruksi"],
+    tglSertifikat: ["tanggal sertifikat", "sertifikat tanggal", "sertifikat tgl", "sertipikat tanggal", "tanggal sertipikat", "tanggal"], noSertifikat: ["nomor sertifikat", "sertifikat nomor", "sertifikat no", "sertipikat nomor", "nomor sertipikat", "nomor"],
+    penggunaan: ["penggunaan"], bertingkat: ["bertingkat", "tingkat"], beton: ["beton"], luasLantai: ["luas lantai"],
+    tglDokumen: ["dokumen tanggal", "tanggal dokumen", "dokumen tgl", "tanggal"], noDokumen: ["dokumen nomor", "nomor dokumen", "dokumen no", "nomor"],
+    luasTanah: ["luas tanah", "luas (m"], statusTanah: ["status tanah"], kodeTanah: ["kode tanah"], konstruksi: ["konstruksi", "kontruksi"],   // PDF KIB D BMD menulis "Kontruksi"
     panjang: ["panjang"], lebar: ["lebar"], judul: ["judul"], spesifikasi: ["spesifikasi"], asalDaerah: ["asal daerah"],
     pencipta: ["pencipta"], jenisHewan: ["hewan", "ternak"], jumlah: ["jumlah"], bangunan: ["bangunan (p", "bangunan"], tglMulai: ["mulai"],
   };
@@ -324,6 +324,9 @@
         }
       });
       if (peta.nama == null || peta.harga == null) { bagian.peringatan.push("Halaman " + n + ": judul kolom tidak dikenali."); continue; }
+      // angka rata kanan (mis. Luas 3.659) mulai di kanan titik tengah kolomnya → jangan terbawa ke kolom berikutnya (Tahun)
+      const kolomAngka = new Set(def.kolom.filter(([key, , cara]) => cara === "angka" && key !== "harga" && peta[key] != null).map(([key]) => peta[key]));
+      const kolomIsi = (i) => { const k = kolomDari(i.x), tengah = i.x + i.w / 2; return k > 0 && kolomAngka.has(k - 1) && /^[\d.,]+$/.test(i.t) && Math.abs(tengah - C[k - 1]) < Math.abs(tengah - C[k]) ? k - 1 : k; };
 
       // batas bawah: baris "Jumlah" (penutup bagian)
       const iJumlah = items.find((i) => /^jumlah\b/i.test(i.t) && i.y < nomorKolom.y);
@@ -337,7 +340,7 @@
         const yAtas = j.y + 3, yBatas = Math.max(idx + 1 < jangkar.length ? jangkar[idx + 1].y + 3 : yBawah, j.y - 90);
         const isi = items.filter((i) => i.y <= yAtas && i.y > yBatas && i !== j).sort((a, b) => b.y - a.y || a.x - b.x);
         const sel = C.map(() => []);
-        isi.forEach((i) => sel[kolomDari(i.x)].push(i.t));
+        isi.forEach((i) => sel[kolomIsi(i)].push(i.t));
         const b = { _baris: "hal. " + n + " no. " + j.t, kualifikasi: bagian.kualifikasi };
         def.kolom.forEach(([key, , cara]) => {
           if (peta[key] == null) return;
