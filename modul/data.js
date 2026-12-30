@@ -173,7 +173,7 @@ App.daftarModul({
     const waktuPanjang = (iso) => new Date(iso).toLocaleString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
     const stabil = (v) => (Array.isArray(v) ? "[" + v.map(stabil).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + stabil(v[k])).join(",") + "}" : JSON.stringify(v === undefined ? null : v));
     // satu menu bisa punya beberapa jenis data (mis. Persediaan: barang masuk, keluar, nihil) → diberi nama jenisnya
-    const JENIS_DATA = { masuk: "barang masuk", keluar: "barang keluar", nihil: "pernyataan nihil", nihilrek: "nihil per rekening" };
+    const JENIS_DATA = { kib_awal: "KIB Awal (salinan file KIB)", masuk: "barang masuk", keluar: "barang keluar", nihil: "pernyataan nihil", nihilrek: "nihil per rekening" };
     const menuDari = (k) => (modul.filter((m) => (m.koleksi || []).includes(k)).map((m) => (m.ikon || "") + " " + m.judul).join(", ") || k) + (JENIS_DATA[k] ? " — " + JENIS_DATA[k] : "");
     // jendela peringatan: ringkasan + ketik kata kunci
     function peringatan(judul, isiHtml, kata) {
@@ -297,7 +297,7 @@ App.daftarModul({
     async function panelHapus() {
       const p = el.querySelector("[data-panel-hapus]");
       const T = String(K.tahun);
-      const kol = App._daftarKoleksiData();
+      const kol = App._daftarKoleksiData().filter((k) => k !== "kib_awal");   // KIB Awal terkunci
       const perTahun = (k) => modul.some((m) => m.perTahun && (m.koleksi || []).includes(k));
       const baris = kol.map((k) => { const d = isi[k] || []; return { k, semua: d.length, ta: d.filter((x) => String(x.tahun) === T).length, perTahun: perTahun(k) }; });
       let lingkup = "ta";

@@ -1453,6 +1453,7 @@
     id: "impor",
     judul: "Pusat Upload",
     ikon: "⤒",
+    koleksi: ["kib_awal"],   // KIB Awal: salinan file KIB terakhir (App.kibAwal)
     async tampil(el) {
       let hasilBaca = null, rencana = null, hasilDpa = null;
       const judulMenu = (modulId) => (App.modul[modulId] ? App.modul[modulId].judul : modulId);
@@ -2366,8 +2367,9 @@
               digabung += pasangan.length; pemegangPindah += pindah.length;
             }
             App.db.lupakan(koleksi);
-            // catatan isi file untuk kontrol jumlah di menu KIB
-            try { await App.kibKontrol.simpan(rc.huruf, data, hasilBaca.namaFile); } catch (e) { console.warn("Kontrol KIB tidak tersimpan:", e); }
+            // salinan isi file → KIB Awal (terpisah dari data kerja)
+            try { await App.kibAwal.dariImpor(rc.huruf, data, hasilBaca.namaFile); }
+            catch (e) { console.warn("KIB Awal:", e); App.toast("⚠ Barang sudah masuk, tetapi KIB Awal belum tersimpan (" + (e.message || e) + "). Minta Admin mengunggah ulang file ini.", 9000); }
             hasilMenu.push({ modul: rc.def.modul, jumlah: data.length, dihapus: hapusHilang ? (rc.hapus || []).length : 0, disimpan: hapusHilang ? 0 : (rc.hapus || []).length });
           }
 

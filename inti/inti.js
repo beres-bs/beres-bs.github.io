@@ -1634,41 +1634,69 @@
     return k + " " + (KATEGORI_BARANG[k] || "(kelompok " + k.split(".")[3] + ")");
   };
 
-  /* KONTROL KIB: catatan isi file KIB terakhir yang diunggah (pengaturan/kib_kontrol), pembanding data di aplikasi.
-     { id: "kib_kontrol", B: { file, waktu, n, nilai, isi: ["id|register|harga|nama", …] }, … } */
-  App.kibKontrol = {
-    async simpan(huruf, barang, file) {
-      App.db.lupakan("pengaturan");
-      const semua = await App.db.semua("pengaturan"), d = semua.find((x) => x.id === "kib_kontrol") || { id: "kib_kontrol" };
-      d[huruf] = { file, waktu: new Date().toISOString(), n: barang.length, nilai: barang.reduce((s, r) => s + (Number(r.harga) || 0), 0), isi: barang.map((r) => [r.id, r.register || "", Number(r.harga) || 0, String(r.nama || "").replace(/\|/g, "/")].join("|")) };
-      await App.db.simpan("pengaturan", d);
+  /* KIB AWAL: salinan isi file KIB (BMD) terakhir yang diunggah, disimpan TERPISAH dari data kerja (koleksi "kib_awal", satu dokumen per KIB),
+     jadi tidak ikut berubah oleh KIR, Pemegang Barang, KIB Perubahan, atau penghapusan. Hanya berubah lewat unggah file KIB,
+     atau diubah Admin sesudah klik "Buka kunci". Dipakai sebagai dasar kontrol jumlah KIB di aplikasi.
+     { id: "B", file, waktu, isi: "[{id, _sumber, kode, register, …}]" }   (isi = teks JSON) */
+  const KUNCI_KIB = ["nama", "kode", "register", "tahun", "harga", "kualifikasi", "asal"];
+  const hurufKib = (koleksi) => ((String(koleksi).match(/kib_([a-f])$/i) || [])[1] || "").toUpperCase();
+  const teksKib = (v) => (v == null ? "" : String(v).trim());
+  App.kibAwal = {
+    async ambil(koleksi) {
+      const H = hurufKib(koleksi), d = (await App.db.semua("kib_awal").catch(() => [])).find((x) => x.id === H);
+      if (d) { try { return { H, tetap: true, file: d.file || "", waktu: d.waktu || "", baris: JSON.parse(d.isi) }; } catch (e) { console.warn("KIB Awal rusak:", e); } }
+      // belum pernah disimpan terpisah: dari salinan file yang menempel di barangnya
+      return { H, tetap: false, file: "", waktu: "", baris: (await App.db.semua(koleksi)).filter((r) => r._asli).map((r) => Object.assign({ kualifikasi: r.kualifikasi || "" }, r._asli, { id: r.id, _sumber: r._sumber || "" })) };
     },
-    banding(c, data) {
-      const peta = Object.fromEntries(data.map((r) => [r.id, r])), diFile = new Set();
-      const h = { n: data.length, nilai: data.reduce((s, r) => s + (Number(r.harga) || 0), 0), hilang: [], beda: [], tambah: [] };
-      (c.isi || []).forEach((t) => { const p = t.split("|"), x = { id: p[0], register: p[1], harga: Number(p[2]) || 0, nama: p.slice(3).join("|") }, r = peta[x.id]; diFile.add(x.id); if (!r) h.hilang.push(x); else if ((Number(r.harga) || 0) !== x.harga) h.beda.push(Object.assign(x, { kini: Number(r.harga) || 0 })); });
-      h.tambah = data.filter((r) => !diFile.has(r.id));
+    async simpan(H, baris, info, aksi, ket) {
+      await App.db.simpanSenyap("kib_awal", { id: H, file: info.file || "", waktu: info.waktu || new Date().toISOString(), n: baris.length, nilai: baris.reduce((s, r) => s + (Number(r.harga) || 0), 0), isi: JSON.stringify(baris) });
+      App.db.lupakan("kib_awal");
+      App.catatAktivitas(aksi, "kib_awal", { id: H, jumlah: aksi === "Ubah" ? 1 : baris.length, ket: "KIB Awal " + H + " · " + ket });
+    },
+    // sesudah unggah file KIB; kualifikasi yang tidak ada di file itu tetap memakai isi sebelumnya
+    async dariImpor(H, data, file) {
+      const lama = await App.kibAwal.ambil("kib_" + H.toLowerCase()), peta = Object.fromEntries(lama.baris.map((r) => [r.id, r])), kual = new Set(data.map((d) => d.kualifikasi).filter(Boolean));
+      const baris = data.map((d) => { const r = Object.assign({ kualifikasi: d.kualifikasi || "" }, d._asli, { id: d.id, _sumber: d._sumber || "" }), l = peta[d.id] || {}; ["ket", "pemakai"].forEach((k) => { if (!r[k] && l[k]) r[k] = l[k]; }); return r; });
+      const ids = new Set(data.map((d) => d.id)), sisa = kual.size && lama.tetap ? lama.baris.filter((r) => r.kualifikasi && !kual.has(r.kualifikasi) && !ids.has(r.id)) : [];
+      await App.kibAwal.simpan(H, baris.concat(sisa), { file }, "Impor KIB", file);
+    },
+    banding(awal, data) {
+      const peta = Object.fromEntries(data.map((r) => [r.id, r])), diFile = new Set(awal.map((r) => r.id)), jml = (a) => a.reduce((s, r) => s + (Number(r.harga) || 0), 0);
+      const h = { nAwal: awal.length, nilaiAwal: jml(awal), n: data.length, nilai: jml(data), hilang: awal.filter((r) => !peta[r.id]), tambah: data.filter((r) => !diFile.has(r.id)), beda: [] };
+      awal.forEach((r) => { const k = peta[r.id] && KUNCI_KIB.filter((z) => teksKib(peta[r.id][z]) !== teksKib(r[z])); if (k && k.length) h.beda.push({ awal: r, kini: peta[r.id], kolom: k }); });
       h.sama = !h.hilang.length && !h.beda.length && !h.tambah.length;
       return h;
     },
-    async html(koleksi) {
-      const H = (String(koleksi).match(/kib_([a-f])$/i) || [])[1]; if (!H) return "";
-      const [data, peng] = await Promise.all([App.db.semua(koleksi), App.db.semua("pengaturan").catch(() => [])]), c = (peng.find((x) => x.id === "kib_kontrol") || {})[H.toUpperCase()];
-      if (!c) return "";
-      const h = App.kibKontrol.banding(c, data), e = App.esc, rp = App.rp, daftar = (a, f) => a.slice(0, 10).map((x) => "<li>" + f(x) + "</li>").join("") + (a.length > 10 ? "<li>… dan " + (a.length - 10) + " lagi</li>" : "");
-      const isi = "<b>Kontrol KIB " + H.toUpperCase() + "</b> — file upload: <b>" + rp(c.n) + " barang, Rp " + rp(c.nilai) + "</b> · aplikasi: <b>" + rp(h.n) + " barang, Rp " + rp(h.nilai) + '</b> <span class="kecil">(' + e(c.file || "") + ", " + e(App.waktu(c.waktu)) + ")</span>";
+    // panel perbandingan KIB Awal ↔ data aplikasi
+    async html(koleksi, tombol) {
+      const A = await App.kibAwal.ambil(koleksi); if (!A.tetap) return "";
+      const h = App.kibAwal.banding(A.baris, await App.db.semua(koleksi)), e = App.esc, rp = App.rp, L = { nama: "nama", kode: "kode", register: "register", tahun: "tahun", harga: "harga", kualifikasi: "kualifikasi", asal: "asal usul" };
+      const daftar = (a, f) => a.slice(0, 10).map((x) => "<li>" + f(x) + "</li>").join("") + (a.length > 10 ? "<li>… dan " + (a.length - 10) + " lagi</li>" : ""), isiK = (k, v) => (k === "harga" ? "Rp " + rp(v) : e(teksKib(v) || "(kosong)"));
+      const isi = "<b>Kontrol KIB " + A.H + "</b> — KIB Awal: <b>" + rp(h.nAwal) + " barang, Rp " + rp(h.nilaiAwal) + "</b> · KIB di aplikasi: <b>" + rp(h.n) + " barang, Rp " + rp(h.nilai) + '</b> <span class="kecil">(' + e(A.file) + (A.waktu ? ", " + e(App.waktu(A.waktu)) : "") + ")</span>";
       if (h.sama) return '<div class="pita kontrol-kib tak-cetak" style="background:var(--utama-lembut);border-color:var(--utama)">✅ ' + isi + " — sama.</div>";
       return '<div class="pita kontrol-kib tak-cetak">⚠ ' + isi + '<ul style="margin:6px 0 0 18px;padding:0">' +
-        daftar(h.hilang, (x) => "Ada di file, <b>tidak ada di aplikasi</b>: " + e(x.nama) + " reg. " + e(x.register) + " (Rp " + rp(x.harga) + "). Unggah ulang file KIB untuk mengembalikannya.") +
-        daftar(h.beda, (x) => "<b>Harga berbeda</b>: " + e(x.nama) + " reg. " + e(x.register) + " — file Rp " + rp(x.harga) + ", aplikasi Rp " + rp(x.kini)) +
-        daftar(h.tambah, (x) => "Ada di aplikasi, <b>tidak ada di file</b>: " + e(x.nama || "") + " reg. " + e(x.register || "-") + " (Rp " + rp(x.harga) + ")") + "</ul></div>";
+        daftar(h.hilang, (x) => "Ada di KIB Awal, <b>tidak ada di aplikasi</b>: " + e(x.nama) + " reg. " + e(x.register) + " (Rp " + rp(x.harga) + ")") +
+        daftar(h.beda, (x) => "<b>Isian berbeda</b>: " + e(x.awal.nama) + " reg. " + e(x.awal.register) + " — " + x.kolom.map((k) => L[k] + ": KIB Awal " + isiK(k, x.awal[k]) + ", aplikasi " + isiK(k, x.kini[k])).join("; ")) +
+        daftar(h.tambah, (x) => "Ada di aplikasi, <b>tidak ada di KIB Awal</b>: " + e(x.nama || "") + " reg. " + e(x.register || "-") + " (Rp " + rp(x.harga) + ")") + "</ul>" +
+        (tombol && h.hilang.length + h.beda.length ? '<div class="baris-alat" style="margin-top:8px"><button type="button" class="tombol utama" data-samakan-kib>↻ Samakan dengan KIB Awal</button><span class="kecil">Barang yang hilang dimunculkan lagi dan isian di atas dikembalikan seperti KIB Awal. Ruangan, kondisi, dan keterangan tidak berubah.</span></div>' : "") + "</div>";
+    },
+    async samakan(koleksi) {
+      const A = await App.kibAwal.ambil(koleksi), h = App.kibAwal.banding(A.baris, await App.db.semua(koleksi)), kini = new Date().toISOString(), oleh = (App.pengguna || {}).nama || "";
+      const rg = await App.db.semua("ruangan").catch(() => []), tampung = App.ruangPemisah(rg) || rg.find((r) => r.id === "ruang_dari_kib");
+      const data = h.beda.map((x) => Object.assign({}, x.kini, Object.fromEntries(x.kolom.map((k) => [k, x.awal[k] == null ? "" : x.awal[k]])), { _oleh: oleh, _waktu: kini }))
+        .concat(h.hilang.map((r) => { const asli = Object.assign({}, r); delete asli.id; delete asli._sumber;
+          return Object.assign({}, asli, { id: r.id, _sumber: r._sumber, _asli: asli, _impor: kini, _oleh: oleh, _waktu: kini, _dibuatOleh: oleh, _dibuatWaktu: kini }, /[BE]/.test(A.H) && tampung && !App.adalahKendaraan(r) ? { ruangan: tampung.id } : {}); }));
+      if (data.length) await App.db.simpanBanyak(koleksi, data, { aksi: "Samakan dengan KIB Awal", ket: h.hilang.length + " dimunculkan lagi, " + h.beda.length + " isian dikembalikan" });
+      App.db.lupakan(koleksi);
+      return h;
     },
   };
-
   App.kibCrud = async function (el, o) {
-    // barang dari file upload BMD = dasar kontrol: tidak bisa dihapus, isian pokoknya tidak bisa diubah
-    o = Object.assign({ terkunci: (r) => !!(r._impor || r._asli), kolomKunci: ["nama", "kode", "register", "tahun", "harga", "kualifikasi", "asal"],
-      ketKunci: "Barang dari file KIB (BMD) tidak bisa dihapus, dan nama, kode, register, tahun, asal usul, kualifikasi, serta harganya tidak bisa diubah. Perubahan resmi dilakukan di aplikasi BMD, lalu unggah file KIB terbaru." }, o);
+    // kunci: terbuka hanya untuk Admin, selama halaman ini dibuka (bukaAwal = tab KIB Awal, bukaUbah = tab KIB Perubahan)
+    let bukaAwal = false, bukaUbah = false, petaAwal = {};
+    const dariFile = (r) => !!(petaAwal[r.id] || r._impor || r._asli), asliDari = (r) => petaAwal[r.id] || r._asli;
+    const muatAwal = async () => { petaAwal = Object.fromEntries((await App.kibAwal.ambil(o.koleksi)).baris.map((r) => [r.id, r])); };
+    const tombolKunci = (buka) => (App.adalahAdmin() ? `<button type="button" class="tombol${buka ? " bahaya" : ""}" data-kunci-kib>${buka ? "🔒 Kunci lagi" : "🔓 Buka kunci (Admin)"}</button>` : "");
     const kunci = "kibtab_" + (App.modulSekarang || o.judul);
     let tab = coba.ambil(kunci, "ubah");
     const ada = (key) => o.kolom.some((k) => k.key === key);
@@ -1685,7 +1713,7 @@
     }
     const norm = (v) => (v == null ? "" : String(v).trim());
     const kolomBanding = o.kolom.filter((k) => !k.hitung && k.key !== "ruangan").map((k) => k.key);
-    const beda = (r) => (r._asli ? kolomBanding.filter((k) => norm(r[k]) !== norm(r._asli[k])) : []);
+    const beda = (r) => { const a = asliDari(r); return a ? kolomBanding.filter((k) => norm(r[k]) !== norm(a[k])) : []; };
     const URUT_KONDISI = ["Baik", "Kurang Baik", "Rusak Ringan", "Rusak Berat"];
 
     function ringkasan(data, st, semua) {
@@ -1702,11 +1730,12 @@
 
     async function tampil() {
       const awal = tab === "awal";
+      await muatAwal();
       const kepala = '<div class="tab-bar tak-cetak">' +
         '<button type="button" class="tombol' + (awal ? " utama" : "") + '" data-kibtab="awal">📥 KIB Awal (sesuai file upload)</button>' +
         '<button type="button" class="tombol' + (!awal ? " utama" : "") + '" data-kibtab="ubah">✏️ KIB Perubahan / Perbaikan</button></div>' +
         (awal
-          ? '<p class="kecil tak-cetak">Isi persis seperti file KIB dari aplikasi BMD saat terakhir diunggah (menu Impor). Tidak bisa diubah di sini — perbaikan dilakukan di tab <b>KIB Perubahan / Perbaikan</b>.</p>'
+          ? '<p class="kecil tak-cetak">Isi persis seperti file KIB dari aplikasi BMD saat terakhir diunggah (menu Impor). 🔒 <b>Terkunci</b> dan tidak terpengaruh data lain (KIR, Pemegang Barang, KIB Perubahan). Hanya Admin yang bisa mengubahnya, sesudah klik <b>Buka kunci</b>.</p>'
           : '<p class="kecil tak-cetak">Baris <span style="background:#fff8e1;padding:0 4px">kuning</span> = berbeda dari file upload (isian yang diubah ditebalkan). Ruangan barang dipilih &amp; dipindah di menu <a href="#/kir">KIR</a>.</p>');
       const saringLain = [];
       if (ada("_kategori")) saringLain.push({ key: "_kategori", label: "kategori barang", nilai: (r) => App.kategoriBarang(r.kode) });
@@ -1716,11 +1745,17 @@
       const dasar = Object.assign({}, o, { kepala, saringLain: (o.saringLain || []).concat(saringLain), ringkasan });
       // 📷 foto barang (inti/foto.js): tombol per baris dengan jumlah foto; tidak ikut cetak / Excel
       let petaFoto = {}, hasilCrud = null;
-      const gambarKontrol = async () => { const w = el.querySelector(".wadah-kontrol"); if (w) w.innerHTML = await App.kibKontrol.html(o.koleksi); };
+      const gambarKontrol = async () => { const w = el.querySelector(".wadah-kontrol"); if (w) w.innerHTML = await App.kibAwal.html(o.koleksi, bukaUbah); };
       dasar.sebelumGambar = gambarKontrol;
-      if (!awal) dasar.kepala = kepala + '<div class="wadah-kontrol"></div>';
+      Object.assign(dasar, { terkunci: (r) => (petaAwal[r.id] ? true : dariFile(r) && !bukaUbah), kolomKunci: bukaUbah ? [] : KUNCI_KIB,
+        ketKunci: bukaUbah ? "Barang yang ada di KIB Awal tidak bisa dihapus." : "Barang dari file KIB (BMD) tidak bisa dihapus, dan nama, kode, register, tahun, asal usul, kualifikasi, serta harganya terkunci. Admin bisa membukanya lewat tombol “Buka kunci”." });
+      if (!awal) dasar.kepala = kepala + `<div class="baris-alat tak-cetak">${tombolKunci(bukaUbah)}${bukaUbah ? '<span class="kecil" style="color:var(--bahaya)">🔓 Kunci terbuka: semua isian barang bisa diubah. Terkunci lagi saat halaman ini ditutup.</span>' : ""}</div><div class="wadah-kontrol"></div>`;
+      // tombol kunci & samakan (dipakai kedua tab)
+      const pasangKunci = () => { const b = el.querySelector("[data-kunci-kib]"); if (b) b.onclick = () => { if (awal) bukaAwal = !bukaAwal; else bukaUbah = !bukaUbah; tampil(); }; };
+      const pasangSamakan = () => { const w = el.querySelector(".wadah-kontrol"); if (w) w.onclick = async (ev) => { const t = ev.target.closest("[data-samakan-kib]"); if (!t || !bukaUbah || !App.adalahAdmin()) return;
+        t.disabled = true; try { const h = await App.kibAwal.samakan(o.koleksi); App.toast(`✅ Disamakan dengan KIB Awal: ${h.hilang.length} barang dimunculkan lagi, ${h.beda.length} barang dikembalikan isiannya.`, 7000); tampil(); } catch (x) { App.toast("Gagal: " + x.message, 7000); t.disabled = false; } }; };
       if (App.foto) Object.assign(dasar, {
-        sebelumGambar: async () => { petaFoto = await App.foto.peta(); await gambarKontrol(); },
+        sebelumGambar: async () => { petaFoto = await App.foto.peta(); await muatAwal(); await gambarKontrol(); },
         aksiBaris: (r) => { const n = petaFoto[r.id] || 0; return '<button type="button" class="tombol kecil-btn tombol-foto' + (n ? " ada" : "") + '" data-foto="' + App.esc(r.id) + '" title="' + (n ? n + " foto — klik untuk melihat" : "Belum ada foto") + '">📷' + (n ? " " + n : "") + "</button> "; },
         klikAksi: async (e) => {
           const b = e.target.closest("[data-foto]");
@@ -1733,17 +1768,19 @@
       if (awal) {
         // KIB Awal: dokumen persis format file KIB aplikasi BMD (kop, kepala kolom bertingkat, per kualifikasi, Jumlah, tanda tangan)
         el.innerHTML = kepala + '<div class="wadah-awal"></div>';
-        await App.kibAwalBmd(el.querySelector(".wadah-awal"), o);
-        el.querySelector(".wadah-awal").insertAdjacentHTML("beforebegin", await App.kibKontrol.html(o.koleksi));
+        await App.kibAwalBmd(el.querySelector(".wadah-awal"), Object.assign({}, o, { bukaKunci: bukaAwal && App.adalahAdmin(), setelahUbah: tampil }));
+        el.querySelector(".wadah-awal").insertAdjacentHTML("beforebegin", `<div class="baris-alat tak-cetak">${tombolKunci(bukaAwal)}${bukaAwal ? '<span class="kecil" style="color:var(--bahaya)">🔓 Kunci KIB Awal terbuka: klik baris barang untuk mengubah isinya. Terkunci lagi saat halaman ini ditutup.</span>' : ""}</div>` + (await App.kibAwal.html(o.koleksi, false)));
+        pasangKunci();
         el.querySelectorAll("[data-kibtab]").forEach((b) => (b.onclick = () => { tab = b.dataset.kibtab; coba.taruh(kunci, tab); tampil(); }));
         return;
       } else {
         Object.assign(dasar, {
           kelasBaris: (r) => (beda(r).length ? "berubah" : ""),
-          kelasSel: (k, r) => (r._asli && k.key !== "ruangan" && norm(r[k.key]) !== norm(r._asli[k.key]) ? "sel-berubah" : ""),
+          kelasSel: (k, r) => { const a = asliDari(r); return a && !k.hitung && k.key !== "ruangan" && norm(r[k.key]) !== norm(a[k.key]) ? "sel-berubah" : ""; },
         });
       }
       hasilCrud = await App.crud(el, dasar);
+      pasangKunci(); pasangSamakan();
       el.querySelectorAll("[data-kibtab]").forEach((b) => (b.onclick = () => { tab = b.dataset.kibtab; coba.taruh(kunci, tab); tampil(); }));
     }
     await tampil();
@@ -1754,7 +1791,7 @@
      Satu lembar per kualifikasi (KIB B: Intra / Ekstra Accountable / Aset Lainnya; kosong = NIHIL),
      kop "KARTU INVENTARIS BARANG (KIB) x", blok Kode Lokasi … Tahun Cut Off (config.js kop.bmd),
      kepala kolom 2 tingkat + nomor kolom, baris Jumlah, tanda tangan Mengetahui Kepala & Pengurus Barang.
-     Isi = salinan file (_asli), urutan baris = urutan di file. Cetak / PDF / Excel memakai lembar yang sama.
+     Isi = koleksi "kib_awal" (App.kibAwal), urutan baris = urutan di file. Cetak / PDF / Excel memakai lembar yang sama.
      ------------------------------------------------------------------ */
   // kolom: [kelompok, judul, isian, kelas]; kelompok bertingkat ditulis "Atas>Bawah" (KIB A: Status Tanah > Sertipikat)
   // kapital: tanda tangan huruf besar & NIP tanpa "NIP." (seperti file BMD KIB A/C/D/E); infoA: kepala versi KIB A
@@ -1803,7 +1840,7 @@
     const def = KIB_BMD[(huruf || "").toUpperCase()];
     if (!def) { wadah.innerHTML = '<p class="kecil">Format BMD untuk menu ini belum tersedia.</p>'; return; }
     const H = huruf.toUpperCase();
-    const [semua, pejabat] = await Promise.all([App.db.semua(o.koleksi), App.db.semua("penandatangan").catch(() => [])]);
+    const [semua, pejabat, A] = await Promise.all([App.db.semua(o.koleksi), App.db.semua("penandatangan").catch(() => []), App.kibAwal.ambil(o.koleksi)]);
     const kunciTgl = "kib_awal_tgl";
     let tgl = coba.ambil(kunciTgl, "") || new Date().toISOString().slice(0, 10);
     const kop = K.kop || {}, bmd = kop.bmd || {};
@@ -1813,7 +1850,7 @@
     const posisi = (r) => { const m = String(r._sumber || "").match(/·\s*(.*?)\s+baris\s+(?:hal\.\s*)?(\d+)/); return m ? [m[1], Number(m[2])] : ["~", 0]; };
     // kualifikasi: tersimpan sejak impor; data impor lama → dari nama sheet BMD ("KIB3 2" = Ekstra, "KIB3 3" = Aset Lainnya)
     const kualDari = (r, pos) => r.kualifikasi || (/\s2$/.test(pos[0]) ? "Ekstra Accountable" : /\s3$/.test(pos[0]) ? "Aset Lainnya" : "Intra Accountable");
-    const baris = semua.filter((r) => r._asli).map((r) => { const p = posisi(r); return Object.assign({ _pos: p }, r._asli, { kualifikasi: kualDari(r._asli.kualifikasi ? r._asli : r, p) }); })
+    const baris = A.baris.map((r) => { const p = posisi(r); return Object.assign({ _pos: p }, r, { kualifikasi: kualDari(r, p) }); })
       .sort((a, b) => a._pos[0].localeCompare(b._pos[0]) || a._pos[1] - b._pos[1] || String(a.kode).localeCompare(String(b.kode)) || String(a.register).localeCompare(String(b.register)));
     const nilai = (r, key, kelas) => {
       if (key === "kodeNama") return e([r.kode, r.nama].filter(Boolean).join(" "));
@@ -1871,7 +1908,7 @@
       // kolom Harga tidak selalu kolom terakhir (KIB B: Nama UPB sesudahnya) → sel Jumlah ditempatkan di bawah kolom Harga
       const iHarga = kol.findIndex((k) => k[2] === "harga");
       const jumlahRow = list.length ? `<tr class="ctk-tebal ctk-jumlah"><td colspan="${iHarga + 1}">Jumlah .............................</td><td class="angka">${App.rp(total)}</td>${kol.length - 1 - iHarga > 0 ? `<td colspan="${kol.length - 1 - iHarga}"></td>` : ""}</tr>` : "";
-      const tubuh = list.length ? list.map((r, i) => `<tr><td class="tengah">${i + 1}</td>${kol.map((k) => `<td class="${k[3] || ""}">${nilai(r, k[2], k[3])}</td>`).join("")}</tr>`).join("") + jumlahRow
+      const tubuh = list.length ? list.map((r, i) => `<tr${o.bukaKunci ? ` data-awal="${e(r.id)}" style="cursor:pointer" title="Klik untuk mengubah KIB Awal"` : ""}><td class="tengah">${i + 1}</td>${kol.map((k) => `<td class="${k[3] || ""}">${nilai(r, k[2], k[3])}</td>`).join("")}</tr>`).join("") + jumlahRow
         : `<tr><td colspan="${kol.length + 1}" class="tengah"><b>NIHIL</b></td></tr>`;
       return `<section class="lembar-cetak kib-bmd" data-nama="${e(nm)}" data-label="${e("KIB " + H + " " + def.sub + (kual ? " · " + kual : "") + " · TA " + K.tahun)}">
         <div class="ctk-judul">KARTU INVENTARIS BARANG (KIB) ${H}<br>${e(def.sub)}</div>
@@ -1897,6 +1934,21 @@
         .kib-bmd .ttd .ttd-kol { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; align-items: start; }</style>
       ${lembarHtml}`;
     wadah.querySelector(".tgl-kib-awal").onchange = (ev) => { coba.taruh(kunciTgl, ev.target.value); App.kibAwalBmd(wadah, o); };
+    // Admin, kunci terbuka: klik baris → ubah isi KIB Awal (data kerja, KIR, dan Pemegang Barang tidak ikut berubah)
+    if (o.bukaKunci) wadah.onclick = async (ev) => {
+      const tr = ev.target.closest("tr[data-awal]"); if (!tr || !App.adalahAdmin()) return;
+      const r = A.baris.find((x) => x.id === tr.dataset.awal), kolU = [["kode", "Kode barang"]].concat(kol.filter((k) => k[2] !== "kodeNama").map((k) => [k[2], (k[0] ? k[0].replace(">", " ") + " · " : "") + k[1], k[3]]));
+      const awalTeks = Object.fromEntries(kolU.map(([k, , kl]) => [k, kl === "angka" && r[k] !== "" && r[k] != null && !isNaN(Number(r[k])) ? App.rp(r[k]) : teksKib(r[k])])), kualLama = kualDari(r, posisi(r));
+      const h = await App.formDialog("Ubah KIB Awal " + H + " — " + (r.nama || "") + " reg. " + (r.register || "-"), [{ id: "info", label: "", tipe: "info", nilai: "Samakan isinya dengan file KIB dari aplikasi BMD. Perubahan ini tercatat di Catatan Aktivitas." }]
+        .concat(kolU.map(([k, l]) => ({ id: k, label: l, nilai: awalTeks[k] })), [{ id: "kualifikasi", label: "Kualifikasi", tipe: "pilih", pilihan: KUAL_BMD.map((k) => k[0]), nilai: kualLama }]), "Simpan KIB Awal");
+      if (!h) return;
+      const ubah = [];
+      kolU.forEach(([k, l, kl]) => { const v = String(h[k] == null ? "" : h[k]).trim(); if (v === awalTeks[k]) return; ubah.push(l + ": " + (awalTeks[k] || "(kosong)") + " → " + (v || "(kosong)")); r[k] = kl === "angka" && v !== "" ? App.angka(v) : v; });
+      if (h.kualifikasi !== kualLama) { ubah.push("Kualifikasi: " + kualLama + " → " + h.kualifikasi); r.kualifikasi = h.kualifikasi; }
+      if (!ubah.length) return App.toast("Tidak ada yang diubah.");
+      try { await App.kibAwal.simpan(H, A.baris, A, "Ubah", (r.nama || "") + " reg. " + (r.register || "-") + " · " + ubah.join("; ")); App.toast("KIB Awal tersimpan."); if (o.setelahUbah) o.setelahUbah(); }
+      catch (x) { App.toast("Gagal menyimpan: " + x.message, 7000); }
+    };
     wadah.querySelector("[data-kib-cetak]").onclick = () => window.print();
     wadah.querySelector("[data-kib-pdf]").onclick = () => App.unduh("pdf", wadah, nama);
     wadah.querySelector("[data-kib-excel]").onclick = () => App.unduh("excel", wadah, nama);
