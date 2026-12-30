@@ -843,8 +843,10 @@
       // Login lama yang tersimpan permanen ikut dipindah ke mode ini.
       try { await this.auth.setPersistence(firebase.auth.Auth.Persistence.SESSION); } catch (e) { console.warn("Persistence auth:", e.code || e.message); }
       this.fs = firebase.firestore();
-      // simpan salinan di perangkat: tetap bisa dibuka sebentar saat internet putus
-      try { await this.fs.enablePersistence({ synchronizeTabs: true }); } catch (e) { console.warn("Persistence:", e.code || e.message); }
+      // simpan salinan di perangkat: tetap bisa dibuka sebentar saat internet putus.
+      // TIDAK dibagi antar-tab (synchronizeTabs): login berlaku per tab, sedangkan pada mode berbagi permintaan semua tab dikirim lewat satu tab —
+      // bila tab itu belum masuk, tab yang sudah masuk ikut ditolak ("tidak punya izin"). Tab kedua cukup memakai memori.
+      try { await this.fs.enablePersistence(); } catch (e) { console.warn("Persistence:", e.code || e.message); }
     },
     async mulai() {
       await this.siapkan();
@@ -988,6 +990,34 @@
   if (mode === "otomatis") mode = location.protocol === "file:" || !fbSiap ? "lokal" : "firebase";
   if (mode === "firebase" && !fbSiap) mode = "lokal";
   App.mode = mode;
+  /* Tanda izin (token) login kadang sesaat tidak dikenali server → "Missing or insufficient permissions" padahal akunnya masih masuk.
+     Perbarui izin sekali (dipakai bersama semua permintaan yang gagal bersamaan), lalu ulangi permintaan itu satu kali.
+     Bila tetap ditolak, berarti perannya memang tidak punya izin → galat diteruskan seperti biasa. */
+  App.pengulangIzin = (segarkan, jeda) => {
+    let segar = null;
+    return async (kerja) => {
+      try { return await kerja(); }
+      catch (e) {
+        if (!(e && (e.code === "permission-denied" || /insufficient permissions/i.test(e.message || "")))) throw e;
+        if (!segar) { segar = segarkan(); segar.catch(() => {}); setTimeout(() => { segar = null; }, jeda == null ? 20000 : jeda); }
+        if (!(await segar.catch(() => false))) throw e;
+        return kerja();
+      }
+    };
+  };
+  {
+    const ulangi = App.pengulangIzin(async () => {
+      const u = Firebase.auth && Firebase.auth.currentUser;
+      if (!u) return false;
+      await u.getIdToken(true);
+      await new Promise((ok) => setTimeout(ok, 800));
+      return true;
+    });
+    const banyak = Firebase.simpanBanyak;
+    // id dibuat lebih dulu supaya pengulangan tidak menggandakan data
+    Firebase.simpanBanyak = function (k, list) { const l = list.map((d) => (d.id ? d : Object.assign({}, d, { id: this._kol(k).doc().id }))); return ulangi(() => banyak.call(this, k, l)); };
+    ["semua", "simpan", "hapus", "hapusBanyak", "ambil"].forEach((n) => { const asli = Firebase[n]; Firebase[n] = function (...a) { return ulangi(() => asli.apply(this, a)); }; });
+  }
   const gudang = mode === "firebase" ? Firebase : Lokal;
   App.akun = gudang;
 
