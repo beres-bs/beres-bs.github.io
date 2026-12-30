@@ -1269,8 +1269,10 @@
       "<b>" + App.esc(K.instansi || "") + "</b> · Tahun Anggaran " + App.esc(K.tahun) +
       '<span class="kop-tgl">Dicetak ' + App.esc(new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })) +
       (App.pengguna && App.pengguna.nama ? " oleh " + App.esc(App.pengguna.nama) : "") + "</span>";
-    const isi = document.getElementById("isi");
+    // wadah baru tiap membuka menu: halaman sebelumnya yang terlambat selesai memuat tidak menimpa halaman ini
+    const lama = document.getElementById("isi"), isi = lama.cloneNode(false);
     isi.innerHTML = '<p class="kecil">Memuat…</p>';
+    lama.replaceWith(isi);
     document.title = m.judul + " · " + (K.namaAplikasi || "");
     try { await m.tampil(isi); }
     catch (e) {
