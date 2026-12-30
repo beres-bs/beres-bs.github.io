@@ -1367,7 +1367,7 @@
         const kb = [o.klikBaris ? "baris-klik" : "", o.kelasBaris ? o.kelasBaris(r) || "" : ""].filter(Boolean).join(" ");
         html += '<tr data-id="' + App.esc(r.id) + '"' + (kb ? ' class="' + kb + '"' : "") + ' title="' + App.esc(o.klikBaris && o.judulKlik ? o.judulKlik : r._oleh ? "Terakhir diubah: " + r._oleh + ", " + App.waktu(r._waktu) : "") + '"><td>' + (i + 1) + "</td>";
         kolomTabel.forEach((k) => (html += '<td class="' + (angkaKol(k) ? "angka " : "") + (o.kelasSel ? o.kelasSel(k, r) || "" : "") + '">' + tampilSel(k, r) + "</td>"));
-        if (adaAksi) html += '<td class="aksi">' + (o.aksiBaris ? o.aksiBaris(r) : "") + (bisaTulis ? '<button class="tombol kecil-btn" data-ubah="' + r.id + '">Ubah</button> <button class="tombol kecil-btn bahaya" data-hapus="' + r.id + '">Hapus</button>' : "") + "</td>";
+        if (adaAksi) html += '<td class="aksi">' + (o.aksiBaris ? o.aksiBaris(r) : "") + (bisaTulis ? '<button class="tombol kecil-btn" data-ubah="' + r.id + '">Ubah</button> ' + (o.terkunci && o.terkunci(r) ? '<span class="kecil" title="' + App.esc(o.ketKunci || "Terkunci") + '">🔒</span>' : '<button class="tombol kecil-btn bahaya" data-hapus="' + r.id + '">Hapus</button>') : "") + "</td>";
         html += "</tr>";
       });
       if (o.total && data.length) {
@@ -1476,16 +1476,18 @@
     function bukaForm(baris) {
       const dlg = document.createElement("dialog");
       const kolomForm = o.kolom.filter((k) => !k.hitung && !k.sembunyiDiForm);
+      const kolomKunci = baris && o.terkunci && o.terkunci(baris) ? o.kolomKunci || [] : [];   // isian dari file upload: hanya dibaca
       const infoJejak = baris && baris._oleh
         ? '<div class="kecil">Dibuat: ' + App.esc(baris._dibuatOleh || "-") + ", " + App.esc(App.waktu(baris._dibuatWaktu)) +
           "<br>Terakhir diubah: " + App.esc(baris._oleh) + ", " + App.esc(App.waktu(baris._waktu)) + "</div>"
         : "";
-      dlg.innerHTML = '<form method="dialog"><div class="dialog-kepala">' + (baris ? "Ubah" : "Tambah") + " " + App.esc(o.judulSatuan || o.judul) + '</div><div class="dialog-isi">' +
+      dlg.innerHTML = '<form method="dialog"><div class="dialog-kepala">' + (baris ? "Ubah" : "Tambah") + " " + App.esc(o.judulSatuan || o.judul) + '</div><div class="dialog-isi">' + (kolomKunci.length ? '<div class="pita">🔒 ' + App.esc(o.ketKunci || "") + "</div>" : "") +
         kolomForm.map((k) => isianHtml(k, baris ? baris[k.key] : o.saring && k.key === o.saring.key && st.saring !== "" ? st.saring : null)).join("") + infoJejak +
         '</div><div class="dialog-kaki"><button class="tombol" value="batal" formnovalidate>Batal</button><button class="tombol utama" value="simpan">Simpan</button></div></form>';
       document.body.appendChild(dlg);
       setTimeout(() => App.pasTinggi(dlg), 0);
       dlg.querySelectorAll(".pilih-cari").forEach((w) => App.pasangCari(w, daftarPilihan[w.dataset.key]));
+      kolomKunci.forEach((k) => { const z = dlg.querySelector("#f_" + k); if (z) z.disabled = true; });
       dlg.querySelectorAll(".pilih-multi").forEach((w) => {
         const cari = w.querySelector(".multi-cari");
         cari.oninput = () => { const q = cari.value.toLowerCase().split(/\s+/).filter(Boolean); w.querySelectorAll(".multi-item").forEach((l) => (l.hidden = !q.every((x) => l.textContent.toLowerCase().includes(x)))); };
@@ -1501,6 +1503,7 @@
         const d = Object.assign({}, baris || {}, o.tetap || {});
         if (ambilPg) { const x = ambilPg(); d[o.pegawai.id] = x.id; d.pegawaiManual = x.manual; }
         for (const k of kolomForm) {
+          if (kolomKunci.includes(k.key)) continue;
           const inp = dlg.querySelector("#f_" + k.key);
           if (k.tipe === "multi") {
             const nilai = [...inp.querySelectorAll(".multi-daftar input:checked")].map((x) => (daftarPilihan[k.key].find((p) => String(p.nilai) === x.value) || { nilai: x.value }).nilai);
@@ -1592,6 +1595,7 @@
       }
       if (!bisaTulis) return;
       if (ub) { const data = await App.db.semua(o.koleksi); bukaForm(data.find((x) => x.id === ub)); }
+      if (hp && o.terkunci) { const r = (await App.db.semua(o.koleksi)).find((x) => x.id === hp); if (r && o.terkunci(r)) return App.toast("🔒 " + (o.ketKunci || "Data ini terkunci."), 7000); }
       if (hp && confirm("Hapus baris ini?")) {
         if (o.sebelumHapus && !(await o.sebelumHapus(hp))) return;
         try { await App.db.hapus(o.koleksi, hp); App.toast("Dihapus."); gambar(); }
@@ -1630,7 +1634,41 @@
     return k + " " + (KATEGORI_BARANG[k] || "(kelompok " + k.split(".")[3] + ")");
   };
 
+  /* KONTROL KIB: catatan isi file KIB terakhir yang diunggah (pengaturan/kib_kontrol), pembanding data di aplikasi.
+     { id: "kib_kontrol", B: { file, waktu, n, nilai, isi: ["id|register|harga|nama", …] }, … } */
+  App.kibKontrol = {
+    async simpan(huruf, barang, file) {
+      App.db.lupakan("pengaturan");
+      const semua = await App.db.semua("pengaturan"), d = semua.find((x) => x.id === "kib_kontrol") || { id: "kib_kontrol" };
+      d[huruf] = { file, waktu: new Date().toISOString(), n: barang.length, nilai: barang.reduce((s, r) => s + (Number(r.harga) || 0), 0), isi: barang.map((r) => [r.id, r.register || "", Number(r.harga) || 0, String(r.nama || "").replace(/\|/g, "/")].join("|")) };
+      await App.db.simpan("pengaturan", d);
+    },
+    banding(c, data) {
+      const peta = Object.fromEntries(data.map((r) => [r.id, r])), diFile = new Set();
+      const h = { n: data.length, nilai: data.reduce((s, r) => s + (Number(r.harga) || 0), 0), hilang: [], beda: [], tambah: [] };
+      (c.isi || []).forEach((t) => { const p = t.split("|"), x = { id: p[0], register: p[1], harga: Number(p[2]) || 0, nama: p.slice(3).join("|") }, r = peta[x.id]; diFile.add(x.id); if (!r) h.hilang.push(x); else if ((Number(r.harga) || 0) !== x.harga) h.beda.push(Object.assign(x, { kini: Number(r.harga) || 0 })); });
+      h.tambah = data.filter((r) => !diFile.has(r.id));
+      h.sama = !h.hilang.length && !h.beda.length && !h.tambah.length;
+      return h;
+    },
+    async html(koleksi) {
+      const H = (String(koleksi).match(/kib_([a-f])$/i) || [])[1]; if (!H) return "";
+      const [data, peng] = await Promise.all([App.db.semua(koleksi), App.db.semua("pengaturan").catch(() => [])]), c = (peng.find((x) => x.id === "kib_kontrol") || {})[H.toUpperCase()];
+      if (!c) return "";
+      const h = App.kibKontrol.banding(c, data), e = App.esc, rp = App.rp, daftar = (a, f) => a.slice(0, 10).map((x) => "<li>" + f(x) + "</li>").join("") + (a.length > 10 ? "<li>… dan " + (a.length - 10) + " lagi</li>" : "");
+      const isi = "<b>Kontrol KIB " + H.toUpperCase() + "</b> — file upload: <b>" + rp(c.n) + " barang, Rp " + rp(c.nilai) + "</b> · aplikasi: <b>" + rp(h.n) + " barang, Rp " + rp(h.nilai) + '</b> <span class="kecil">(' + e(c.file || "") + ", " + e(App.waktu(c.waktu)) + ")</span>";
+      if (h.sama) return '<div class="pita kontrol-kib tak-cetak" style="background:var(--utama-lembut);border-color:var(--utama)">✅ ' + isi + " — sama.</div>";
+      return '<div class="pita kontrol-kib tak-cetak">⚠ ' + isi + '<ul style="margin:6px 0 0 18px;padding:0">' +
+        daftar(h.hilang, (x) => "Ada di file, <b>tidak ada di aplikasi</b>: " + e(x.nama) + " reg. " + e(x.register) + " (Rp " + rp(x.harga) + "). Unggah ulang file KIB untuk mengembalikannya.") +
+        daftar(h.beda, (x) => "<b>Harga berbeda</b>: " + e(x.nama) + " reg. " + e(x.register) + " — file Rp " + rp(x.harga) + ", aplikasi Rp " + rp(x.kini)) +
+        daftar(h.tambah, (x) => "Ada di aplikasi, <b>tidak ada di file</b>: " + e(x.nama || "") + " reg. " + e(x.register || "-") + " (Rp " + rp(x.harga) + ")") + "</ul></div>";
+    },
+  };
+
   App.kibCrud = async function (el, o) {
+    // barang dari file upload BMD = dasar kontrol: tidak bisa dihapus, isian pokoknya tidak bisa diubah
+    o = Object.assign({ terkunci: (r) => !!(r._impor || r._asli), kolomKunci: ["nama", "kode", "register", "tahun", "harga", "kualifikasi", "asal"],
+      ketKunci: "Barang dari file KIB (BMD) tidak bisa dihapus, dan nama, kode, register, tahun, asal usul, kualifikasi, serta harganya tidak bisa diubah. Perubahan resmi dilakukan di aplikasi BMD, lalu unggah file KIB terbaru." }, o);
     const kunci = "kibtab_" + (App.modulSekarang || o.judul);
     let tab = coba.ambil(kunci, "ubah");
     const ada = (key) => o.kolom.some((k) => k.key === key);
@@ -1678,8 +1716,11 @@
       const dasar = Object.assign({}, o, { kepala, saringLain: (o.saringLain || []).concat(saringLain), ringkasan });
       // 📷 foto barang (inti/foto.js): tombol per baris dengan jumlah foto; tidak ikut cetak / Excel
       let petaFoto = {}, hasilCrud = null;
+      const gambarKontrol = async () => { const w = el.querySelector(".wadah-kontrol"); if (w) w.innerHTML = await App.kibKontrol.html(o.koleksi); };
+      dasar.sebelumGambar = gambarKontrol;
+      if (!awal) dasar.kepala = kepala + '<div class="wadah-kontrol"></div>';
       if (App.foto) Object.assign(dasar, {
-        sebelumGambar: async () => { petaFoto = await App.foto.peta(); },
+        sebelumGambar: async () => { petaFoto = await App.foto.peta(); await gambarKontrol(); },
         aksiBaris: (r) => { const n = petaFoto[r.id] || 0; return '<button type="button" class="tombol kecil-btn tombol-foto' + (n ? " ada" : "") + '" data-foto="' + App.esc(r.id) + '" title="' + (n ? n + " foto — klik untuk melihat" : "Belum ada foto") + '">📷' + (n ? " " + n : "") + "</button> "; },
         klikAksi: async (e) => {
           const b = e.target.closest("[data-foto]");
@@ -1693,6 +1734,7 @@
         // KIB Awal: dokumen persis format file KIB aplikasi BMD (kop, kepala kolom bertingkat, per kualifikasi, Jumlah, tanda tangan)
         el.innerHTML = kepala + '<div class="wadah-awal"></div>';
         await App.kibAwalBmd(el.querySelector(".wadah-awal"), o);
+        el.querySelector(".wadah-awal").insertAdjacentHTML("beforebegin", await App.kibKontrol.html(o.koleksi));
         el.querySelectorAll("[data-kibtab]").forEach((b) => (b.onclick = () => { tab = b.dataset.kibtab; coba.taruh(kunci, tab); tampil(); }));
         return;
       } else {

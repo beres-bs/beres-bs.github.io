@@ -2366,6 +2366,8 @@
               digabung += pasangan.length; pemegangPindah += pindah.length;
             }
             App.db.lupakan(koleksi);
+            // catatan isi file untuk kontrol jumlah di menu KIB
+            try { await App.kibKontrol.simpan(rc.huruf, data, hasilBaca.namaFile); } catch (e) { console.warn("Kontrol KIB tidak tersimpan:", e); }
             hasilMenu.push({ modul: rc.def.modul, jumlah: data.length, dihapus: hapusHilang ? (rc.hapus || []).length : 0, disimpan: hapusHilang ? 0 : (rc.hapus || []).length });
           }
 
